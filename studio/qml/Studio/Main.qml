@@ -605,7 +605,7 @@ ApplicationWindow {
                                  + "installed until you choose to. Needs the repository set in Check for Updates first."
         }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: Theme.border } }
-        MenuItem { text: "Open Console"; property string tip: "The console window, on the tab of the stage showing (Ctrl+`)."; onTriggered: consoleWindow.open = true }
+        MenuItem { text: "Open Console"; property string tip: "The console window, on the tab of the stage showing (Ctrl+`)."; onTriggered: consoleWindow.bringUp() }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: Theme.border } }
         MenuItem { text: "Exit"; onTriggered: win.close() }
     }
@@ -831,7 +831,10 @@ ApplicationWindow {
         readonly property bool keysHere: Shell.focusWindow === win
         Shortcut { enabled: zoomRoot.keysHere; sequences: ["Ctrl+Tab"]; onActivated: stage.show((stage.current + 1) % win.stageNames.length, false) }
         Shortcut { enabled: zoomRoot.keysHere; sequences: ["Ctrl+Shift+Tab"]; onActivated: stage.show((stage.current + win.stageNames.length - 1) % win.stageNames.length, false) }
-        Shortcut { enabled: zoomRoot.keysHere; sequence: "Ctrl+`"; onActivated: consoleWindow.open = !consoleWindow.open }
+        // Ctrl+` toggles it; a minimized console comes back rather than closing (user, 2026-11-25)
+        Shortcut { enabled: zoomRoot.keysHere; sequence: "Ctrl+`"
+                   onActivated: consoleWindow.open && consoleWindow.visibility !== Window.Minimized
+                                ? consoleWindow.open = false : consoleWindow.bringUp() }
         Shortcut { enabled: zoomRoot.keysHere; sequence: "Ctrl+,"; onActivated: settings.opened ? settings.close() : settings.openAt(0) }
         // Settings' Fit Window to Content (user, 2026-10-01)
         Shortcut { objectName: "fitShortcut"; enabled: zoomRoot.keysHere; sequence: "Ctrl+0"; onActivated: win.fitToContent() }

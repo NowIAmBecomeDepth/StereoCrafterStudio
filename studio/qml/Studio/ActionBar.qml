@@ -302,7 +302,7 @@ Item {
                         kind: "ghost"
                         iconGlyph: Theme.icon.console
                         implicitHeight: 26
-                        onClicked: bar.consoleRef.open = true
+                        onClicked: bar.consoleRef.bringUp()
                     },
                     // the batch's ETA at the heading's right end (user, 2026-10-24: beside the clip's,
                     // under the bar, a long status line ran into it)

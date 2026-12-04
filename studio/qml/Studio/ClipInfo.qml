@@ -25,7 +25,7 @@ Section {
             kind: "ghost"
             iconGlyph: Theme.icon.console
             implicitHeight: 26
-            onClicked: info.consoleRef.open = true
+            onClicked: info.consoleRef.bringUp()
         }
     ]
 

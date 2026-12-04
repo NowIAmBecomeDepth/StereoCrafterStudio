@@ -360,7 +360,7 @@ Item {
             kind: "ghost"
             iconGlyph: Theme.icon.console
             implicitHeight: 26
-            onClicked: page.consoleRef.open = true
+            onClicked: page.consoleRef.bringUp()
             HoverTip { tip: "The console window, on its Extra tab: each clip's fill as it goes, with its progress bars." }
         }
 

@@ -79,6 +79,16 @@ Window {
             Shell.consoleGeometry = [x, y, width, height]
     }
 
+    // Open Console: shown, or -- open already, minimized or behind Studio -- brought back to the front
+    // (user, 2026-11-25: Open Console did nothing on a minimized console; `open` was already true, so
+    // setting it again changed nothing)
+    function bringUp() {
+        if (!open) { open = true; return }
+        current = tabIndex(stageTab(stageIndex))
+        if (visibility === Window.Minimized) showNormal()
+        raise()
+        requestActivate()
+    }
     onOpenChanged: {
         if (open) {
             current = tabIndex(stageTab(stageIndex))

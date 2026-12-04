@@ -106,6 +106,15 @@ check("...listing Splatting's lines", lines is not None and lines.property("coun
 con.setProperty("current", 5); pump(0.4)
 check("every tab stays clickable: All lists everything", lines.property("count") == len(rows("all")))
 
+# minimized, Open Console brings it back (user, 2026-11-25: it did nothing -- the console was still "open")
+from PySide6.QtGui import QWindow as _QW
+con.showMinimized(); pump(0.6)
+_was = con.visibility()
+QMetaObject.invokeMethod(open_btn, "clicked"); pump(0.8)
+check("a minimized console: Open Console shows it again, on the stage's tab",
+      _was == _QW.Visibility.Minimized and con.visibility() != _QW.Visibility.Minimized and con.isVisible()
+      and con.property("current") == 1, f"before {_was}, after {con.visibility()}, tab {con.property('current')}")
+
 # v1's style (user, 2026-09-30): records "HH:MM:SS - LEVEL - msg"; a printed bar
 # drawn as an accent span over a trough, filled to its fraction
 import re as _re
