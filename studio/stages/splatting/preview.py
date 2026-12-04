@@ -324,6 +324,15 @@ class SplattingPreview(QObject):
         self._overlay_timer.setSingleShot(True)
         self._overlay_timer.setInterval(30)
         self._overlay_timer.timeout.connect(lambda: self._submit("overlay"))
+        # Input Source Clips / Input Depth Maps changed while a preview is up: loaded again at the clip on
+        # screen, once the path has settled (one reload for a path typed out, not one a letter). User,
+        # 2026-11-29: a clip loaded while the depth path pointed elsewhere kept an empty map -- every frame
+        # failed after the right map was chosen, until Load Preview.
+        self._shown = False                 # a clip list is up (loaded, even with its map missing)
+        self._path_timer = QTimer(self)
+        self._path_timer.setSingleShot(True)
+        self._path_timer.setInterval(500)
+        self._path_timer.timeout.connect(self._reload_for_paths)
 
     # ---- properties -----------------------------------------------------------
 
@@ -392,6 +401,9 @@ class SplattingPreview(QObject):
             self.queue.rescan()             # Upcoming Jobs follows the folders
         if key not in NO_RENDER:
             self._drop_play_cache()
+        if key in ("input_source_clips", "input_depth_maps") and self._shown:
+            # before the not-loaded return below: a clip that came up without its map is not "loaded"
+            self._path_timer.start()        # restarted by each change: the last one reloads
         if not self._loaded:
             return
         if key in CLIP_DIALS:
@@ -413,6 +425,15 @@ class SplattingPreview(QObject):
     def load(self) -> None:
         self.queue.rescan()
         self._submit("load")
+
+    def _reload_for_paths(self) -> None:
+        """Load Preview at the clip on screen (its frame kept: v1's loader returns to it), after an input
+        path changed. Not while the preview is let go for a job: it reloads after the job anyway."""
+        if not self._shown or getattr(self, "_resume_after_job", False):
+            return
+        here = self._clip_paths[self._index] if 0 <= self._index < len(self._clip_paths) else None
+        self.queue.rescan()
+        self._submit("load", here)
 
     @Slot(str)
     def showClip(self, path: str) -> None:
@@ -1720,6 +1741,7 @@ class SplattingPreview(QObject):
             self.queue.refreshFx()          # a sidecar may have been saved: the list's badges
             self._refresh_text_mask()
         if result["kind"] in ("load", "nav", "jump", "clear", "release"):
+            self._shown = result["kind"] not in ("clear", "release")
             self._loading = False
         if result["kind"] in ("autoconv", "autoconv_select"):
             self.autoConvRunning.emit(False)

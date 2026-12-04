@@ -177,6 +177,11 @@ class RunnerTest(unittest.TestCase):
                 raise E.InferenceCancelled()
 
         E.load_models, E.run_inpaint = fake_load, fake_run
+        # the Fewer-Steps LoRA counts as downloaded whatever the models folder holds (a fresh checkout has none, and
+        # V2 then falls back to 15 steps): the runs are fakes, nothing reads the file; test_missing_lora_* turn it off
+        import core.common.wan_lora as WL
+        self._lora = (WL, WL.available)
+        WL.available = lambda: True
         self.hooks = _Hooks()
         self.values = dict(S.DEFAULTS, input_folder=str(self.inp), output_folder=str(self.out),
                            offload_mode="Group offload", inference_steps="4", seed="3")
@@ -185,6 +190,7 @@ class RunnerTest(unittest.TestCase):
     def tearDown(self):
         E = self.E
         E.PRE_TRAINED_PATH, E.TRANSFORMER_PATH, E.load_models, E.run_inpaint = self._saved
+        self._lora[0].available = self._lora[1]
 
     def _finish(self):
         t = self.runner.worker_thread
@@ -209,6 +215,15 @@ class RunnerTest(unittest.TestCase):
         time.sleep(1.2)
         self.assertTrue((self.inp / "finished" / "a_splatted2.mp4").exists())
         self.assertTrue(self.runner.holds_gpu())              # v1 keeps the engine between batches
+
+    def test_missing_lora_runs_euler_at_15_steps(self):
+        """The LoRA on but not downloaded: the run goes on without it, Euler at 15 steps, nothing folded in."""
+        self._lora[0].available = lambda: False
+        self.runner.start_processing()
+        self._finish()
+        kw = self.calls[0][1]
+        self.assertEqual((kw["inference_steps"], kw["sampler"]), (15, "euler"))
+        self.assertEqual(self.load_kw[0].get("distill_strength"), 0.0)
 
     def test_torch_compile_reaches_the_load(self):
         """Torch Compile on the page (user, 2026-10-11) goes to load_models; turning it
