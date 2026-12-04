@@ -749,10 +749,12 @@ Item {
                                     if (md.state === "no") return md.note
                                     const pre = md.state === "done" ? "Filled  ·  " : ""
                                     if (!m) return pre + (page.otherJob ? "Waiting to measure the strip" : "Measuring the strip...")
-                                    if (m.px < 0) return pre + "Couldn't measure the strip"
-                                    if (m.px === 0) return pre + "No strip"
+                                    // its frame count from the file's header (user, 2026-11-21)
+                                    const frames = m.frames > 0 ? "  ·  " + m.frames + " frames" : ""
+                                    if (m.px < 0) return pre + "Couldn't measure the strip" + frames
+                                    if (m.px === 0) return pre + "No strip" + frames
                                     return pre + m.px + " px strip  ·  " + (m.eye || (tile.part === "left" ? "L" : "R"))
-                                           + " eye, " + m.edge + " edge"
+                                           + " eye, " + m.edge + " edge" + frames
                                 }
                                 color: tile.m && tile.m.px > 0 && tile.modelData.state === "ready" ? Theme.danger : Theme.fgMuted
                                 font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize

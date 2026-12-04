@@ -566,7 +566,8 @@ class EdgeFillController(QObject):
                     return
                 w = edge_fill.remembered(g, mask, both)
                 if w:
-                    self._sigMeasured.emit({"gen": gen, "name": g.name, **w, **self._thumb(g, w["eye"])})
+                    self._sigMeasured.emit({"gen": gen, "name": g.name, **w, **self._thumb(g, w["eye"]),
+                                            "frames": self._frames(g)})
                 else:
                     todo.append((g, mask))
             for g, mask in todo:
@@ -579,13 +580,22 @@ class EdgeFillController(QObject):
                     logger.info(f"Edge Fill: measured {g.name}: "
                                 + (f"{w['px']} px strip, {w['eye']} eye {w['edge']} edge, widest at frame {w['frame']}"
                                    if w["px"] else "no strip"))
-                    self._sigMeasured.emit({"gen": gen, "name": g.name, **w, **self._thumb(g, w["eye"])})
+                    self._sigMeasured.emit({"gen": gen, "name": g.name, **w, **self._thumb(g, w["eye"]),
+                                            "frames": self._frames(g)})
                 except Exception as e:
                     if look.is_set():
                         return
                     logger.warning("Edge Fill: could not measure %s: %s", g.name, e)
-                    self._sigMeasured.emit({"gen": gen, "name": g.name, "px": -1})
+                    self._sigMeasured.emit({"gen": gen, "name": g.name, "px": -1, "frames": self._frames(g)})
         threading.Thread(target=run, name="fill-edges-scan", daemon=True).start()
+
+    @staticmethod
+    def _frames(g) -> int:
+        """The clip's frame count, from its file's header (no decode), for the tile's line (user,
+        2026-11-21: "add the frame count to the bottom info of the clips"); 0 when it can't tell."""
+        from studio.job_stats import InpaintingChunks
+        path = g.files.get("R") or g.files.get("sbs") or g.files.get("L")
+        return InpaintingChunks._probe_frames(path) if path else 0
 
     @staticmethod
     def _thumb(g, eye):

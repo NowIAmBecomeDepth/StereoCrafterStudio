@@ -175,8 +175,14 @@ check("...Pre-fill beside them: Blur, or Stretched", bool(prefill_box) and list(
 tiles = shown("fillEdgesTile")
 check("...as a grid: one tile per clip, side by side", len(tiles) == 2
       and abs(tiles[0].mapToScene(QPointF(0, 0)).y() - tiles[1].mapToScene(QPointF(0, 0)).y()) < 1, str(len(tiles)))
-check("...each strip measured: 18 px, the right eye's left edge",
-      until(lambda: strips().count("18 px strip  ·  R eye, left edge") == 2, 30), str(strips()))
+# the clip's frame count on its line, from the file's header (user, 2026-11-21)
+from studio.job_stats import InpaintingChunks as _IC
+NF = _IC._probe_frames(os.path.join(OUT, f"shot_{W}_merged_full_sbs_R.mov"))
+LINE = f"18 px strip  ·  R eye, left edge  ·  {NF} frames"
+check("...each strip measured: 18 px, the right eye's left edge, and the clip's frames",
+      NF > 0 and until(lambda: strips().count(LINE) == 2, 30), str(strips()))
+check("...the line fits the tile (the frame count not cut off)",
+      not any(t.property("truncated") for t in shown("fillEdgesStrip")), str(strips()))
 meas = page.property("measured"); meas = meas.toVariant() if hasattr(meas, "toVariant") else meas
 m0 = (meas or {}).get(f"shot_{W}_merged_full_sbs", {})
 check("...the still is the right eye: the _R file, whole", m0.get("thumb", "").endswith("_R.mov") and m0.get("part") == "whole", str(m0))
@@ -456,7 +462,7 @@ check("...its tile turns green, the unfilled one doesn't", _green == [True, Fals
 ef._filled_now = []; ef.filledChanged.emit(); pump(0.3)
 check("...a clip filled in an earlier run stays green", [t.property("finished") for t in shown("fillEdgesTile")] == [True, False])
 check("...both strips remembered from the first look, not measured again", len(measured) == 2
-      and until(lambda: [t.endswith("18 px strip  ·  R eye, left edge") for t in strips()] == [True, True], 10),
+      and until(lambda: [t.endswith(LINE) for t in strips()] == [True, True], 10),
       f"{len(measured)} measures; " + str(strips()))
 click(shown("edgeFillRefresh")[0])
 check("Refresh looks again, still nothing measured again", until(lambda: page.property("phase") == "list", 20)
