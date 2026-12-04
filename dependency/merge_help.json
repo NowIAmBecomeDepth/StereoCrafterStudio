@@ -40,5 +40,7 @@
     "processing_clip_count": "Which clip of the batch is being merged, and how many there are in total. Stays put for the whole clip, unlike the status line underneath, which is rewritten with per-frame progress as soon as the merge starts.",
     "open_output_folder": "Open the output folder in Explorer. Handy for checking what has been written so far without leaving the app.",
     "current_total_frames": "How many frames the clip has. While a batch is running this is the clip being merged, not the one loaded in the previewer.",
-    "reset_mask_parameters": "Put the eight sliders above back to their defaults: Binarize 0.30, Dilate 3, Blur 5, Shadow Shift 5, Gamma 1.30, Opacity Start 0.87, Decay 0.08, Min 0.14. Affects only this panel; nothing else in the Options or Encoding panels is touched."
+    "reset_mask_parameters": "Put the eight sliders above back to their defaults: Binarize 0.30, Dilate 3, Blur 5, Shadow Shift 5, Gamma 1.30, Opacity Start 0.87, Decay 0.08, Min 0.14. Affects only this panel; nothing else in the Options or Encoding panels is touched.",
+    "fill_sharpen": "Sharpens the inpainted picture after it is scaled to the output size, before it is blended in (and before grain), like the Sharpen node in the DaVinci Resolve merge template. An upscaled fill reads softer than the real picture beside it; sharpening plus grain makes it match. 0 = off. Try 0.5-1.5.",
+    "fill_sharpen_radius": "Size of the detail Fill Sharpen boosts, in output pixels. 1 suits most fills; raise it for a fill scaled up a lot (e.g. a 1024-wide inpaint into 1920), lower it for fine detail only."
 }

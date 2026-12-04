@@ -119,6 +119,8 @@ check("the button is there: Create Sidecar, enabled", btn is not None and btn.pr
 
 st.setProperty("mask_dilate_kernel_size", 41.0)
 st.setProperty("shadow_shift", 12.0)
+st.setProperty("fill_sharpen", 2.0)                         # Fill Sharpen per clip too (2026-12-03)
+st.setProperty("fill_sharpen_radius", 1.5)
 pump(0.8)
 toasts = []
 mg.toast.connect(lambda *a: toasts.append(a))
@@ -130,13 +132,16 @@ check("Create Sidecar wrote mA's sidecar", data.get("mask_dilate_kernel_size") =
       and all(k in data for k in ("mask_binarize_threshold", "mask_blur_kernel_size", "shadow_decay_gamma",
                                   "shadow_start_opacity", "shadow_opacity_decay", "shadow_min_opacity")),
       f"{[str(p.relative_to(root)) for p in side]} {data}")
+check("...with mA's Fill Sharpen", data.get("fill_sharpen") == 2.0 and data.get("fill_sharpen_radius") == 1.5,
+      f"{data.get('fill_sharpen')} {data.get('fill_sharpen_radius')}")
 check("...said so", bool(toasts) and toasts[-1][1] == "Sidecar created", str(toasts[-1:]))
 check("...and the button now says Update Sidecar, the note shows",
       btn.property("text") == "Update Sidecar" and note is not None and note.property("visible"))
 pump(1.0)                                                   # the save timer
 cfg = json.loads((tmp / "config" / "merging.json").read_text()) if (tmp / "config" / "merging.json").exists() else {}
 check("the page's own values are kept (config)", cfg.get("mask_dilate_kernel_size") == DIL0
-      and cfg.get("shadow_shift") == SH0, f"{cfg.get('mask_dilate_kernel_size')} {cfg.get('shadow_shift')}")
+      and cfg.get("shadow_shift") == SH0 and float(cfg.get("fill_sharpen", 0.0)) == 0.0,
+      f"{cfg.get('mask_dilate_kernel_size')} {cfg.get('shadow_shift')} sharpen {cfg.get('fill_sharpen')}")
 
 pv.jumpTo(2)
 check("Next: mB", until(lambda: pv.property("videoIndex") == 1 and not pv.property("loading"), 20)
@@ -144,11 +149,15 @@ check("Next: mB", until(lambda: pv.property("videoIndex") == 1 and not pv.proper
 check("...with the page's dials, not mA's", until(lambda: st.property("mask_dilate_kernel_size") == DIL0, 5)
       and st.property("shadow_shift") == SH0,
       f"{st.property('mask_dilate_kernel_size')} {st.property('shadow_shift')}")
+check("...and the page's Fill Sharpen (off), not mA's", st.property("fill_sharpen") == 0.0
+      and st.property("fill_sharpen_radius") == 1.0, f"{st.property('fill_sharpen')} {st.property('fill_sharpen_radius')}")
 check("...and Create Sidecar again", btn.property("text") == "Create Sidecar" and not note.property("visible"))
 pv.jumpTo(1)
 check("Prev: mA's own come back", until(lambda: pv.property("videoIndex") == 0 and not pv.property("loading"), 20)
       and until(lambda: st.property("mask_dilate_kernel_size") == 41.0, 5) and st.property("shadow_shift") == 12.0,
       f"{st.property('mask_dilate_kernel_size')} {st.property('shadow_shift')}")
+check("...its Fill Sharpen too", st.property("fill_sharpen") == 2.0 and st.property("fill_sharpen_radius") == 1.5,
+      f"{st.property('fill_sharpen')} {st.property('fill_sharpen_radius')}")
 
 mg.start()
 check("the batch ran", until(lambda: not mg.property("busy") and not mg.property("loading")
@@ -158,6 +167,7 @@ own = [ln for ln in lines.lines if ln.startswith("[mask]")]
 check("mA merged with its own Mask Processing, mB with the page's",
       len(own) == 1 and "'mA'" in own[0] and "mask_dilate_kernel_size=41" in own[0] and "shadow_shift=12" in own[0],
       str(own))
+check("...Fill Sharpen included", bool(own) and "fill_sharpen=2.0" in own[0] and "fill_sharpen_radius=1.5" in own[0])
 
 mg.shutdown()
 studio_warns = [w for w in warns if "Studio" in w or "qml" in w.lower()]

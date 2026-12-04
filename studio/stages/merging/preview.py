@@ -43,6 +43,7 @@ logger = logging.getLogger("merging.v2.preview")
 RENDER_KEYS = {k for k, *_ in S.MASK_SLIDERS} | {
     "enable_color_transfer", "add_borders", "preview_source", "preview_size", "preview_brightness",
     "mask_highlight", "use_gpu",
+    "fill_sharpen", "fill_sharpen_radius",  # Fill Sharpen (2026-12-03): the scaled inpaint, sharpened before the blend
 }
 
 FOLDER_KEYS = ("inpainted_folder", "original_folder", "mask_folder", "output_folder")
@@ -50,7 +51,7 @@ FOLDER_KEYS = ("inpainted_folder", "original_folder", "mask_folder", "output_fol
 #: What the Grain Match Preview re-renders on (v1: traces on these nine, from
 #: either window) -- and the blend settings, which its frame is made of too.
 GRAIN_KEYS = {"grain_enable", "grain_amount", "grain_size", "grain_luma_falloff", "grain_chroma", "grain_seed",
-              "fill_red_reduce", "fill_brightness", "fill_contrast"}
+              "fill_red_reduce", "fill_brightness", "fill_contrast", "fill_sharpen", "fill_sharpen_radius"}
 
 #: The Grain Match window's ops (grain.py).
 GRAIN_OPS = {"seek", "set_zoom", "set_eye", "click", "auto_crop", "sigma", "auto_match", "reset_fill",

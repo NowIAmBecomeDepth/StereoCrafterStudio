@@ -10,6 +10,8 @@ it alone), so the display is faked where it is needed:
   * the woven window is placed over the visible picture, hidden when the card
     shows another source, and kept (frozen) while a job runs;
   * no QML warnings. Configs and last_jobs.json redirected.
+Needs the GPU (nvidia-smi first): Splatting's preview renders on CUDA only -- with CUDA hidden its part fails
+with "Processing callback returned None", which isn't a fault.
 """
 import os, sys, tempfile, hashlib, time
 from pathlib import Path
@@ -169,6 +171,12 @@ hub._screen = win.screen().name(); hub.availableChanged.emit(); pump(0.3)
 
 # ---- Merging: the full pair to the weaver, the left eye on the page -----------------
 mpage = page(3)
+def merge_side():
+    """The Shell key of the flip card's side facing up: the view is picked there. The side holding the saved
+    Preview Source turns up at start (Merging's default, Blended Image, is the back's default too)."""
+    from PySide6.QtCore import QObject as _QObject
+    card = [c for c in mpage.findChildren(_QObject) if c.metaObject().indexOfProperty("backUp") >= 0][0]
+    return "mergeFlipBack" if card.property("backUp") else "mergeFlipFront"
 mg = objs["Merging"]; mst = mg.property("settings"); mpv = mg.property("previewer")
 for k, v in {"inpainted_folder": str(merge_fx / "inpainted"), "original_folder": str(merge_fx / "orig"),
              "mask_folder": str(merge_fx / "mask"), "output_folder": str(tmp / "merged"),
@@ -182,7 +190,7 @@ check("Merging: Side-by-Side is two eyes wide", until(lambda: mpv.property("imag
 until(lambda: not mpv.property("loading"), 5); pump(0.5)
 sbs = mpv.provider._images.get("frame")
 sbs_left = np.frombuffer(sbs.constBits(), np.uint8).reshape(sbs.height(), sbs.bytesPerLine())[:, :320 * 3].reshape(180, 320, 3).copy()
-shell.setProperty("mergeFlipFront", GF); pump(0.3)
+shell.setProperty(merge_side(), GF); pump(0.3)
 check("Merging: Glasses-Free 3D shows the left eye (the clip's width)",
       until(lambda: mpv.property("stereo3d") and mpv.property("imageWidth") == 320, 15),
       f"{mpv.property('imageWidth')} stereo3d={mpv.property('stereo3d')}")
@@ -229,11 +237,11 @@ check("...off by default, the hub not holding", shell.property("glassesKeepTrack
 check("...the page's view wants it at the hub", any(k.startswith("merging#") for k in hub._wanting), str(hub._wanting))
 shell.setProperty("glassesKeepTracking", True); pump(0.2)
 check("...ticked: the hub keeps tracking", hub._keep is True)
-_mf = shell.property("mergeFlipFront")
-shell.setProperty("mergeFlipFront", "Blended Image"); pump(0.4)
+_mk = merge_side(); _mf = shell.property(_mk)
+shell.setProperty(_mk, "Blended Image"); pump(0.4)
 check("...another source: the box hidden, the view no longer wanting",
       kt.property("shown") is False and not any(k.startswith("merging#") for k in hub._wanting), str(hub._wanting))
-shell.setProperty("mergeFlipFront", _mf); pump(0.4)
+shell.setProperty(_mk, _mf); pump(0.4)
 _fixtures.fake_busy(objs["Merging"], True); pump(0.4)
 check("...Merging's job running: Keep Tracking still there and can be clicked",
       kt.isVisible() and kt.isEnabled(), f"visible {kt.isVisible()}, enabled {kt.isEnabled()}")
@@ -315,7 +323,7 @@ after = offered["merging"]
 check("Merging: Highlight Mask shows on the right eye",
       not np.array_equal(after[:, 320:], before[:, 320:]) and np.array_equal(after[:, :320], before[:, :320]))
 mst.setProperty("mask_highlight", False); pump(0.8)
-shell.setProperty("mergeFlipFront", "Blended Image"); pump(0.3)
+shell.setProperty(merge_side(), "Blended Image"); pump(0.3)
 check("Merging: another view: stereo3d off",
       until(lambda: not mpv.property("stereo3d") and mpv.property("imageWidth") == 320, 15))
 check("...and the woven window hidden", until(lambda: not hub._shown, 3))

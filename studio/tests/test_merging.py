@@ -723,17 +723,20 @@ class CopyLeftBoxTest(unittest.TestCase):
         self.assertEqual(len(seen), 1, "the split ran once")
         return seen[0]
 
-    def test_on_by_default_and_shown_under_split_lr(self):
-        self.assertIs(S.DEFAULTS["split_lr_copy_left"], True)
+    def test_off_by_default_and_shown_under_split_lr(self):
+        self.assertIs(S.DEFAULTS["split_lr_copy_left"], False)   # off by default (user, 2026-12-04)
         page = (Path(__file__).resolve().parents[1] / "qml" / "Studio" / "MergingPage.qml").read_text(encoding="utf-8")
         i = page.index('objectName: "mgSplitCopyLeft"')
         self.assertIn("!!page.st.split_lr", page[i:i + 400])
 
     def test_ticked_the_split_gets_the_original(self):
-        self.assertTrue(str(self.split_got() or "").endswith("mA.mp4"))
+        self.assertTrue(str(self.split_got(split_lr_copy_left=True) or "").endswith("mA.mp4"))
 
     def test_unticked_the_left_eye_is_encoded(self):
         self.assertIsNone(self.split_got(split_lr_copy_left=False))
+
+    def test_by_default_the_left_eye_is_encoded(self):
+        self.assertIsNone(self.split_got())
 
 
 class EngineTest(unittest.TestCase):

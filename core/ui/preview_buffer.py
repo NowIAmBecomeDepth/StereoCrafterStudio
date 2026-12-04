@@ -77,6 +77,9 @@ class PreviewFrameBuffer:
             # 2026-10-09, A8: the frame on screen, and every one visited, stayed as drawn)
             str(params.get("mask_highlight", "")),
             str(params.get("putback_sig", "")),
+            # Fill Sharpen (2026-12-03): the same stale-frame bug -- the slider re-rendered but the cached frame came back
+            str(params.get("fill_sharpen", "")),
+            str(params.get("fill_sharpen_radius", "")),
             str(params.get("m2s_fix_strength", "")),
             str(params.get("hybrid_sensitivity", "")),
             str(params.get("hybrid_taper", "")),

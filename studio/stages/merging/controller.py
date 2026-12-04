@@ -1240,8 +1240,9 @@ class MergingController(QObject):
 
     #: Red Reduce, Brightness and Contrast with nothing done (S.DEFAULTS' values)
     FILL_NEUTRAL = (("fill_red_reduce", 0.0), ("fill_brightness", 0.0), ("fill_contrast", 1.0))
-    #: Mask Processing's three dials and the five shadow ones
-    MASK_KEYS = tuple(k for k, *_ in S.MASK_SLIDERS)
+    #: Mask Processing's three dials, the five shadow ones and Fill Sharpen's two (user, 2026-12-03: "make sure they
+    #: work with the merging sidecars too so they can change per clip"; engine.MASK_SIDECAR_KEYS reads them back)
+    MASK_KEYS = tuple(k for k, *_ in S.MASK_SLIDERS) + ("fill_sharpen", "fill_sharpen_radius")
 
     @staticmethod
     def _saved_fill_clip() -> str:
@@ -1405,7 +1406,7 @@ class MergingController(QObject):
         name = str(entry.get("core_name"))
         if all(k in own for k in self.MASK_KEYS):
             self.toast.emit("success", "Sidecar updated" if existed else "Sidecar created",
-                            f"{name}: its Mask Processing and shadow settings are saved to "
+                            f"{name}: its Mask Processing, shadow and Fill Sharpen settings are saved to "
                             f"{os.path.basename(path)}; the merge uses them for this clip.")
         else:
             self.toast.emit("warning", "Sidecar written, but not found again",

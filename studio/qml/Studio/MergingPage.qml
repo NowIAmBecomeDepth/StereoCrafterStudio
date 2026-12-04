@@ -1028,14 +1028,43 @@ Item {
                             columns: page.wide ? 1 : 2
                             columnSpacing: 0
                             rowSpacing: 8
-                            RowLayout {
+                            // the three mask dials, Fill Sharpen's two right under them (user, 2026-12-03); Highlight
+                            // Mask and the two buttons below (wide) or beside (compact)
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 0
-                                Repeater {
-                                    model: page.mg.maskSliders.filter(m => !page.shadowRules[m.key])
-                                    MaskDial { Layout.fillWidth: !page.wide; Layout.preferredWidth: page.wide ? 110 : 96 }
+                                spacing: 8
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    Repeater {
+                                        model: page.mg.maskSliders.filter(m => !page.shadowRules[m.key])
+                                        MaskDial { Layout.fillWidth: !page.wide; Layout.preferredWidth: page.wide ? 110 : 96 }
+                                    }
+                                    Item { Layout.fillWidth: true; visible: !page.wide }
                                 }
-                                Item { Layout.fillWidth: true; visible: !page.wide }
+                                // Fill Sharpen (carlobs, 2026-12-03): the scaled inpaint sharpened before the blend, as
+                                // his Resolve merge template does (core/common/fill_sharpen.py). 0 = off.
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    MDial {
+                                        objectName: "mgFillSharpen"
+                                        key: "fill_sharpen"; label: "Fill Sharpen"
+                                        from: 0; to: 3; step: 0.05; decimals: 2; defaultValue: 0
+                                        help: page.help("fill_sharpen")
+                                        Layout.fillWidth: !page.wide; Layout.preferredWidth: page.wide ? 110 : 96
+                                    }
+                                    MDial {
+                                        objectName: "mgFillSharpenRadius"
+                                        key: "fill_sharpen_radius"; label: "Sharpen Radius"
+                                        from: 0.3; to: 4; step: 0.1; decimals: 1; defaultValue: 1
+                                        enabled: Number(page.st.fill_sharpen) > 0
+                                        help: page.help("fill_sharpen_radius")
+                                        Layout.fillWidth: !page.wide; Layout.preferredWidth: page.wide ? 110 : 96
+                                    }
+                                    // compact: the third of the mask row's slots, so these sit under its first two
+                                    Item { Layout.fillWidth: true; Layout.preferredWidth: page.wide ? 0 : 96 }
+                                }
                             }
                             ColumnLayout {
                                 Layout.alignment: page.wide ? Qt.AlignLeft : Qt.AlignVCenter
@@ -1053,31 +1082,6 @@ Item {
                                           + "plus a green outline at the exact cutout boundary.
     "
                                           + "View-only — never affects the rendered output."
-                                }
-                                AccentButton {
-                                    Layout.alignment: Qt.AlignRight
-                                    text: "Reset to Defaults"; kind: "outline"
-                                    onClicked: page.mg.resetMaskParameters()
-                                    HoverTip { tip: page.help("reset_mask_parameters") }
-                                }
-                                // the clip on screen's own Mask Processing and shadow dials (user, 2026-11-19)
-                                AccentButton {
-                                    objectName: "mergeSaveSidecar"
-                                    Layout.alignment: Qt.AlignRight
-                                    text: page.mg.sidecarOwn ? "Update Sidecar" : "Create Sidecar"; kind: "outline"
-                                    enabled: page.idle && page.mg.sidecarClip !== ""
-                                    onClicked: page.mg.saveSidecar()
-                                    HoverTip { tip: "Saves these three dials and the five Shadow ones into the sidecar of the clip "
-                                                    + "on screen" + (page.mg.sidecarClip ? " (" + page.mg.sidecarClip + ")" : "")
-                                                    + ". The merge then uses them for that clip; other clips keep the page's "
-                                                    + "settings.\nThe dials show a clip's own values while it is on screen -- "
-                                                    + "change them and press Update Sidecar to keep the change." }
-                                }
-                                Caption {
-                                    objectName: "mergeSidecarNote"
-                                    Layout.alignment: Qt.AlignRight
-                                    visible: page.mg.sidecarOwn
-                                    text: "This clip's own (sidecar)"
                                 }
                             }
                         }
@@ -1256,6 +1260,48 @@ Item {
                         }
                     }
                     MergeClipInfo { visible: page.wide }
+                    // wide: the sections stacked at the top like the right rail's (user, 2026-12-03), the room
+                    // left over goes here, not between them
+                    Item { Layout.fillHeight: true; visible: page.wide }
+                    // Reset / Sidecar side by side, outside the sections: wide at the rail's foot, right above
+                    // Progress; compact above Upcoming Jobs (user, 2026-12-03)
+                    RowLayout {
+                        objectName: "mergeMaskButtons"
+                        Layout.fillWidth: true
+                        spacing: 8
+                        AccentButton {
+                            objectName: "mergeResetMask"
+                            Layout.fillWidth: true
+                            implicitHeight: 26; font.pixelSize: Theme.buttonSize - 2
+                            leftPadding: 10; rightPadding: 10
+                            text: "Reset to Defaults"; kind: "outline"
+                            enabled: page.idle
+                            onClicked: page.mg.resetMaskParameters()
+                            HoverTip { tip: page.help("reset_mask_parameters") }
+                        }
+                        // the clip on screen's own Mask Processing, shadow and Fill Sharpen dials (user, 2026-11-19)
+                        AccentButton {
+                            objectName: "mergeSaveSidecar"
+                            Layout.fillWidth: true
+                            implicitHeight: 26; font.pixelSize: Theme.buttonSize - 2
+                            leftPadding: 10; rightPadding: 10
+                            text: page.mg.sidecarOwn ? "Update Sidecar" : "Create Sidecar"; kind: "outline"
+                            enabled: page.idle && page.mg.sidecarClip !== ""
+                            onClicked: page.mg.saveSidecar()
+                            HoverTip { tip: "Saves the three Mask Processing dials, the five Shadow ones and the two Fill Sharpen ones into the sidecar of the clip "
+                                            + "on screen" + (page.mg.sidecarClip ? " (" + page.mg.sidecarClip + ")" : "")
+                                            + ". The merge then uses them for that clip; other clips keep the page's "
+                                            + "settings.\nThe dials show a clip's own values while it is on screen -- "
+                                            + "change them and press Update Sidecar to keep the change." }
+                        }
+                    }
+                    Caption {
+                        objectName: "mergeSidecarNote"
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: -Theme.gap + 4
+                        visible: page.mg.sidecarOwn
+                        text: "This clip's own (sidecar)"
+                    }
                     // Compact, Upcoming Jobs lives here: under Options the right-hand
                     // column is already the tallest, and the page must still fit a
                     // 1080p screen at 85%. Wide, it sits under Options (user).

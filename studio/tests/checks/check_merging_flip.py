@@ -102,7 +102,11 @@ fold = [c for c in items if c.objectName() == "shadowFold"][0]
 in_fold = [d for d in dials if fold.isAncestorOf(d)]
 # Put Back's own six dials (Convergence ... Opacity, 2026-10-16) aren't mask dials
 _putback = {"conv", "disp", "parallax", "grow", "blur", "opacity"}
-mask_dials = [d for d in dials if d.property("key") not in _putback]
+# ...nor Fill Sharpen's two (2026-12-03), on their own row under Mask Processing's three
+_sharpen = {"fill_sharpen", "fill_sharpen_radius"}
+check("Fill Sharpen's two dials", sorted(d.property("key") for d in dials if d.property("key") in _sharpen)
+      == sorted(_sharpen))
+mask_dials = [d for d in dials if d.property("key") not in _putback | _sharpen]
 check("eight mask dials: three in Mask Processing, five in the Shadow fold", len(mask_dials) == 8 and len(in_fold) == 5,
       f"{len(mask_dials)} / {len(in_fold)}")
 check("the Shadow fold starts closed, with a chevron (no checkbox)", fold.property("open") is False

@@ -67,6 +67,10 @@ FLOATS: Dict[str, float] = {
     "fill_red_reduce": 0.0,
     "fill_brightness": 0.0,
     "fill_contrast": 1.0,
+    # Fill Sharpen (carlobs, 2026-12-03; core/common/fill_sharpen.py): his Resolve merge sharpens the upscaled
+    # inpaint before grain and blend. 0 = off.
+    "fill_sharpen": 0.0,
+    "fill_sharpen_radius": 1.0,
     "preview_brightness": 1.0,
 }
 INTS: Dict[str, int] = {
@@ -82,8 +86,8 @@ BOOLS: Dict[str, bool] = {
     "split_lr": False,
     "delete_sbs_after_split": False,
     # Split L/R's left eye copied from the original when nothing in the merge changed it (2026-11-19) -- a box
-    # under Split L/R, on by default (user, 2026-11-25)
-    "split_lr_copy_left": True,
+    # under Split L/R, off by default (user, 2026-12-04; on 2026-11-25..12-04)
+    "split_lr_copy_left": False,
     "enable_color_transfer": True,
     "grain_enable": False,
     "grain_automatch": False,
@@ -233,7 +237,7 @@ def current_settings(values: Dict[str, Any]) -> Dict[str, Any]:
         "mask_folder": v["mask_folder"], "output_folder": v["output_folder"],
         "use_gpu": v["use_gpu"], "pad_to_16_9": v["pad_to_16_9"], "add_borders": v["add_borders"],
         "resume": v["resume"], "split_lr": v["split_lr"], "delete_sbs_after_split": v["delete_sbs_after_split"],
-        "split_lr_copy_left": v.get("split_lr_copy_left", True),
+        "split_lr_copy_left": v.get("split_lr_copy_left", False),
         "output_format": v["output_format"], "batch_chunk_size": max(1, int(v["batch_chunk_size"])),
         "enable_color_transfer": v["enable_color_transfer"], "preview_size": v["preview_size"],
         "preview_source": v["preview_source"], "preview_brightness": float(v["preview_brightness"] or 1.0),
@@ -245,6 +249,7 @@ def current_settings(values: Dict[str, Any]) -> Dict[str, Any]:
         "color_tags": v["color_tags"], "dnxhr_fullres_split": v["dnxhr_fullres_split"],
         "dnxhr_profile": v["dnxhr_profile"], "output_container": v.get("output_container", "MP4"),
         "chunk_fit_vram": v.get("chunk_fit_vram", True),
+        "fill_sharpen": float(v.get("fill_sharpen", 0.0)), "fill_sharpen_radius": float(v.get("fill_sharpen_radius", 1.0)),
         "mask_binarize_threshold": float(v["mask_binarize_threshold"]),
         "mask_dilate_kernel_size": int(v["mask_dilate_kernel_size"]),
         "mask_blur_kernel_size": int(v["mask_blur_kernel_size"]),
