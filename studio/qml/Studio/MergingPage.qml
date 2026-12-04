@@ -1392,6 +1392,18 @@ Item {
                               + "Recycle Bin, keeping only the _L and _R files.\n"
                               + "The SBS is kept if either eye fails to split."
                     }
+                    // the left eye copied from the original, not encoded again (2026-11-19; a box since 2026-11-25)
+                    MCheck {
+                        objectName: "mgSplitCopyLeft"
+                        key: "split_lr_copy_left"; text: "Copy Left Eye"
+                        Layout.leftMargin: page.wide ? 0 : 22
+                        shown: String(page.st.output_format).indexOf("Full SBS") === 0 && !!page.st.split_lr
+                        help: "The _L file is the original clip itself, copied without encoding it again, when\n"
+                              + "nothing in the merge changed the left eye (no Flip, Put Back, Frame Break or left\n"
+                              + "border) and the original matches the SBS (size, frame count, not HDR). Otherwise\n"
+                              + "the left eye is encoded as before. Faster, and the left eye loses nothing.\n"
+                              + "Off: the left eye is always encoded from the merged SBS."
+                    }
                     RowLayout {
                         Layout.columnSpan: page.wide ? 2 : 1
                         Layout.topMargin: 6

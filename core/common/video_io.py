@@ -1525,6 +1525,7 @@ def start_ffmpeg_pipe_process(
     debug_label: Optional[str] = None,
     encoding_options: Optional[dict] = None,
     comment: Optional[str] = None,
+    timecode: Optional[str] = None,
 ) -> Optional[subprocess.Popen]:
     """Start an FFmpeg process that reads raw video from a pipe.
 
@@ -1547,6 +1548,8 @@ def start_ffmpeg_pipe_process(
             - nvenc_lookahead_enabled, nvenc_lookahead, etc.
         comment: Optional text for the file's comment tag -- how it was made (Splatting's grids
             record their warp and mask, 2026-10-22: a stage that needs one kind can tell)
+        timecode: Optional start timecode ("HH:MM:SS:FF") for the file -- Merging gives its SBS the original's
+            (source_timecode), so Split L/R's right eye matches the left one DaVinci pairs it with
 
     Returns:
         The subprocess.Popen instance
@@ -1709,6 +1712,8 @@ def start_ffmpeg_pipe_process(
 
     if comment:
         cmd.extend(["-metadata", f"comment={comment}"])
+    if timecode:
+        cmd.extend(["-timecode", timecode])
     cmd.extend(["-movflags", "+write_colr", *ffmpeg_output_args(final_output_mp4_path)])
     cmd = with_color_tags(cmd)     # primaries / transfer into the file (core.common.color_tags)
     housekeeping_log.info(f"Starting FFmpeg pipe: {' '.join(cmd)}")
@@ -1759,6 +1764,25 @@ def _build_output_filters(
     return ",".join(filters)
 
 
+def source_timecode(video_path: str) -> Optional[str]:
+    """`video_path`'s start timecode ("HH:MM:SS:FF", from its timecode track or tags), or None when it has
+    none or can't be read. Merging stamps it on its output (user, 2026-11-27: DaVinci pairs stereo eyes by
+    timecode; the copied left eye had the source's, the encoded right eye none, so pairing failed)."""
+    if not video_path or not os.path.isfile(video_path):
+        return None
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                              "format_tags=timecode:stream_tags=timecode", "-of", "csv=p=0", video_path],
+                             capture_output=True, text=True, timeout=30, creationflags=_NO_WINDOW).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for tok in out.replace(",", "\n").splitlines():
+        tok = tok.strip()
+        if re.fullmatch(r"\d{1,2}:\d{2}:\d{2}[:;.]\d{2,3}", tok):
+            return tok
+    return None
+
+
 def start_ffmpeg_pipe_process_dnxhr(
     content_width: int,
     content_height: int,
@@ -1767,6 +1791,7 @@ def start_ffmpeg_pipe_process_dnxhr(
     dnxhr_profile: str = "HQX",
     pad_to_16_9: bool = False,
     comment: Optional[str] = None,
+    timecode: Optional[str] = None,
 ) -> Optional[subprocess.Popen]:
     """Start an FFmpeg process for high-quality DNxHR output via pipe.
 
@@ -1778,6 +1803,7 @@ def start_ffmpeg_pipe_process_dnxhr(
         dnxhr_profile: DNxHR profile (SQ, HQ, HQX, 444)
         pad_to_16_9: Letterbox/pillarbox the output to a 16:9 frame
         comment: Optional text for the file's comment tag (start_ffmpeg_pipe_process's)
+        timecode: Optional start timecode for the file (start_ffmpeg_pipe_process's)
 
     Returns:
         The subprocess.Popen instance
@@ -1838,6 +1864,7 @@ def start_ffmpeg_pipe_process_dnxhr(
         "write_colr",
         "-an",
         *(["-metadata", f"comment={comment}"] if comment else []),
+        *(["-timecode", timecode] if timecode else []),
         *ffmpeg_output_args(final_output_mov_path),   # a .part name: see partial_output
     ]
     cmd = with_color_tags(cmd)     # primaries / transfer into the file (core.common.color_tags)

@@ -81,6 +81,9 @@ BOOLS: Dict[str, bool] = {
     "resume": False,
     "split_lr": False,
     "delete_sbs_after_split": False,
+    # Split L/R's left eye copied from the original when nothing in the merge changed it (2026-11-19) -- a box
+    # under Split L/R, on by default (user, 2026-11-25)
+    "split_lr_copy_left": True,
     "enable_color_transfer": True,
     "grain_enable": False,
     "grain_automatch": False,
@@ -230,6 +233,7 @@ def current_settings(values: Dict[str, Any]) -> Dict[str, Any]:
         "mask_folder": v["mask_folder"], "output_folder": v["output_folder"],
         "use_gpu": v["use_gpu"], "pad_to_16_9": v["pad_to_16_9"], "add_borders": v["add_borders"],
         "resume": v["resume"], "split_lr": v["split_lr"], "delete_sbs_after_split": v["delete_sbs_after_split"],
+        "split_lr_copy_left": v.get("split_lr_copy_left", True),
         "output_format": v["output_format"], "batch_chunk_size": max(1, int(v["batch_chunk_size"])),
         "enable_color_transfer": v["enable_color_transfer"], "preview_size": v["preview_size"],
         "preview_source": v["preview_source"], "preview_brightness": float(v["preview_brightness"] or 1.0),

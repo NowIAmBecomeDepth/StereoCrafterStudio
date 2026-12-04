@@ -549,6 +549,53 @@ DIM_PALETTE = {
 }
 
 
+def _probe_eye(path):
+    """(width, height, frames, transfer) of a video's first stream, None when it can't be read."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets",
+                            "-show_entries", "stream=width,height,nb_read_packets,color_transfer", "-of", "json",
+                            path], capture_output=True, text=True, timeout=120,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        s = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
+        return (int(s.get("width") or 0), int(s.get("height") or 0), int(s.get("nb_read_packets") or 0),
+                str(s.get("color_transfer") or ""))
+    except Exception:
+        return None
+
+
+def _copy_left_eye(ffmpeg, source, sbs_path, base):
+    """Split L/R's left eye as the original itself, copied (no re-encode): <base>_L in the SBS's container.
+    Only when the original IS that eye -- its size each half of the SBS, its frames the SBS's, and no HDR
+    tags (Merging tags its output Rec.709). The path written, or None (the caller encodes it as before).
+    (v2, user 2026-11-19)"""
+    from core.common.partial_output import discard, ffmpeg_output_args, part_path, publish
+    src, sbs = _probe_eye(source), _probe_eye(sbs_path)
+    if not src or not sbs:
+        return None
+    why = ("its size differs" if (src[0] * 2, src[1]) != (sbs[0], sbs[1]) else
+           "its frame count differs" if src[2] != sbs[2] or src[2] <= 0 else
+           "it is tagged HDR" if src[3] in ("smpte2084", "arib-std-b67") else "")
+    if why:
+        logger.info(f"Split L/R: the left eye is encoded, not copied: the original {why}.")
+        return None
+    out = f"{base}_L{os.path.splitext(sbs_path)[1]}"
+    part = part_path(out)
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", source,
+           "-map", "0:v:0", "-map", "0:a?", "-c", "copy", *ffmpeg_output_args(part)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception as e:
+        discard(part)
+        logger.info(f"Split L/R: the left eye couldn't be copied ({e}); encoding it.")
+        return None
+    if r.returncode != 0 or not publish(part, out, keep_old=True):
+        discard(part)
+        logger.info(f"Split L/R: the left eye couldn't be copied ({(r.stderr or '').strip()[-200:]}); encoding it.")
+        return None
+    return out
+
+
 def resolve_grain_params(settings: dict, sidecar: dict) -> dict:
     """Per-clip grain params: sidecar value wins over the GUI/global setting."""
     sc = sidecar or {}
@@ -1271,6 +1318,7 @@ class MergingEngine:
                 "dnxhr_profile": self.dnxhr_profile_var.get(),
                 "output_container": self.output_container_var.get(),  # v2: MP4 / MKV (user, 2026-10-25)
                 "chunk_fit_vram": self.chunk_fit_vram_var.get(),  # v2: Fit Chunk to GPU Memory (2026-11-01)
+                "split_lr_copy_left": self.split_lr_copy_left_var.get(),  # v2: Split L/R's Copy Left Eye (2026-11-25)
                 # Mask params
                 "mask_binarize_threshold": float(self.mask_binarize_threshold_var.get()),
                 "mask_dilate_kernel_size": int(self.mask_dilate_kernel_size_var.get()),
@@ -1315,7 +1363,7 @@ class MergingEngine:
                 pipe.close()
 
     # -- v1 MergingGUI._split_lr_output (merging_gui.py:3193)
-    def _split_lr_output(self, sbs_path, output_format, settings):
+    def _split_lr_output(self, sbs_path, output_format, settings, left_source=None):
         """Split a Full SBS output into separate Left (_L) and Right (_R) eye video files."""
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
@@ -1399,6 +1447,16 @@ class MergingEngine:
                 break
             out_file = f"{base}{suffix}{ext}"
             part_file = part_path(out_file)
+            if suffix == "_L" and left_source:
+                # v2: the untouched left eye, the original copied -- in the SBS's own container, even with
+                # DNxHR on for the right eye (user, 2026-11-19)
+                _copied = _copy_left_eye(ffmpeg, left_source, sbs_path, base)
+                if _copied:
+                    _written.append(_copied)
+                    housekeeping_log.info(f"Split L/R: saved {os.path.basename(_copied)} (the original, copied)")
+                    _split_done += 1
+                    draw_progress_bar(_split_done, len(eyes), prefix="  Splitting into L/R videos:")
+                    continue
             _written.append(out_file)
             if use_dnxhr_out:
                 # DNxHR 4:2:2 10-bit eye, BT.709/TV tagged for correct DaVinci ingest.
@@ -1885,6 +1943,7 @@ class MergingEngine:
 
                 # --- FIX: Determine original_reader based on input type ---
                 original_reader = None  # Assume None initially
+                _left_copy = None  # v2: the original, when Split L/R's left eye can be a copy of it
                 if is_dual_eye_sbs:
                     # Both eyes live in the inpainted SBS file; no external original needed.
                     # original_reader stays None — SBS output splits the inpainted file directly.
@@ -2250,6 +2309,8 @@ class MergingEngine:
                 logger.info(f"Starting encoding with {_fmt} -> {os.path.basename(output_path)}")
 
                 # --- NEW: Pass encoding settings to FFmpeg ---
+                from core.common.video_io import source_timecode  # v2
+                _src_tc = source_timecode(original_video_path) if is_dual_input and original_video_path else None  # v2
                 if use_dnxhr_out:
                     ffmpeg_process = start_ffmpeg_pipe_process_dnxhr(
                         content_width=output_width,
@@ -2261,6 +2322,7 @@ class MergingEngine:
                         # the Pad to 16:9 checkbox was silently ignored for .mov
                         # output no matter how it was set.
                         pad_to_16_9=settings["pad_to_16_9"],
+                        timecode=_src_tc,  # v2: the original's (DaVinci pairs the eyes by it)
                     )
                 else:
                     ffmpeg_process = start_ffmpeg_pipe_process(
@@ -2270,6 +2332,7 @@ class MergingEngine:
                         fps=fps,
                         video_stream_info=video_stream_info,
                         pad_to_16_9=settings["pad_to_16_9"],
+                        timecode=_src_tc,  # v2: the original's (DaVinci pairs the eyes by it)
                         output_format_str=output_format,
                         encoding_options={
                             "codec": settings.get("codec", "Auto"),
@@ -2313,6 +2376,15 @@ class MergingEngine:
                     if chunk_size < _asked:
                         logger.info(f"Batch Chunk Size {_asked} -> {chunk_size} frames: what fits in the "
                                     f"GPU's free memory at {hires_W}x{hires_H} an eye.")
+                # v2: the left eye straight from the original, and nothing below touches it (no flip, put-back,
+                # Frame Break or left border): Split L/R may copy the original for it (user, 2026-11-19)
+                # ...while Split L/R's Copy Left Eye box is ticked (user, 2026-11-25; on by default)
+                if (settings.get("split_lr_copy_left", True)
+                        and is_dual_input and original_reader is not None and not flip_horizontal
+                        and putback_layer is None and fb_mask_reader is None
+                        and not (settings.get("add_borders", True)
+                                 and float(clip_sidecar_data.get("left_border", 0.0) or 0.0) > 0)):
+                    _left_copy = original_video_path
                 for frame_start in range(0, num_frames, chunk_size):
                     if self.stop_event.is_set():
                         break
@@ -2695,7 +2767,8 @@ class MergingEngine:
                     if settings.get("split_lr", False) and "full_sbs" in output_suffix:
                         split_ok = False
                         try:
-                            split_ok = bool(self._split_lr_output(output_path, output_format, settings))
+                            split_ok = bool(self._split_lr_output(output_path, output_format, settings,
+                                                                  left_source=_left_copy))  # v2
                         except Exception as e:
                             logger.error(f"L/R split failed for {output_path}: {e}")
                         # Delete SBS Videos: the L/R pair is what goes on to

@@ -426,6 +426,114 @@ class EncoderWaitTest(unittest.TestCase):
         self.assertNotIn("wait(timeout=120)", Path(E.__file__).read_text(encoding="utf-8"))
 
 
+class LeftEyeCopyTest(unittest.TestCase):
+    """Split L/R: the left eye is the original copied when nothing in the merge changed it (user, 2026-11-19), not a
+    second encode of an untouched picture; anything that doesn't match the SBS is encoded as before."""
+
+    @staticmethod
+    def clip(path, w, h, frames, colour, extra=()):
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        f"testsrc2=s={w}x{h}:r=24" if colour == "test" else f"color=c={colour}:s={w}x{h}:r=24",
+                        "-frames:v", str(frames), "-c:v", "libx264", "-pix_fmt", "yuv420p", *extra, str(path)],
+                       check=True)
+
+    def setUp(self):
+        from studio.stages.merging import engine as E
+        self.E = E
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.src = self.tmp / "clip.mp4"
+        self.clip(self.src, 64, 48, 12, "test")
+        self.sbs = self.tmp / "clip_64_merged_full_sbs.mp4"
+        self.clip(self.sbs, 128, 48, 12, "blue")
+
+    def packets(self, path):
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=data_hash",
+                            "-show_data_hash", "md5", "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+        return r.stdout.split()
+
+    def test_an_untouched_left_eye_is_the_original_copied(self):
+        base = str(self.sbs)[:-4]
+        got = self.E._copy_left_eye("ffmpeg", str(self.src), str(self.sbs), base)
+        self.assertEqual(got, base + "_L.mp4")
+        self.assertEqual(self.packets(got), self.packets(self.src))          # the same picture, not re-encoded
+
+    def test_anything_that_differs_is_encoded(self):
+        base = str(self.sbs)[:-4]
+        short = self.tmp / "short.mp4"
+        self.clip(short, 64, 48, 10, "test")                                  # trimmed: frames differ
+        self.assertIsNone(self.E._copy_left_eye("ffmpeg", str(short), str(self.sbs), base))
+        small = self.tmp / "small.mp4"
+        self.clip(small, 32, 48, 12, "test")                                  # another size
+        self.assertIsNone(self.E._copy_left_eye("ffmpeg", str(small), str(self.sbs), base))
+        hdr = self.tmp / "hdr.mp4"
+        self.clip(hdr, 64, 48, 12, "test", ("-color_trc", "smpte2084", "-color_primaries", "bt2020",
+                                            "-colorspace", "bt2020nc", "-bsf:v",
+                                            "h264_metadata=colour_primaries=9:transfer_characteristics=16"))
+        self.assertIsNone(self.E._copy_left_eye("ffmpeg", str(hdr), str(self.sbs), base))
+        self.assertFalse(os.path.exists(base + "_L.mp4"))
+
+    def test_the_split_copies_l_and_encodes_r(self):
+        eng = self.E.MergingEngine(S.at_session_start(S.normalise({})), _Hooks())
+        settings = {"codec": "H.264", "encoding_encoder": "Force CPU", "output_crf": 30}
+        self.assertTrue(eng._split_lr_output(str(self.sbs), "Full SBS (Left-Right)", settings,
+                                             left_source=str(self.src)))
+        base = str(self.sbs)[:-4]
+        self.assertEqual(self.packets(base + "_L.mp4"), self.packets(self.src))
+        self.assertTrue(os.path.getsize(base + "_R.mp4") > 0)
+        self.assertNotEqual(self.packets(base + "_R.mp4"), self.packets(self.src))
+
+
+class CopyLeftBoxTest(unittest.TestCase):
+    """Split L/R's Copy Left Eye box (user, 2026-11-25: "add that split lr as a checkbox option when split lr is
+    selected in merging"): the real batch hands the split the original only while the box is ticked -- on by
+    default."""
+
+    def setUp(self):
+        import core.ui.job_handoff as jh
+        from studio.stages.merging import engine as E
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "checks"))
+        import _fixtures
+        self.E = E
+        self.tmp = Path(tempfile.mkdtemp(prefix="copyleft_"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self._rec = jh._RECORD_PATH
+        jh._RECORD_PATH = str(self.tmp / "last_jobs.json")
+        self.addCleanup(setattr, jh, "_RECORD_PATH", self._rec)
+        self.fix = _fixtures.copy("merge", self.tmp / "fix")
+
+    def split_got(self, **page):
+        fix = self.fix
+        values = S.normalise({
+            "inpainted_folder": str(fix / "inpainted"), "original_folder": str(fix / "orig"),
+            "mask_folder": str(fix / "mask"), "output_folder": str(self.tmp / "out"),
+            "output_format": "Full SBS (Left-Right)", "encoding_encoder": "Force CPU", "codec": "H.264",
+            "use_gpu": False, "resume": False, "split_lr": True, "dnxhr_fullres_split": False,
+            "grain_enable": False, **page})
+        hooks = _Hooks()
+        eng = self.E.MergingEngine(S.at_session_start(dict(values)), hooks)
+        seen = []
+        eng._split_lr_output = lambda sbs, fmt, settings, left_source=None: (seen.append(left_source), True)[1]
+        eng.run_batch_process(dict(S.current_settings(values)),
+                              single_video_path=str(fix / "inpainted" / "mA_320_inpainted_right_eye.mp4"))
+        while hooks.pump():
+            pass
+        self.assertEqual(len(seen), 1, "the split ran once")
+        return seen[0]
+
+    def test_on_by_default_and_shown_under_split_lr(self):
+        self.assertIs(S.DEFAULTS["split_lr_copy_left"], True)
+        page = (Path(__file__).resolve().parents[1] / "qml" / "Studio" / "MergingPage.qml").read_text(encoding="utf-8")
+        i = page.index('objectName: "mgSplitCopyLeft"')
+        self.assertIn("!!page.st.split_lr", page[i:i + 400])
+
+    def test_ticked_the_split_gets_the_original(self):
+        self.assertTrue(str(self.split_got() or "").endswith("mA.mp4"))
+
+    def test_unticked_the_left_eye_is_encoded(self):
+        self.assertIsNone(self.split_got(split_lr_copy_left=False))
+
+
 class EngineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
