@@ -125,6 +125,9 @@ def _serialize(onnx_path, workspace: int) -> bytes:
                            + "; ".join(str(parser.get_error(i)) for i in range(parser.num_errors)))
     config = builder.create_builder_config()
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, workspace)
+    from core.common import trt_progress
+    monitor = trt_progress.attach(config)      # the console's and the pages' bar (user, 2026-11-20)  # noqa: F841
+    trt_progress.update(phase="Building", fraction=-1.0)
     cache_path = T.ENGINE_DIR / f"timing_{T._gpu_tag()}_trt{trt.__version__}.cache"
     cache = config.create_timing_cache(cache_path.read_bytes() if cache_path.exists() else b"")
     config.set_timing_cache(cache, ignore_mismatch=False)
@@ -146,6 +149,7 @@ def build(name: str, net, pre, x_shape, shapes, dtype):
     import tempfile
 
     import torch
+    from core.common import trt_progress
     from pipelines import trt_unet as T
     path = T.ENGINE_DIR / name
     with T._BUILD_LOCK:
@@ -153,6 +157,7 @@ def build(name: str, net, pre, x_shape, shapes, dtype):
             return path
         T.ENGINE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = tempfile.mkdtemp(prefix="onnx_", dir=T.ENGINE_DIR)
+        trt_progress.begin("DVD's VAE " + ("encoder" if "_enc" in name else "decoder" if "_dec" in name else ""), name)
         try:
             onnx_path = os.path.join(tmp, "model.onnx")
             # out of DVD's inference mode: the exporter traces
@@ -180,6 +185,7 @@ def build(name: str, net, pre, x_shape, shapes, dtype):
             os.replace(part, path)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+            trt_progress.end()
     return path
 
 

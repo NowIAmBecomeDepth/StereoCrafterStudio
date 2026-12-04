@@ -246,6 +246,45 @@ def _logger():
     return _LOG.logger
 
 
+def _progress_monitor():
+    """TensorRT's own progress (TensorRT 10+), the outermost phase's share of steps, said on stdout a whole percent
+    at a time -- "TRTP <0-1> <phase>" -- for Studio's console bar and the page (user, 2026-11-20). None when this
+    TensorRT has none."""
+    try:
+        import tensorrt as trt
+        if not hasattr(trt, "IProgressMonitor"):
+            return None
+
+        class _Monitor(trt.IProgressMonitor):
+            def __init__(self):
+                trt.IProgressMonitor.__init__(self)
+                self.top, self.steps, self.said = None, 0, -1
+
+            def _say(self, phase, fraction):
+                pct = int(fraction * 100)
+                if pct != self.said:
+                    self.said = pct
+                    say("TRTP", f"{fraction:.3f}", phase)
+
+            def phase_start(self, phase_name, parent_phase, num_steps):
+                if parent_phase is None:
+                    self.top, self.steps, self.said = phase_name, max(1, int(num_steps)), -1
+                    self._say(phase_name, 0.0)
+
+            def step_complete(self, phase_name, step):
+                if phase_name == self.top:
+                    self._say(phase_name, min(1.0, (int(step) + 1) / self.steps))
+                return True
+
+            def phase_finish(self, phase_name):
+                if phase_name == self.top:
+                    self._say(phase_name, 1.0)
+
+        return _Monitor()
+    except Exception:
+        return None
+
+
 def build(onnx_path: Path, profile: dict, out: Path):
     """A strongly typed engine with one dynamic profile, written as .part then renamed."""
     import tensorrt as trt
@@ -264,6 +303,9 @@ def build(onnx_path: Path, profile: dict, out: Path):
     for name, (lo, opt, hi) in profile.items():
         p.set_shape(name, lo, opt, hi)
     config.add_optimization_profile(p)
+    monitor = _progress_monitor()         # noqa: F841 -- kept alive for the build
+    if monitor is not None:
+        config.progress_monitor = monitor
     blob = builder.build_serialized_network(network, config)
     if blob is None:
         raise RuntimeError("TensorRT could not build the engine")
@@ -419,6 +461,7 @@ class RoseTensorRT:
                     f.unlink()
             with contextlib.suppress(OSError):
                 tmp.rmdir()
+        say("TRT", "built", bucket)
         print(f"TensorRT: ROSE's engine built in {time.time() - t0:.0f} s ({path.name}).", file=sys.stderr, flush=True)
 
     def forward(self, *a, **kw):

@@ -419,6 +419,8 @@ def _run_worker(job_path: str, n_chunks: int, steps: int, progress: Progress, st
     threading.Thread(target=watch, name="rose-stop-watch", daemon=True).start()
     chunk, error = 0, ""
     bar = {"open": False, "t": None, "first": None}   # the window's bar: open, last step's time, its start
+    from core.common import trt_progress
+    building = False                     # ROSE's TensorRT engine being built (TRT building ... TRT built)
     try:
         for line in proc.stdout:
             if stop.is_set():
@@ -454,12 +456,27 @@ def _run_worker(job_path: str, n_chunks: int, steps: int, progress: Progress, st
                 logger.info("ROSE: building its TensorRT engine -- several minutes, once.")
                 progress(lo + (hi - lo) * (max(chunk, 1) - 1) / n_chunks,
                          "ROSE: building its TensorRT engine (several minutes, once)")
+                trt_progress.begin("ROSE", " ".join(parts[2:3]))      # the console's and the pages' bar
+                building = True
+            elif parts[0] == "TRTP":
+                # the build's own progress, a whole percent at a time (user, 2026-11-20)
+                try:
+                    f = float(parts[1])
+                except (IndexError, ValueError):
+                    continue
+                phase = " ".join(parts[2:])
+                trt_progress.update(phase=phase, fraction=f)
+                progress(lo + (hi - lo) * (max(chunk, 1) - 1) / n_chunks,
+                         f"ROSE: building its TensorRT engine, {int(f * 100)}% (once)")
             elif parts[0] == "SAGE" and label != "ROSE":
                 logger.info(f"{label}: SageAttention {' '.join(parts[1:2])}.")
             elif parts[0] == "TRT" and parts[1:2] == ["on"]:
                 logger.info("ROSE: TensorRT on.")
             elif parts[0] == "ERROR":
                 error = line[len("ERROR"):].strip()
+            if building and (parts[0] in ("CHUNK", "STEP", "ERROR") or (parts[0] == "TRT" and parts[1:2] != ["building"])):
+                trt_progress.end()                # built, or given up on: ROSE goes on
+                building = False
         if stop.is_set():
             raise Stopped()              # killed by the watch: a stop, not a failure
         if proc.wait() != 0 or error:
@@ -467,6 +484,8 @@ def _run_worker(job_path: str, n_chunks: int, steps: int, progress: Progress, st
             tail = "\n".join(err_lines[-8:])
             raise RuntimeError(error or f"{label} stopped with exit code {proc.returncode}.\n{tail}")
     finally:
+        if building:
+            trt_progress.end()
         if bars and bar["open"]:               # cut short: the bar's line still ends
             sys.stdout.write("\n")
             sys.stdout.flush()

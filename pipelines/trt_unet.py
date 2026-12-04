@@ -34,6 +34,27 @@ _REPO = Path(__file__).resolve().parents[1]
 #: Where engines live; STEREOCRAFTER_TRT_ENGINES moves them (the tests' temp folder).
 ENGINE_DIR = Path(os.environ.get("STEREOCRAFTER_TRT_ENGINES") or _REPO / "trt_engines")
 _BUILD_LOCK = threading.Lock()
+
+# ---- the build under way, for a page to show (user, 2026-11-16: "if tensor rt has to build a new engine, add a
+# temp extra little loading bar"); since 2026-11-20 every builder's, in core.common.trt_progress (the console's
+# bar and every stage page's too): {label, name, phase, fraction (-1 = not known yet), started}; {} when none.
+from core.common import trt_progress as _P  # noqa: E402
+
+
+def build_state() -> dict:
+    """A copy of the engine build under way, {} when none (any thread)."""
+    return _P.state()
+
+
+def _build_set(**values) -> None:
+    if values.get("started") is not None:
+        _P.begin(values.get("label") or "engine", values.get("name") or "", values.get("phase") or "Exporting the model")
+    else:
+        _P.update(phase=values.get("phase"), fraction=values.get("fraction"))
+
+
+def _build_clear() -> None:
+    _P.end()
 #: Below this much free GPU memory a run makes room (an 8 GB card, 2026-10-30): the Scratch shrinks to the
 #: engine asking, and the UNet engine is unloaded for the decode, reloaded for the next chunk (~2 s).
 LOW_VRAM = 2 << 30
@@ -189,6 +210,8 @@ def _serialize(onnx_path: Path, profile=None, workspace: int = 0) -> bytes:
         for name, (lo, opt, hi) in profile.items():
             p.set_shape(name, lo, opt, hi)
         config.add_optimization_profile(p)
+    monitor = _P.attach(config)                    # only the bar: the build goes on without it  # noqa: F841
+    _build_set(phase="Building", fraction=-1.0)
     cache_path = ENGINE_DIR / f"timing_{_gpu_tag()}_trt{trt.__version__}.cache"
     cache = config.create_timing_cache(cache_path.read_bytes() if cache_path.exists() else b"")
     config.set_timing_cache(cache, ignore_mismatch=False)
@@ -202,14 +225,18 @@ def _serialize(onnx_path: Path, profile=None, workspace: int = 0) -> bytes:
     return bytes(memoryview(blob))
 
 
-def build_engine(name: str, export, release=None, profile=None) -> Path:
+def build_engine(name: str, export, release=None, profile=None, label: str = "") -> Path:
     """The engine file `name`, built when it isn't there: export(onnx_path) writes the ONNX, release()
     then frees what the export needed on the GPU before TensorRT takes its workspace. Written as .part,
-    then renamed: a build cut short never leaves a file that looks finished."""
+    then renamed: a build cut short never leaves a file that looks finished. `label`: what the bar calls it
+    when no caller has started one (the Depth Map Editor's SAM 3)."""
     path = ENGINE_DIR / name
     with _BUILD_LOCK:
         if path.exists():
             return path
+        own = not _P.state()                   # the console's and the pages' bar, unless the caller has one
+        if own:
+            _P.begin(label or "model", name)
         ENGINE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix="onnx_", dir=ENGINE_DIR))
         try:
@@ -247,6 +274,8 @@ def build_engine(name: str, export, release=None, profile=None) -> Path:
             os.replace(part, path)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+            if own:
+                _P.end()
     return path
 
 
@@ -445,7 +474,12 @@ class TensorRT:
                     self.log.info(f"TensorRT: building the {kind_label(kind)} engine {name} "
                              "(once for this size; a few minutes, the job waits)...")
                     t0 = time.monotonic()
-                    build(name)
+                    _build_set(label=kind_label(kind), name=name, phase="Exporting the model", fraction=-1.0,
+                               started=time.time())
+                    try:
+                        build(name)
+                    finally:
+                        _build_clear()
                     self.log.info(f"TensorRT: {name} engine built in {time.monotonic() - t0:.0f} s.")
                 net.engines[key] = Engine(path, self.scratch)
             except Exception as e:

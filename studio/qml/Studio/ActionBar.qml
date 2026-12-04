@@ -156,6 +156,37 @@ Item {
                 // clear of the Batch ETA at this line's right end
                 Layout.rightMargin: batchEta.visible ? batchEta.implicitWidth + 24 : 0
             }
+            // a TensorRT engine being built for this page's job (user, 2026-11-20): its own little bar,
+            // above the job's, while it lasts -- it moves a whole percent at a time (EngineBuild)
+            ColumnLayout {
+                id: engineRow
+                objectName: "engineBuildRow"
+                readonly property var b: typeof EngineBuild !== "undefined" ? EngineBuild.state : ({})
+                visible: bar.busy && !!b.label
+                Layout.fillWidth: true
+                spacing: 4
+                Text {
+                    objectName: "engineBuildText"
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: !engineRow.b.label ? ""
+                        : "Building a TensorRT engine for " + engineRow.b.label
+                          + (engineRow.b.phase ? "  \u00b7  " + engineRow.b.phase : "")
+                          + (engineRow.b.fraction >= 0 ? "  " + Math.round(engineRow.b.fraction * 100) + "%" : "")
+                          + "  \u00b7  once for this size"
+                    color: Theme.fgMuted
+                    font.family: Theme.bodyFont
+                    font.pixelSize: Theme.smallSize + 1
+                    font.features: { "tnum": 1 }
+                }
+                ShimmerBar {
+                    objectName: "engineBuildBar"
+                    Layout.fillWidth: true
+                    implicitHeight: 4
+                    value: engineRow.b.fraction > 0 ? engineRow.b.fraction : 0
+                    shimmer: false
+                }
+            }
             // the clip, when this stage has the numbers
             RowLayout {
                 visible: bar.statsStage !== ""

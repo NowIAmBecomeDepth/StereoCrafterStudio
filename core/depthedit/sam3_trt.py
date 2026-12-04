@@ -306,7 +306,7 @@ class Sam3TensorRT:
         name = self._name(part)
         if not (T.ENGINE_DIR / name).exists():
             logger.info("SAM 3: building its TensorRT %s engine (about a minute, once)...", part)
-        path = T.build_engine(name, export, profile=profile)
+        path = T.build_engine(name, export, profile=profile, label=f"SAM 3 {part}")
         engine = T.Engine(path, self.scratch)
         logger.info("SAM 3: TensorRT on for the %s (%.0f MB working memory).", part, engine.scratch / 2**20)
         self.engines[part] = engine

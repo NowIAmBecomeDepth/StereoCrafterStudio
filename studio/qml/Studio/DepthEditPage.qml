@@ -1227,7 +1227,11 @@ Item {
                     Layout.fillWidth: true
                     Layout.topMargin: 4             // room for the tracking bar, a gap each side of it
                     Layout.preferredHeight: fontMetrics.height
-                    text: page.s.status || ""
+                    // a TensorRT engine being built (SAM 3's, ROSE's): it, in this line and its bar (user, 2026-11-20)
+                    readonly property var eb: typeof EngineBuild !== "undefined" ? EngineBuild.state : ({})
+                    text: eb.label ? "Building a TensorRT engine for " + eb.label + (eb.phase ? "  ·  " + eb.phase : "")
+                                     + (eb.fraction >= 0 ? "  " + Math.round(eb.fraction * 100) + "%" : "") + "  ·  once"
+                                   : (page.s.status || "")
                     elide: Text.ElideRight
                     color: Theme.fgMuted
                     font.family: Theme.bodyFont
@@ -1246,7 +1250,8 @@ Item {
                         radius: 2
                         color: Theme.trough
                         Rectangle {
-                            width: parent.width * Math.max(0, Math.min(1, (page.s.trackProgress || 0) / 100))
+                            width: parent.width * Math.max(0, Math.min(1, statusLine.eb.label ? Math.max(0, statusLine.eb.fraction)
+                                                                                 : (page.s.trackProgress || 0) / 100))
                             height: parent.height
                             radius: 2
                             color: Theme.accent

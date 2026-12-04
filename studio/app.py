@@ -213,6 +213,9 @@ def build(app: QGuiApplication):
     # The live job numbers (DepthCrafter, Inpainting) and the VRAM readout.
     job_stats = JobStats()
     _log_model.BAR_LISTENERS.append(job_stats.feed_bar)
+    # a TensorRT engine being built, any stage's: its bar on the page (user, 2026-11-20)
+    from .engine_build import EngineBuild
+    engine_build = EngineBuild()
     inpainting.job_stats = job_stats
     inpainting_v2.job_stats = job_stats     # V1's numbers on V2's page too (user, 2026-10-24)
     depthcrafter.job_stats = job_stats      # its ETA (user, 2026-10-12)
@@ -282,7 +285,7 @@ def build(app: QGuiApplication):
                "DepthCrafter": depthcrafter, "VDA": vda, "DVD": dvd, "Blend": blend, "Inpainting": inpainting, "InpaintingV2": inpainting_v2,
                "Splatting": splatting, "Merging": merging, "SceneCut": scenecut,
                "DepthEdit": depthedit, "EdgeFill": edgefill, "Beginner": beginner, "GpuJobs": jobs,
-               "JobStats": job_stats, "Vram": vram, "Folders": folders, "Glasses3D": glasses, "Models": models}
+               "JobStats": job_stats, "EngineBuild": engine_build, "Vram": vram, "Folders": folders, "Glasses3D": glasses, "Models": models}
     if inpainting_m2s is not None:
         objects["InpaintingM2S"] = inpainting_m2s
 
