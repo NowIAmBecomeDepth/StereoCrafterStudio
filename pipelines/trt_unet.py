@@ -150,13 +150,18 @@ def _small_card() -> bool:
     return torch.cuda.mem_get_info()[1] < SMALL_CARD
 
 
-def _workspace_bytes(capped: bool = True) -> int:
-    """What the card has free less 1 GB (at least 1 GB); on an 8 or 12 GB card no more than 8 GB unless
+#: A build that ran out of memory tries once more with this much of the card left free, not 1 GB (user,
+#: 2026-11-25: DepthCrafter's VAE decoder failed at 99% asking for 1 KB, the workspace all but 1 GB of the card)
+RETRY_KEEP = 3 << 30
+
+
+def _workspace_bytes(capped: bool = True, keep: int = 1 << 30) -> int:
+    """What the card has free less `keep` (1 GB; at least 1 GB); on an 8 or 12 GB card no more than 8 GB unless
     `capped` is False (a bigger workspace there can pick ways that need more memory when the engine
     runs). The 1 GB kept back: a workspace past the card's free memory spills into shared memory on
     Windows, or fails the build (a 12 GB card, 2026-10-30)."""
     free, _ = torch.cuda.mem_get_info()
-    room = int(max(1 << 30, free - (1 << 30)))
+    room = int(max(1 << 30, free - keep))
     return min(room, SMALL_CARD_CAP) if capped and _small_card() else room
 
 
@@ -220,13 +225,23 @@ def build_engine(name: str, export, release=None, profile=None) -> Path:
             try:
                 blob = _serialize(onnx_path, profile, workspace=first)
             except RuntimeError as e:
+                if "could not build" not in str(e):
+                    raise
                 # An 8 or 12 GB card started at 8 GB: tried once more with all it has free when that is more
                 more = _workspace_bytes(capped=False)
-                if "could not build" not in str(e) or more <= first:
-                    raise
-                _TRT_OUT[0].info(f"TensorRT: building {name} again with a {more / 2**30:.1f} GB workspace "
-                                 f"({first / 2**30:.1f} GB wasn't enough at this size)...")
-                blob = _serialize(onnx_path, profile, workspace=more)
+                if more > first:
+                    _TRT_OUT[0].info(f"TensorRT: building {name} again with a {more / 2**30:.1f} GB workspace "
+                                     f"({first / 2**30:.1f} GB wasn't enough at this size)...")
+                    blob = _serialize(onnx_path, profile, workspace=more)
+                else:
+                    # else it may have run the card out of memory: once more with more of it left free
+                    torch.cuda.empty_cache()
+                    less = _workspace_bytes(keep=RETRY_KEEP)
+                    if less >= first:
+                        raise
+                    _TRT_OUT[0].info(f"TensorRT: building {name} again with a smaller {less / 2**30:.1f} GB "
+                                     f"workspace, more of the card left free ({first / 2**30:.1f} GB didn't build)...")
+                    blob = _serialize(onnx_path, profile, workspace=less)
             part = path.with_name(path.name + ".part")
             part.write_bytes(blob)
             os.replace(part, path)
@@ -597,12 +612,17 @@ class TensorRT:
     def _unet_off_gpu(self):
         """A VAE engine's export and build with the PyTorch UNet (~3 GB) in RAM, back where it was after: left
         on the GPU after the UNet engine failed, a tester's VAE decoder build couldn't find 1.2 GB (2026-10-31).
-        Once a size: the move is a few seconds each way."""
+        Once a size: the move is a few seconds each way.
+        The UNet engine and the engines' working memory go too (user, 2026-11-25: DepthCrafter's VAE decoder
+        build ran out of GPU memory at 99% beside them, 960x512): the next UNet step loads the engine again
+        (~2 s) and the working memory grows back as it's asked for."""
         unet = self.pipe.unet
         moved = getattr(unet, "device", None) is not None and unet.device.type == "cuda"
         if moved:
             unet.to("cpu")
-            torch.cuda.empty_cache()
+        self.nets["unet"].engines.clear()
+        self.scratch.release()
+        torch.cuda.empty_cache()
         try:
             yield
         finally:

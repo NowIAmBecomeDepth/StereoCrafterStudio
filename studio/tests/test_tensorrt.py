@@ -201,7 +201,11 @@ class DispatchTest(unittest.TestCase):
         for free, total, fails, want, built in ((25 * G, 32 * G, False, [24 * G], True),
                                                 (15 * G, 16 * G, False, [14 * G], True),
                                                 (11 * G, 12 * G, True, [8 * G, 10 * G], True),
-                                                (7 * G, 8 * G, True, [6 * G], False)):
+                                                # no more to give: once more with 3 GB of the card left free
+                                                # (user, 2026-11-25: a VAE decoder out of memory at 99%)
+                                                (15 * G, 16 * G, True, [14 * G, 12 * G], True),
+                                                (7 * G, 8 * G, True, [6 * G, 4 * G], True),
+                                                (2 * G, 8 * G, True, [G], False)):
             asked = []
 
             def serialize(path, profile=None, workspace=0, a=asked, fails=fails):
@@ -493,6 +497,26 @@ class DepthCrafterDispatchTest(unittest.TestCase):
                 self.assertEqual(during, ["cpu", "cpu"], label)
                 self.assertEqual(pipe.unet.device.type, start, label + ": back where it was")
                 self.assertEqual(moves, ["cpu", "cuda"] * 2 if start == "cuda" else [], label)
+
+    def test_a_vae_build_lets_go_of_the_unet_engine_and_the_working_memory(self):
+        """user, 2026-11-25: DepthCrafter's VAE decoder build ran out of GPU memory at 99% with the UNet engine
+        and its working memory still loaded; both go for the build, the engine loads again at the next step."""
+        z, x = torch.zeros(4, 4, 4, 4, dtype=torch.float16), torch.zeros(4, 3, 32, 32, dtype=torch.float16)
+        for cls in (T.TensorRT, T.DepthCrafterTensorRT):
+            pipe = types.SimpleNamespace(unet=FakeUNet(), vae=FakeVae(), image_encoder=None)
+            pipe.unet.device = torch.device("cpu")
+            rt = cls(pipe, 25, True, "none")
+            during = []
+            for build in (rt._build_decoder, rt._build_encoder):
+                rt.nets["unet"].engines["k"] = object()
+                rt.scratch.buffer = torch.empty(8, dtype=torch.uint8)
+                with mock.patch.object(rt, "_on_gpu", lambda module: (lambda: None)), \
+                        mock.patch.object(torch.cuda, "empty_cache", lambda: None), \
+                        mock.patch.object(T, "build_engine",
+                                          lambda *a, d=during, r=rt, **k: d.append((dict(r.nets["unet"].engines),
+                                                                                    r.scratch.buffer))):
+                    build("v.engine", z if build == rt._build_decoder else x)
+            self.assertEqual(during, [({}, None), ({}, None)], cls.__name__)
 
     def test_its_lines_reach_the_stage_log(self):
         dc_log = mock.Mock()
