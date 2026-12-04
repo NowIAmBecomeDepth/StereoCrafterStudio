@@ -102,11 +102,13 @@ fold = [c for c in items if c.objectName() == "shadowFold"][0]
 in_fold = [d for d in dials if fold.isAncestorOf(d)]
 # Put Back's own six dials (Convergence ... Opacity, 2026-10-16) aren't mask dials
 _putback = {"conv", "disp", "parallax", "grow", "blur", "opacity"}
-# ...nor Fill Sharpen's two (2026-12-03), on their own row under Mask Processing's three
+# ...nor Fill Sharpen's two (2026-12-03), on their own row in the Shadow fold since 2026-12-04
+# (under Mask Processing they made the page too tall for the 1080p screen)
 _sharpen = {"fill_sharpen", "fill_sharpen_radius"}
-check("Fill Sharpen's two dials", sorted(d.property("key") for d in dials if d.property("key") in _sharpen)
-      == sorted(_sharpen))
+check("Fill Sharpen's two dials, both in the Shadow fold",
+      sorted(d.property("key") for d in in_fold if d.property("key") in _sharpen) == sorted(_sharpen))
 mask_dials = [d for d in dials if d.property("key") not in _putback | _sharpen]
+in_fold = [d for d in in_fold if d.property("key") not in _sharpen]
 check("eight mask dials: three in Mask Processing, five in the Shadow fold", len(mask_dials) == 8 and len(in_fold) == 5,
       f"{len(mask_dials)} / {len(in_fold)}")
 check("the Shadow fold starts closed, with a chevron (no checkbox)", fold.property("open") is False
@@ -143,8 +145,10 @@ click_picture(); pump(0.6)
 check("no flip while nothing is loaded", card.property("busy") is False and st.property("preview_source") == "Dubois Anaglyph")
 # that click was Load Preview on the first-run folders (none of them there yet, 2026-10-17): its
 # error is a prompt, closed here -- an open prompt holds every later click on the picture
+# -- waited for: the load fails on its worker, so the prompt comes a moment after the click (since 2026-12-04 the
+# page's errors reach the window's Prompt at all -- they were lost to a self-binding before, so none came)
 _prompt = win.findChild(QObject, "prompt")
-if _prompt is not None and _prompt.property("opened"):
+if _prompt is not None and until(lambda: _prompt.property("opened"), 5):
     QMetaObject.invokeMethod(_prompt, "finish", Q_ARG("QVariant", 1)); pump(0.4)
 
 # ---- load, then flip

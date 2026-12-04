@@ -356,8 +356,16 @@ class SplattingController(QObject):
         return {cat: [f"{w}x{h}" for w, h, _t in items]
                 for cat, items in S.local_presets(settings_store.CONFIG_DIR) if cat in S.RP.CUSTOM_RATIOS}
 
+    @Slot(str)
+    def presetEditorNote(self, text: str) -> None:
+        """Diagnostic (user, 2026-11-14: ticked 1.85:1 sizes never reached the
+        file): the Custom Resolution Presets editor's ticks, ratio changes,
+        loads and rebuilds, into the Studio log."""
+        logger.info(f"Presets editor: {text}")
+
     @Slot("QVariantMap", result=bool)
     def saveCustomPresets(self, picked) -> bool:
+        logger.info(f"Presets editor: Save got {dict(picked or {})}")
         try:
             data = {}
             for cat, keys in dict(picked or {}).items():
@@ -365,7 +373,9 @@ class SplattingController(QObject):
                     data[cat] = [tuple(int(v) for v in str(k).split("x")) for k in (keys or [])]
             for cat in S.RP.CUSTOM_RATIOS:
                 data.setdefault(cat, [])
-            S.save_local_presets(settings_store.CONFIG_DIR, data)
+            back = S.save_local_presets(settings_store.CONFIG_DIR, data)
+            logger.info("Presets editor: wrote " + "; ".join(
+                f"{cat}: " + ", ".join(f"{w}x{h}" for w, h, _t in items) for cat, items in back))
         except Exception:
             logger.exception("Could not save the Low Res presets")
             return False

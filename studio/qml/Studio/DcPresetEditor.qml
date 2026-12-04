@@ -45,6 +45,10 @@ ColumnLayout {
     readonly property int pickedHere: { rev; return (picked[ratio] || []).length }
     readonly property int pickedAll: { rev; let n = 0; for (const k in picked) n += picked[k].length; return n }
 
+    // diagnostic (user, 2026-11-14): Splatting's controller writes these to the Studio log
+    function note(text) { if (dc && typeof dc.presetEditorNote === "function") dc.presetEditorNote(text) }
+    onRatioChanged: note("ratio " + ratio + ", ticked " + JSON.stringify(picked[ratio] || []))
+    Component.onDestruction: note("editor closed/rebuilt, unsaved=" + dirty)
     function norm(m) {
         const out = {}
         for (const k of Object.keys(m).sort()) if (m[k].length) out[k] = m[k].slice().sort()
@@ -85,6 +89,7 @@ ColumnLayout {
         autoSaved = dc ? dc.autoSizes() : ({})
         autoPicked = Object.assign({}, autoSaved)
         rev++
+        note("loaded from disk: " + JSON.stringify(saved))
     }
     function setAuto(key) {
         const copy = Object.assign({}, autoPicked)
@@ -98,6 +103,7 @@ ColumnLayout {
         if (on) list.push(key)
         picked[ratio] = list
         rev++
+        note((on ? "tick " : "untick ") + key + " in " + ratio + " -> " + JSON.stringify(picked[ratio]))
     }
     function summary() {
         rev
@@ -309,6 +315,7 @@ ColumnLayout {
             kind: "filled"
             enabled: ed.dirty
             onClicked: {
+                ed.note("Save clicked, ratio " + ed.ratio + ", ticked " + JSON.stringify(ed.picked))
                 if (ed.dc && ed.dc.saveCustomPresets(ed.picked) && ed.dc.saveAutoSizes(ed.autoPicked)) {
                     ed.load()
                     Theme.toast("success", "Presets saved", ed.pickedAll + (ed.pickedAll === 1 ? " size is" : " sizes are")

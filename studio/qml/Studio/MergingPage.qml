@@ -1028,8 +1028,8 @@ Item {
                             columns: page.wide ? 1 : 2
                             columnSpacing: 0
                             rowSpacing: 8
-                            // the three mask dials, Fill Sharpen's two right under them (user, 2026-12-03); Highlight
-                            // Mask and the two buttons below (wide) or beside (compact)
+                            // the three mask dials (Fill Sharpen's two moved to the Shadow fold, user 2026-12-04: the page
+                            // fits a 1080p screen again); Highlight Mask and the two buttons below (wide) or beside (compact)
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
@@ -1041,29 +1041,6 @@ Item {
                                         MaskDial { Layout.fillWidth: !page.wide; Layout.preferredWidth: page.wide ? 110 : 96 }
                                     }
                                     Item { Layout.fillWidth: true; visible: !page.wide }
-                                }
-                                // Fill Sharpen (carlobs, 2026-12-03): the scaled inpaint sharpened before the blend, as
-                                // his Resolve merge template does (core/common/fill_sharpen.py). 0 = off.
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 0
-                                    MDial {
-                                        objectName: "mgFillSharpen"
-                                        key: "fill_sharpen"; label: "Fill Sharpen"
-                                        from: 0; to: 3; step: 0.05; decimals: 2; defaultValue: 0
-                                        help: page.help("fill_sharpen")
-                                        Layout.fillWidth: !page.wide; Layout.preferredWidth: page.wide ? 110 : 96
-                                    }
-                                    MDial {
-                                        objectName: "mgFillSharpenRadius"
-                                        key: "fill_sharpen_radius"; label: "Sharpen Radius"
-                                        from: 0.3; to: 4; step: 0.1; decimals: 1; defaultValue: 1
-                                        enabled: Number(page.st.fill_sharpen) > 0
-                                        help: page.help("fill_sharpen_radius")
-                                        Layout.fillWidth: !page.wide; Layout.preferredWidth: page.wide ? 110 : 96
-                                    }
-                                    // compact: the third of the mask row's slots, so these sit under its first two
-                                    Item { Layout.fillWidth: true; Layout.preferredWidth: page.wide ? 0 : 96 }
                                 }
                             }
                             ColumnLayout {
@@ -1244,19 +1221,46 @@ Item {
                         title: "Shadow"
                         chevron: true
                         enabled: page.idle
-                        // Beginner Mode hides every shadow setting (v1): the fold goes with them.
-                        visible: !page.bh["merge.shadow_shift"]
+                        // Beginner Mode hides every shadow setting (v1): their row goes; the fold stays for Fill Sharpen
                         open: Shell.mergeShadowOpen
                         onToggled: (on) => Shell.mergeShadowOpen = on
                         help: "The shadow cast from the mask's edge into the fill: how far it shifts, "
-                              + "how it fades, and how strong it starts and ends. Click to show or hide the dials."
+                              + "how it fades, and how strong it starts and ends -- and Fill Sharpen. Click to show "
+                              + "or hide the dials."
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 0
+                            visible: !page.bh["merge.shadow_shift"]
                             Repeater {
                                 model: page.mg.maskSliders.filter(m => !!page.shadowRules[m.key])
                                 MaskDial { Layout.fillWidth: true }
                             }
+                        }
+                        // Fill Sharpen (carlobs, 2026-12-03): the scaled inpaint sharpened before the blend, as his
+                        // Resolve merge template does (core/common/fill_sharpen.py). 0 = off. Here under the shadow's
+                        // dials since 2026-12-04 (user: "move them to the shadow section") -- in Mask Processing
+                        // the page outgrew a 1080p screen
+                        RowLayout {
+                            objectName: "mgFillSharpenRow"
+                            Layout.fillWidth: true
+                            spacing: 0
+                            MDial {
+                                objectName: "mgFillSharpen"
+                                key: "fill_sharpen"; label: "Fill Sharpen"
+                                from: 0; to: 3; step: 0.05; decimals: 2; defaultValue: 0
+                                help: page.help("fill_sharpen")
+                                Layout.preferredWidth: parent.width / 5
+                            }
+                            MDial {
+                                objectName: "mgFillSharpenRadius"
+                                key: "fill_sharpen_radius"; label: "Sharpen Radius"
+                                from: 0.3; to: 4; step: 0.1; decimals: 1; defaultValue: 1
+                                enabled: Number(page.st.fill_sharpen) > 0
+                                help: page.help("fill_sharpen_radius")
+                                Layout.preferredWidth: parent.width / 5
+                            }
+                            // the shadow row's last three slots empty: the two dials line up under its first two
+                            Item { Layout.fillWidth: true }
                         }
                     }
                     MergeClipInfo { visible: page.wide }

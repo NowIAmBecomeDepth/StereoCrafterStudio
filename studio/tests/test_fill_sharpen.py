@@ -9,6 +9,7 @@ import unittest
 
 import torch
 
+import studio.tests  # noqa: E402,F401  -- the data redirect first: tests never touch the user's data
 from core.common.fill_sharpen import fill_sharpen
 from studio.stages.merging import settings as S
 

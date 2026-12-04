@@ -10,6 +10,7 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
+import studio.tests  # noqa: E402,F401  -- the data redirect first: tests never touch the user's data
 from core.removal import minimax_worker as worker
 
 
