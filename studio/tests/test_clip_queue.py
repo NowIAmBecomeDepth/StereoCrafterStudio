@@ -529,6 +529,78 @@ class OtherStagesTests(unittest.TestCase):
         a = self.touch("src", "a.mp4")
         self.assertEqual(Q.dc_finished_moves([a]), [(a, str(self.tmp / "src"))])
 
+    def test_inpainting_v2_plays_the_inpainted_clip_once_there(self):
+        """user, 2026-11-24: play a clip V2 finished while its batch goes on -- not one still being written (.part)."""
+        splat = self.touch("lo", "finished", "clipA_1184_splatted2.mp4")
+        out = self.tmp / "out"
+        self.touch("out", "clipA_1184_inpainted_right_eye.mp4.part")              # mid-run: no clip yet
+        self.touch("out", "clipAB_1184_inpainted_right_eye.mp4")                  # another clip's
+        q = Q.ClipQueue("inpainting_v2", lambda: {"output_folder": str(out)})
+        self.assertEqual([i["text"] for i in q.playables(splat)], ["Play Splat"])
+        done = self.touch("out", "clipA_1184_inpainted_right_eye.mp4")
+        self.assertEqual(q.playables(splat), [{"text": "Play Splat", "path": splat},
+                                              {"text": "Play Inpainted Clip", "path": done}])
+        self.assertIn({"text": "Open Inpainted Clip in Explorer", "path": done}, q.explorables(splat))
+
+    def test_a_rerun_takes_this_stages_chapter_when_the_stage_before_has_no_folders(self):
+        """user, 2026-11-24: V2's Rerun in Splatting -- "Set Splatting's Input Source Clips and Input Depth Maps
+        folders first" while Splatting had its first-run folders and V2 was on a chapter."""
+        from PySide6.QtCore import QObject
+
+        class Owner(QObject):
+            _chapter_num = 6
+
+        class Splat:
+            def __init__(self, values, chapters=(6,)):
+                self.values, self.picked, self._chapter_num = values, [], -1
+                self._chapters, self._known = [], [{"num": n, "name": f"Ch {n}"} for n in chapters]
+
+            def _values(self):
+                return dict(self.values)
+
+            def refreshChapters(self):
+                self._chapters = list(self._known)
+
+            def pickChapter(self, num):
+                self.picked.append(num)
+                self._chapter_num = num
+
+        owner = Owner()
+        q = Q.ClipQueue("inpainting_v2", lambda: {}, owner)
+        gone = {"input_source_clips": str(self.tmp / "nope_src"), "input_depth_maps": str(self.tmp / "nope_dep")}
+        sp = Splat(gone)
+        q._follow_chapter("splatting", sp)
+        self.assertEqual(sp.picked, [6], "no folders on disk: it takes V2's chapter")
+        q._follow_chapter("splatting", sp)
+        self.assertEqual(sp.picked, [6], "already on it: not picked again")
+        (self.tmp / "src").mkdir(); (self.tmp / "dep").mkdir()
+        there = Splat({"input_source_clips": str(self.tmp / "src"), "input_depth_maps": str(self.tmp / "dep")})
+        q._follow_chapter("splatting", there)
+        self.assertEqual(there.picked, [], "folders set by hand and there: left alone")
+        other = Splat(gone, chapters=(3,))
+        q._follow_chapter("splatting", other)
+        self.assertEqual(other.picked, [], "a chapter Splatting doesn't have: left alone")
+        owner._chapter_num = -1
+        none = Splat(gone)
+        q._follow_chapter("splatting", none)
+        self.assertEqual(none.picked, [], "this stage on no chapter and no clip to go by: left alone")
+
+        # V2 on folders set by hand (the user's case): the chapter whose Splatting output holds the clip
+        class Shell:
+            def stagePaths(self, stage, num, name):
+                return {"output": str(self.root / f"SM Splats/Ch {num}")}
+        shell = Shell()
+        shell.root = self.tmp
+        by_hand = Splat(gone, chapters=(6, 16))
+        by_hand._shell = shell
+        clip = str(self.tmp / "SM Splats" / "Ch 6" / "lowres" / "finished" / "x_1408_splatted2.mp4")
+        q._follow_chapter("splatting", by_hand, [clip])
+        self.assertEqual(by_hand.picked, [6], "Ch 6's splats: Splatting's Ch 6 (not Ch 16, whose name starts alike)")
+        elsewhere = Splat(gone, chapters=(6,))
+        elsewhere._shell = shell
+        q._follow_chapter("splatting", elsewhere, [str(self.tmp / "Desktop" / "x_1408_splatted2.mp4")])
+        self.assertEqual(elsewhere.picked, [], "splats outside every chapter: left alone")
+
     def test_merging_plays_the_original_and_the_splat(self):
         inp = self.touch("inp", "mA_320_inpainted_right_eye.mp4")
         orig = self.touch("orig", "mA.mp4")

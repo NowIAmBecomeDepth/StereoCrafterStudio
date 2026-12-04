@@ -922,7 +922,9 @@ class ClipQueue(QObject):
             return [("Lo-Res Splat", path),
                     ("Hi-Res Splat", hires if os.path.isfile(hires) else inpaint_hires_of(path, hires))]
         if self._kind == "inpainting_v2":
-            return [("Splat", path)]
+            # its inpainted clip too, once there (user, 2026-11-24: play a clip done while the batch goes on)
+            from studio.send_on import inpainted_of
+            return [("Splat", path), ("Inpainted Clip", inpainted_of(path, values))]
         return [("Inpainted Clip", path)] + [(text[len("Play "):] if text.startswith("Play ") else text, p)
                                              for text, p in merge_related(values, path)]
 
@@ -1051,6 +1053,55 @@ class ClipQueue(QObject):
         elif not self._hold:
             self._start()
 
+    #: the stage before's input folders a rerun puts the clips back into (send_back's plans)
+    _BACK_INPUTS = {"splatting": ("input_source_clips", "input_depth_maps"),
+                    "inpainting": ("input_folder",), "inpainting_v2": ("input_folder",)}
+
+    def _follow_chapter(self, target: str, target_ctl, paths=()) -> None:
+        """The stage before onto the clips' chapter when its own input folders aren't there (user, 2026-11-24:
+        V2's Rerun in Splatting said "Set Splatting's Input Source Clips and Input Depth Maps folders first" while
+        Splatting still had its first-run folders): it picks the chapter as a pick on its page would. The chapter
+        is this stage's, or -- this stage on folders set by hand -- the one whose output for the stage before
+        holds the clips (<project>/SM Splats/Chapter 6/lowres/finished/x.mp4: Splatting's Chapter 6). Folders it
+        has that are there are left alone."""
+        keys = self._BACK_INPUTS.get(target)
+        if not keys or not hasattr(target_ctl, "pickChapter"):
+            return
+        try:
+            values = dict(target_ctl._values())
+            if all(str(values.get(k) or "") and os.path.exists(str(values.get(k))) for k in keys):
+                return
+            target_ctl.refreshChapters()
+            chapters = list(getattr(target_ctl, "_chapters", None) or [])
+            nums = {c.get("num") for c in chapters}
+            num = getattr(self.parent(), "_chapter_num", -1)
+            if not isinstance(num, int) or num not in nums:
+                num = self._chapter_holding(target, target_ctl, chapters, paths)
+            if num is None or num < 0 or getattr(target_ctl, "_chapter_num", -1) == num:
+                return
+            logger.info("Rerun: %s had no input folders; it takes chapter %d, the clips'.", target, num)
+            target_ctl.pickChapter(num)
+        except Exception:
+            logger.exception("Rerun: %s couldn't take the chapter", target)
+
+    @staticmethod
+    def _chapter_holding(target: str, target_ctl, chapters, paths):
+        """The chapter whose `target` output folder holds the first clip of `paths` (its deepest match), or None."""
+        shell = getattr(target_ctl, "_shell", None)
+        clip = next((str(p) for p in paths or () if p), "")
+        if shell is None or not clip:
+            return None
+        here = os.path.normcase(os.path.abspath(clip))
+        best, best_len = None, -1
+        for c in chapters:
+            out = str((shell.stagePaths(target, c.get("num"), c.get("name", "")) or {}).get("output") or "")
+            if not out:
+                continue
+            out = os.path.normcase(os.path.abspath(out)).rstrip("\\/")
+            if here.startswith(out + os.sep) and len(out) > best_len:
+                best, best_len = c.get("num"), len(out)
+        return best
+
     @Slot(str, "QVariantList", QObject)
     def sendBack(self, target: str, paths, target_ctl) -> None:
         """These rows back to the stage before (`target`, its controller `target_ctl`):
@@ -1065,6 +1116,7 @@ class ClipQueue(QObject):
             self.sentBack.emit(target, False, f"{send_back.TITLES.get(target, target)} is busy",
                                "Wait for its job to finish, then try again.")
             return
+        self._follow_chapter(target, target_ctl, [str(p) for p in paths or []])
         try:
             tv = dict(target_ctl._values())
             plan = send_back.plan(self._kind, target, [str(p) for p in paths or []], dict(self._values_fn()), tv)

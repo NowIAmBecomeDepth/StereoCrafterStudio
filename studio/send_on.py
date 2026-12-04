@@ -94,6 +94,16 @@ def splat_base(path: str) -> str:
     return with_dim[: with_dim.rfind("_")] if "_" in with_dim else with_dim
 
 
+def inpainted_of(path: str, values: Dict) -> str:
+    """The newest inpainted clip made from the splat `path` in Inpainting's (or V2's) output folder -- or a
+    finished level under it -- "" when there's none (a run writes .part first, so a clip mid-run isn't one)."""
+    base = splat_base(path)
+    out = _folder((values or {}).get("output_folder"))
+    if not base or not out:
+        return ""
+    return _newest([p for d in _chain(out) for p in _videos(d) if merge_core_name(p) == base])
+
+
 def plan(kind: str, path: str, values: Dict, chapter: Optional[Dict] = None) -> Dict:
     """What "Send to <next stage>" loads: {"stage", "fields": {key: value},
     "clip", "input"} -- or {"error"}. `values` are the SENDING stage's
@@ -153,8 +163,7 @@ def plan(kind: str, path: str, values: Dict, chapter: Optional[Dict] = None) -> 
     out = _folder(values.get("output_folder"))
     if not base or not out:
         return {"error": f"Can't tell which inpainted clip came from {name}."}
-    hits = [p for d in _chain(out) for p in _videos(d) if merge_core_name(p) == base]
-    inpainted = _newest(hits)
+    inpainted = inpainted_of(path, values)
     if not inpainted:
         return {"error": f"No inpainted clip for {name} in Inpainting's output folder."}
     fields = {"inpainted_folder": inpainted}
