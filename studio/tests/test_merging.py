@@ -182,6 +182,208 @@ class GrainDuringJobTest(unittest.TestCase):
         self.assertEqual(self.g.renders, 1)
 
 
+def _merging_stand_in(store, folder):
+    """MergingController's own clip-follow and sidecar methods over a stand-in: a dict for the settings map, a
+    preview showing clips of `folder` (a temp dir: their sidecars are real files there), the save timer, the toast.
+    As a fresh Studio has it: the fill clip from config/merging_fill.json, the page's Mask Processing = `store`'s."""
+    import types
+    from studio.stages.merging.controller import MergingController as M
+
+    class Preview:
+        loaded, entries, index = False, [], -1
+        queue = types.SimpleNamespace(refreshFx=lambda: None)
+
+        def current_entries(pv):
+            return pv.entries, pv.index
+
+    class Stand(object):
+        FILL_NEUTRAL, MASK_KEYS = M.FILL_NEUTRAL, M.MASK_KEYS
+        _saved_fill_clip = staticmethod(M._saved_fill_clip)
+        for _n in ("_note_page_value", "_page_values", "_sidecar_folders", "_read_own", "_fill_follow",
+                   "_sidecar_path", "saveSidecar"):
+            locals()[_n] = getattr(M, _n)
+        del _n
+
+        def __init__(st):
+            st.preview, st.saves, st.toasts, st._busy = Preview(), [], [], False
+            st._map = types.SimpleNamespace(value=store.get, keys=store.keys)
+            st._save_timer = types.SimpleNamespace(start=lambda: st.saves.append(1))
+            st.toast = types.SimpleNamespace(emit=lambda *a: st.toasts.append(a))
+            st.sidecarChanged = types.SimpleNamespace(emit=lambda: None)
+            st._fill_clip = M._saved_fill_clip()
+            st._page_mask = {k: store[k] for k in M.MASK_KEYS}
+            st._own_mask, st._own_clip, st._own_name, st._own_loading = {}, "", "", False
+
+        def is_busy(st):
+            return False
+
+        def _values(st):
+            return dict(store)
+
+        def _set(st, k, v):
+            store[k] = S.coerce(k, v)
+            st._note_page_value(k, store[k])
+
+        def edit(st, k, v):                                 # a dial moved by hand (QML: _on_value_changed)
+            store[k] = v
+            st._note_page_value(k, v)
+
+        def show(st, name, loaded=True):
+            st.preview.loaded = loaded
+            st.preview.entries = [{"inpainted": os.path.join(folder, f"{n}_1920_inpainted_right_eye.mp4"),
+                                   "core_name": n} for n in ("a", "b")]
+            st.preview.index = ("a", "b").index(name)
+            st._fill_follow()
+
+    return Stand()
+
+
+class FillFollowTest(unittest.TestCase):
+    """Grain Match's Red Reduce, Brightness and Contrast belong to one clip (user, 2026-11-19): set on the last
+    clip before closing Studio, they came back on a new clip after reopening. Now another clip in the preview
+    sets them back to 0 / 0 / 1; the same clip keeps them, across a restart too."""
+
+    def setUp(self):
+        from studio import settings_store
+        settings_store.save("merging_fill", {})          # the test config folder (studio.tests): a clean slate
+        self.store = S.normalise({})
+        self.store.update(fill_red_reduce=0.4, fill_brightness=0.03, fill_contrast=1.2)
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.store["inpainted_folder"] = self.dir           # where the batch looks for <clip>.fssidecar
+
+    def ctl(self):
+        return _merging_stand_in(self.store, self.dir)
+
+    def neutral(self):
+        return (self.store["fill_red_reduce"], self.store["fill_brightness"], self.store["fill_contrast"]) == (0.0, 0.0, 1.0)
+
+    def test_another_clip_sets_them_back_and_the_same_clip_keeps_them(self):
+        c = self.ctl()
+        c.show("a")
+        self.assertTrue(self.neutral(), "a clip shown first: the values left from before stayed")
+        self.assertEqual(len(c.saves), 1)
+        self.store["fill_brightness"] = 0.02                 # set by hand on clip a
+        c.show("a")                                           # a redraw of the same clip
+        self.assertEqual(self.store["fill_brightness"], 0.02)
+        c.show("b", loaded=False)                             # a batch released the preview: no change
+        self.assertEqual(self.store["fill_brightness"], 0.02)
+        c.show("b")
+        self.assertTrue(self.neutral(), "another clip kept clip a's brightness")
+
+    def test_across_a_restart(self):
+        c = self.ctl()
+        c.show("a")
+        self.store.update(fill_red_reduce=0.3, fill_brightness=-0.01, fill_contrast=0.9)   # set on a, then Studio closes
+        again = self.ctl()                                    # Studio opens again on the same clip
+        again.show("a")
+        self.assertEqual((self.store["fill_red_reduce"], self.store["fill_brightness"], self.store["fill_contrast"]),
+                         (0.3, -0.01, 0.9), "the same clip after a restart lost its values")
+        later = self.ctl()                                    # ...and once more, on a NEW clip
+        later.show("b")
+        self.assertTrue(self.neutral(), "a new clip after a restart kept the last clip's values")
+
+    def test_the_same_clip_however_it_is_spelled(self):
+        c = self.ctl()
+        c.show("a")
+        self.store["fill_brightness"] = 0.02
+        c.preview.entries = [{"inpainted": os.path.join(self.dir, "a_1920_inpainted_right_eye.mp4").upper(),
+                              "core_name": "a"}]
+        c.preview.index = 0
+        c._fill_follow()
+        self.assertEqual(self.store["fill_brightness"], 0.02)
+
+    def test_a_sidecar_with_fill_values_wins(self):
+        """Grain Match's Save to Sidecar keeps the fill corrections with the clip: shown, they come back."""
+        with open(os.path.join(self.dir, "b.fssidecar"), "w") as f:
+            json.dump({"fill_brightness": -0.02, "fill_contrast": 1.1}, f)
+        c = self.ctl()
+        c.show("b")
+        self.assertEqual((self.store["fill_red_reduce"], self.store["fill_brightness"], self.store["fill_contrast"]),
+                         (0.0, -0.02, 1.1))
+
+
+class MaskSidecarTest(unittest.TestCase):
+    """Mask Processing and the shadow dials saved per clip (user, 2026-11-19: "add sidecar saving for the merging
+    stage for the mask processing parameters and shadow settings ... a create sidecar / update sidecar button").
+    Real sidecar files in a temp folder; the controller's own methods over a stand-in."""
+
+    def setUp(self):
+        from studio import settings_store
+        settings_store.save("merging_fill", {})
+        self.store = S.normalise({})
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.store["inpainted_folder"] = self.dir
+        self.page = {k: self.store[k] for k, *_ in S.MASK_SLIDERS}
+
+    def sidecar(self, name):
+        p = os.path.join(self.dir, f"{name}.fssidecar")
+        if not os.path.exists(p):
+            return None
+        with open(p) as f:
+            return json.load(f)
+
+    def test_create_then_update_keeps_the_other_keys(self):
+        with open(os.path.join(self.dir, "a.fssidecar"), "w") as f:
+            json.dump({"convergence_plane": 0.42, "grain_amount": 0.3}, f)      # Splatting's and Grain Match's
+        c = _merging_stand_in(self.store, self.dir)
+        c.show("a")
+        self.assertFalse(c._own_mask, "a sidecar without Mask Processing counts as its own")
+        c.edit("mask_dilate_kernel_size", 9.0)
+        c.edit("shadow_shift", 12.0)
+        c.saveSidecar()
+        sc = self.sidecar("a")
+        self.assertEqual((sc["convergence_plane"], sc["grain_amount"]), (0.42, 0.3), "the sidecar's other keys went")
+        self.assertEqual((sc["mask_dilate_kernel_size"], sc["shadow_shift"]), (9, 12))
+        self.assertEqual(set(c._own_mask), set(c.MASK_KEYS))
+        self.assertEqual(c.toasts[-1][1], "Sidecar created")
+        self.assertEqual(c._page_values()["mask_dilate_kernel_size"], self.page["mask_dilate_kernel_size"],
+                         "Create Sidecar left the clip's dilate as the page's too")
+        self.assertEqual(c.saves[-1:], [1])
+        c.edit("mask_blur_kernel_size", 21.0)                # an edit of the clip's own: Update Sidecar
+        c.saveSidecar()
+        self.assertEqual(self.sidecar("a")["mask_blur_kernel_size"], 21)
+        self.assertEqual(c.toasts[-1][1], "Sidecar updated")
+
+    def test_a_clip_without_shows_the_pages_and_nothing_leaks(self):
+        c = _merging_stand_in(self.store, self.dir)
+        c.show("a")
+        c.edit("mask_dilate_kernel_size", 9.0)
+        c.saveSidecar()                                        # a: dilate 9 of its own
+        c.edit("mask_dilate_kernel_size", 15.0)               # ...changed on a again, not saved
+        c.show("b")                                            # b has no sidecar: the page's
+        self.assertEqual(self.store["mask_dilate_kernel_size"], self.page["mask_dilate_kernel_size"],
+                         "clip a's dilate showed on clip b")
+        self.assertEqual(c._page_values()["mask_dilate_kernel_size"], self.page["mask_dilate_kernel_size"])
+        c.edit("shadow_shift", 7.0)                            # on b: the page's own
+        c.show("a")
+        self.assertEqual(self.store["mask_dilate_kernel_size"], 9.0, "clip a's sidecar didn't come back")
+        self.assertEqual(self.store["shadow_shift"], self.page["shadow_shift"],
+                         "a's own shadow (saved with it) lost to the page's new one")
+        self.assertEqual(c._page_values()["shadow_shift"], 7.0, "the page's shadow edit on clip b was lost")
+        self.assertEqual(c._page_values()["mask_dilate_kernel_size"], self.page["mask_dilate_kernel_size"],
+                         "what is saved and handed to the batch took clip a's dilate")
+
+    def test_nothing_on_screen_is_refused(self):
+        c = _merging_stand_in(self.store, self.dir)
+        c.saveSidecar()
+        self.assertEqual(c.toasts[-1][1], "No clip on screen")
+        self.assertEqual(os.listdir(self.dir), [])
+
+    def test_the_batch_takes_the_clips_own(self):
+        from studio.stages.merging import engine as E
+        settings = S.current_settings(S.normalise({}))
+        out = E.resolve_mask_params(settings, {"mask_dilate_kernel_size": 9.0, "shadow_min_opacity": "0.5",
+                                               "convergence_plane": 0.3})
+        self.assertEqual(out["mask_dilate_kernel_size"], 9)
+        self.assertIsInstance(out["mask_dilate_kernel_size"], int)
+        self.assertEqual(out["shadow_min_opacity"], 0.5)
+        self.assertEqual(out["mask_blur_kernel_size"], settings["mask_blur_kernel_size"])
+        self.assertNotIn("convergence_plane", out)
+        self.assertEqual(E.resolve_mask_params(settings, {"shadow_shift": "x"})["shadow_shift"], settings["shadow_shift"])
+
+
 class ReleaseQueueTest(unittest.TestCase):
     """bug sweep 2026-10-09 #14: the preview kept ONE release callback, so a
     second release_for_job while the first was pending overwrote it -- that

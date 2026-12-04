@@ -215,6 +215,8 @@ class MergingController(QObject):
     infoChanged = Signal()
     #: the clip on screen's put-back (core.removal.putback) changed, or another clip is on screen
     putBackChanged = Signal()
+    #: the clip on screen has another sidecar of Mask Processing values (or none), or another clip is on screen
+    sidecarChanged = Signal()
     importChanged = Signal()
     chapterChanged = Signal()
     encodingChanged = Signal()
@@ -301,6 +303,16 @@ class MergingController(QObject):
             self._pb_map.insert(k, v)
         self._pb_map.valueChanged.connect(lambda k, v: None if self._pb_filling else self.setPutBack(k, v))
         self.preview.changed.connect(self._putback_follow)
+        # A clip's own settings follow the clip on screen (user, 2026-11-19): Grain Match's fill corrections back
+        # to neutral on another clip, Mask Processing from its sidecar -- else the page's own values
+        self._fill_clip = self._saved_fill_clip()
+        self._page_mask: Dict[str, Any] = {k: self._map.value(k) for k in self.MASK_KEYS}
+        self._own_mask: Dict[str, Any] = {}
+        self._page_at_show: Dict[str, Any] = dict(self._page_mask)   # the page's, as the clip on screen came
+        self._own_clip = ""               # the clip whose sidecar the sliders show (normcase'd path)
+        self._own_name = ""
+        self._own_loading = False
+        self.preview.changed.connect(self._fill_follow)
 
         q = Qt.ConnectionType.QueuedConnection
         self._sigVar.connect(self._on_var, q)
@@ -353,6 +365,7 @@ class MergingController(QObject):
             self.encodingChanged.emit()
         if key == "debug_logging_enabled":
             self._apply_debug_logging()
+        self._note_page_value(key, coerced)
         self.preview.note_change(key, coerced)
         self._save_timer.start()
 
@@ -361,6 +374,7 @@ class MergingController(QObject):
         value = S.coerce(key, value) if key in S.DEFAULTS else value
         self._map.insert(key, value)
         self._last_good[key] = value
+        self._note_page_value(key, value)
         if not self._applying_preview:
             self.preview.note_change(key, value)
 
@@ -390,7 +404,7 @@ class MergingController(QObject):
 
     @Slot()
     def save(self) -> None:
-        settings_store.save("merging", S.normalise(self._values()))
+        settings_store.save("merging", S.normalise(self._page_values()))
 
     @Slot("QVariantMap")
     def loadSent(self, plan) -> None:
@@ -416,6 +430,7 @@ class MergingController(QObject):
         """v1 reset_to_defaults: _apply_settings(APP_DEFAULTS), after the page asked."""
         for key, value in S.RESET_VALUES.items():
             self._set(key, value)
+        self._page_mask.update({k: self._map.value(k) for k in self.MASK_KEYS})   # the page's too, a sidecar on screen
         self.save()
         self.encodingChanged.emit()
         logger.info("GUI settings reset to defaults.")
@@ -448,7 +463,7 @@ class MergingController(QObject):
     def saveSettingsTo(self, path: str) -> None:
         """v1 save_settings_dialog: get_current_settings(), as v1 converts it."""
         try:
-            data = S.settings_file_data(S.normalise(self._values()))
+            data = S.settings_file_data(S.normalise(self._page_values()))
         except (ValueError, TypeError) as e:
             self.message.emit("error", "Invalid Settings",
                               f"Please check your parameter values. They must be valid numbers.\n\nError: {e}")
@@ -678,7 +693,8 @@ class MergingController(QObject):
             self._engine.stop_after_clip = self._stop_after
         # Every *_var the engine reads sees the settings as they are now.
         # (Split L/R Output is handed over as Full SBS + Split L/R + Delete SBS)
-        self._engine_values.update(S.for_engine(S.normalise(self._values())))
+        # the page's own Mask Processing: a clip's sidecar values on screen are that clip's, the batch reads them
+        self._engine_values.update(S.for_engine(S.normalise(self._page_values())))
         # every Multi-Map folder too: a Multi-Map splat moves the clip's depth sidecar (its Frame Break) into
         # <its map's subfolder>/finished (tester carlobs, 2026-11-24: merged without Frame Break)
         self._engine.depth_sidecar_folders = self._depth_map_folders()
@@ -1212,6 +1228,190 @@ class MergingController(QObject):
     # eyes. When the clip on screen has one, the page shows its controls: on / off, the depth (the
     # original clip's depth map, or one parallax), Convergence, Grow (+ dilate / - erode), Blur and
     # Opacity -- saved beside the clip, where Merging's render and preview read them.
+
+    # ---- a clip's own settings (user, 2026-11-19) -------------------------------------------------------------
+    # Grain Match's fill corrections belong to one clip: "ALWAYS reset it to 0 after a clip is changed". Mask
+    # Processing and the shadow dials can belong to one too ("sidecar saving for the merging stage for the mask
+    # processing parameters and shadow settings ... a create sidecar / update sidecar button"): Create / Update
+    # Sidecar saves the eight dials into the clip's sidecar, where the batch reads them for that clip
+    # (engine.resolve_mask_params). The dials show the clip on screen's own values; a clip without them shows the
+    # page's own -- which are what config/merging.json and the batch keep, so one clip's values never leak into
+    # the next clip, nor into the batch's other clips.
+
+    #: Red Reduce, Brightness and Contrast with nothing done (S.DEFAULTS' values)
+    FILL_NEUTRAL = (("fill_red_reduce", 0.0), ("fill_brightness", 0.0), ("fill_contrast", 1.0))
+    #: Mask Processing's three dials and the five shadow ones
+    MASK_KEYS = tuple(k for k, *_ in S.MASK_SLIDERS)
+
+    @staticmethod
+    def _saved_fill_clip() -> str:
+        """The clip the fill corrections were last set beside (config/merging_fill.json); "" when none."""
+        try:
+            return str(settings_store.load("merging_fill").get("clip") or "")
+        except Exception:
+            return ""
+
+    def _note_page_value(self, key: str, value: Any) -> None:
+        """A dial changed: the page's own value, unless the clip on screen has its own for it (then it is an edit of
+        the clip's, saved by Update Sidecar) or the sidecar is being loaded onto the dials."""
+        page = getattr(self, "_page_mask", None)          # None: before __init__ has made it
+        if page is not None and key in self.MASK_KEYS and not self._own_loading and key not in self._own_mask:
+            page[key] = value
+
+    def _page_values(self) -> Dict[str, Any]:
+        """The settings with the page's own Mask Processing (what is saved, and what the batch gets)."""
+        return {**self._values(), **self._page_mask}
+
+    def _sidecar_folders(self) -> list:
+        """Where the batch looks for a clip's sidecar first (engine _read_clip_sidecar): the Inpainted and Original
+        fields, a file's folder."""
+        v = self._values()
+        out = []
+        for field in (v.get("inpainted_folder"), v.get("original_folder")):
+            field = str(field or "")
+            if field:
+                out.append(os.path.dirname(field) if os.path.isfile(field) else field)
+        return out
+
+    def _read_own(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+        """The clip's sidecar, as the batch reads it: the keys this page has (Mask Processing, the fill
+        corrections) that it sets."""
+        from core.common.sidecar_manager import SidecarConfigManager, read_clip_sidecar
+        inp, core = str(entry.get("inpainted") or ""), str(entry.get("core_name") or "")
+        if not inp or not core:
+            return {}
+        try:
+            data = read_clip_sidecar(SidecarConfigManager(), inp, core, self._sidecar_folders())
+        except Exception:
+            logger.exception("Merging: %s's sidecar couldn't be read", core)
+            return {}
+        own = {}
+        for k in self.MASK_KEYS + tuple(k for k, _ in self.FILL_NEUTRAL):
+            if k in data:
+                try:
+                    own[k] = S.coerce(k, data[k])
+                except (TypeError, ValueError):
+                    pass
+        return own
+
+    def _fill_follow(self) -> None:
+        """The clip on screen's own settings onto the page. Red Reduce, Brightness and Contrast: its sidecar's, else
+        back to 0 / 0 / 1 whenever the preview shows ANOTHER clip than the one they were last set beside -- across a
+        restart too (user, 2026-11-19: a brightness set on the last clip before closing Studio came back on a new
+        clip after reopening). Mask Processing: its sidecar's, else the page's own. Nothing loaded (a batch has the
+        preview released) is no change, nor is the same clip loaded again."""
+        if not self.preview.loaded:
+            return
+        entries, index = self.preview.current_entries()
+        if not (0 <= index < len(entries)):
+            return
+        entry = entries[index] or {}
+        clip = str(entry.get("inpainted") or "")
+        if not clip:
+            return
+        key = os.path.normcase(os.path.abspath(clip))
+        if key == self._own_clip:
+            return
+        self._own_clip = key
+        self._own_name = str(entry.get("core_name") or os.path.splitext(os.path.basename(clip))[0])
+        own = self._read_own(entry)
+        another = key != self._fill_clip
+        if another:
+            self._fill_clip = key
+            try:
+                settings_store.save("merging_fill", {"clip": key})
+            except Exception:
+                logger.exception("Merging: the clip the fill corrections belong to couldn't be saved")
+        wanted = {k: own.get(k, self._page_mask[k]) for k in self.MASK_KEYS}
+        for k, neutral in self.FILL_NEUTRAL:
+            if k in own:
+                wanted[k] = own[k]
+            elif another:
+                wanted[k] = neutral
+        self._own_mask = {k: own[k] for k in self.MASK_KEYS if k in own}
+        self._page_at_show = dict(self._page_mask)
+        changed = []
+        self._own_loading = True
+        try:
+            for k, v in wanted.items():
+                if self._map.value(k) != v:
+                    self._set(k, v)
+                    changed.append(k)
+        finally:
+            self._own_loading = False
+        self.sidecarChanged.emit()
+        if changed:
+            self._save_timer.start()
+            logger.info("Merging: %s -- %s", os.path.basename(clip),
+                        f"its sidecar's {', '.join(sorted(own))}" if own else "the page's settings (no sidecar values)")
+
+    sidecarClip = Property(str, lambda self: self._own_name if self._own_clip else "", notify=sidecarChanged)
+    #: the clip on screen's sidecar holds Mask Processing values ("Update Sidecar", else "Create Sidecar")
+    sidecarOwn = Property(bool, lambda self: bool(self._own_mask), notify=sidecarChanged)
+
+    def _sidecar_path(self, entry: Dict[str, Any]) -> str:
+        """Where Grain Match writes (engine _write_grain_sidecar): an existing sidecar beside the clip's inpaint or
+        original, else the one beside the inpaint's file name, else a new <core>.fssidecar beside the inpaint."""
+        from core.common.sidecar_manager import find_sidecar_file, find_sidecar_in_folder
+        inp, core, orig = (str(entry.get(k) or "") for k in ("inpainted", "core_name", "original"))
+        for folder in (os.path.dirname(inp), os.path.dirname(orig) if orig else ""):
+            hit = find_sidecar_in_folder(folder, core) if folder else None
+            if hit:
+                return hit
+        return find_sidecar_file(inp) or os.path.join(os.path.dirname(inp), f"{core}.fssidecar")
+
+    @Slot()
+    def saveSidecar(self) -> None:
+        """Create / Update Sidecar: the eight Mask Processing and shadow dials as they are, saved into the sidecar of
+        the clip on screen; its other keys (Splatting's, Grain Match's) are kept."""
+        if self._busy or self.is_busy():
+            self.toast.emit("info", "Merging is busy", "Save the sidecar once the job has finished.")
+            return
+        entries, index = self.preview.current_entries()
+        entry = (entries[index] or {}) if 0 <= index < len(entries) else {}
+        if not entry.get("inpainted") or not entry.get("core_name"):
+            self.toast.emit("info", "No clip on screen", "Load a clip in the preview, then save its sidecar.")
+            return
+        try:
+            vals = S.current_settings(self._values())
+        except (TypeError, ValueError) as e:
+            self.toast.emit("warning", "Sidecar not saved", f"A setting isn't a number: {e}")
+            return
+        keys = {k: vals[k] for k in self.MASK_KEYS}
+        path = self._sidecar_path(entry)
+        try:
+            from core.common.atomic_json import read_json, write_json_atomic
+            data = (read_json(path) or {}) if os.path.exists(path) else {}
+            existed = any(k in data for k in self.MASK_KEYS)
+            data.update(keys)
+            write_json_atomic(path, data, indent=4)
+        except Exception as e:
+            logger.exception("Merging: the sidecar %s couldn't be written", path)
+            self.toast.emit("warning", "Sidecar not saved", f"Couldn't write {path}:\n{e}")
+            return
+        own = self._read_own(entry)
+        # what was changed on this clip before its sidecar was made is the clip's: the page's own back as they
+        # were when it came on screen, or Create Sidecar would hand the clip's values to every other clip too
+        for k in self.MASK_KEYS:
+            if k in own and k not in self._own_mask:
+                self._page_mask[k] = self._page_at_show.get(k, self._page_mask[k])
+        self._own_mask = {k: own[k] for k in self.MASK_KEYS if k in own}
+        self._save_timer.start()
+        self.sidecarChanged.emit()
+        try:
+            self.preview.queue.refreshFx()          # Upcoming Jobs' sidecar badge
+        except Exception:
+            pass
+        name = str(entry.get("core_name"))
+        if all(k in own for k in self.MASK_KEYS):
+            self.toast.emit("success", "Sidecar updated" if existed else "Sidecar created",
+                            f"{name}: its Mask Processing and shadow settings are saved to "
+                            f"{os.path.basename(path)}; the merge uses them for this clip.")
+        else:
+            self.toast.emit("warning", "Sidecar written, but not found again",
+                            f"Wrote {path}, but the merge looks for {name}'s sidecar elsewhere (the Inpainted or "
+                            "Original folder holds another one), so it will use the page's settings.")
+        logger.info("Merging: %s's Mask Processing saved to %s: %s", name, path, keys)
 
     def _putback_clip(self) -> str:
         """The erased clip on screen (in the Original folder), or ""."""

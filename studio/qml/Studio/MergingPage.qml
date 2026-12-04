@@ -1060,6 +1060,25 @@ Item {
                                     onClicked: page.mg.resetMaskParameters()
                                     HoverTip { tip: page.help("reset_mask_parameters") }
                                 }
+                                // the clip on screen's own Mask Processing and shadow dials (user, 2026-11-19)
+                                AccentButton {
+                                    objectName: "mergeSaveSidecar"
+                                    Layout.alignment: Qt.AlignRight
+                                    text: page.mg.sidecarOwn ? "Update Sidecar" : "Create Sidecar"; kind: "outline"
+                                    enabled: page.idle && page.mg.sidecarClip !== ""
+                                    onClicked: page.mg.saveSidecar()
+                                    HoverTip { tip: "Saves these three dials and the five Shadow ones into the sidecar of the clip "
+                                                    + "on screen" + (page.mg.sidecarClip ? " (" + page.mg.sidecarClip + ")" : "")
+                                                    + ". The merge then uses them for that clip; other clips keep the page's "
+                                                    + "settings.\nThe dials show a clip's own values while it is on screen -- "
+                                                    + "change them and press Update Sidecar to keep the change." }
+                                }
+                                Caption {
+                                    objectName: "mergeSidecarNote"
+                                    Layout.alignment: Qt.AlignRight
+                                    visible: page.mg.sidecarOwn
+                                    text: "This clip's own (sidecar)"
+                                }
                             }
                         }
                     }
