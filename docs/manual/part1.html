@@ -237,7 +237,9 @@
         problem), newest first; a number on it counts the ones you haven't seen. Click it to read them,
         and <span class="btn">Clear All</span> empties it.</div></li>
     <li><div><b>VRAM.</b> How much of your graphics card's memory is in use right now, by every
-        program, not only Studio. Click it for the details.</div></li>
+        program, not only Studio. Click it for the details, and for <span class="btn">Release GPU Memory</span>,
+        which unloads the models the stages are keeping, to free the card and RAM for something else (not while a
+        job runs; Inpainting V2 lets go of its models by itself when its batch ends).</div></li>
     <li><div><b>The page.</b> The stage's settings, in panels. Hover over any setting, or its name,
         to see what it does.</div></li>
     <li><div><b>Current Clip Info</b> shows the clip being worked on, and has the

@@ -207,7 +207,10 @@
   <h3>The VRAM meter</h3>
   <p>The <b>VRAM</b> meter at the top right shows how much of your card's memory is in use: by every
      program, not only Studio. It updates every couple of seconds. Click it for the details: how much
-     is free, and how much Studio itself is using.</p>
+     is free, and how much Studio itself is using. Its window also has <span class="btn">Release GPU
+     Memory</span>: it unloads the models the stages are keeping on the card and in RAM, to free them for
+     something else. It isn't offered while a job runs. Inpainting V2 lets go of its models by itself once its
+     batch ends, so its next Start loads them again (about a minute).</p>
   <div class="tip"><b>Tip</b><span>Games, video players and browsers use graphics memory too. If a job
      runs out of memory, or crawls, close them, or check the meter to see how much is left.</span></div>
 

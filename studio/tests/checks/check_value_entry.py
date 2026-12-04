@@ -116,4 +116,4 @@ bad = [w for w in warns if "ValueEntry" in w or "DialField" in w or "SliderRow" 
 check("no QML warnings from the dials, sliders or the box", not bad, str(bad[:3]))
 check("last_jobs.json untouched", (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None) == h0)
 print("FAILS", len(fails), fails)
-os._exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)

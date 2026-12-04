@@ -194,4 +194,4 @@ QCoreApplication.sendEvent(win, QDragLeaveEvent()); pump(0.2)
 if rec.exists() or h0 is not None:
     check("last_jobs.json untouched", (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None) == h0)
 print("FAILED:" if fails else "ALL OK", fails if fails else "")
-sys.exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)

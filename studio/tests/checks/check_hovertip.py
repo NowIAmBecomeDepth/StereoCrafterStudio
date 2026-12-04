@@ -33,6 +33,10 @@ engine, objs = A.build(qapp)
 win = engine.rootObjects()[0]
 win.show()
 QTest.qWait(300)
+# Studio's own pages: a fresh config opens in Auto Mode (2026-11-16), over them
+if objs.get("AutoConvert") is not None and objs["AutoConvert"].property("simpleMode"):
+    objs["AutoConvert"].setSimpleMode(False)
+    QTest.qWait(300)
 
 def tips():
     out = []

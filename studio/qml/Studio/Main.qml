@@ -610,20 +610,13 @@ ApplicationWindow {
         MenuItem { text: "Exit"; onTriggered: win.close() }
     }
 
-    StudioMenu {
-        id: gpuMenu
-        title: "GPU"
-        MenuItem {
-            text: "Release GPU Memory"
-            property string tip: "Unloads the models every stage is holding on the GPU (Inpainting V2 keeps its 14B engine). Not while a job runs."
-            // v1 release_all_gpu: refused while any stage runs; every stage's
-            // held weights go (Inpainting V2 keeps its 14B engine loaded).
-            enabled: win.runningStage === null
-            onTriggered: {
-                Splatting.releaseGpu(); InpaintingV2.releaseGpu(); Merging.releaseGpu(); SceneCut.releaseGpu()
-                DepthEdit.releaseGpu(); Theme.toast("info", "GPU", Shell.releaseGpu())
-            }
-        }
+    // v1 release_all_gpu (GPU > Release GPU Memory; on the VRAM pill's window since 2026-11-24, user: "lets move
+    // the free gpu button to when you click on the vram pill"): refused while any stage runs; every stage's held
+    // weights go, Inpainting V2's engine and pinned RAM included.
+    function releaseAllGpu() {
+        if (win.runningStage !== null) return
+        Splatting.releaseGpu(); InpaintingV2.releaseGpu(); Merging.releaseGpu(); SceneCut.releaseGpu()
+        DepthEdit.releaseGpu(); Theme.toast("info", "GPU", Shell.releaseGpu())
     }
 
     // Everything on screen, laid out at 1.00 and scaled by `zoom`.
@@ -803,9 +796,15 @@ ApplicationWindow {
             }
             // a click shows the VRAM Status window (user, 2026-09-27: in place of
             // Settings > GPU > Show VRAM Status)
+            // ...with Release GPU Memory (user, 2026-11-24: moved here from Settings > GPU); not while a job runs
             function showStatus() {
-                prompt.ask({ title: "VRAM Status", message: Shell.vramStatus(),
-                             buttons: [{ text: "OK", code: 1, kind: "filled" }] })
+                const idle = win.runningStage === null
+                prompt.ask({ title: "VRAM Status",
+                             message: Shell.vramStatus() + (idle ? "" : "\n\nRelease GPU Memory comes back once the job ends."),
+                             buttons: (idle ? [{ text: "Release GPU Memory", code: 2, kind: "tonal" }] : [])
+                                      .concat([{ text: "OK", code: 1, kind: "filled" }]),
+                             focusIndex: idle ? 1 : 0,
+                             onDone: (code) => { if (code === 2) win.releaseAllGpu() } })
             }
             HoverHandler { id: vramHover; cursorShape: Qt.PointingHandCursor; enabled: !Theme.modalOpen }
             TapHandler { objectName: "vramTap"; enabled: !Theme.modalOpen; onTapped: vramPill.showStatus() }
@@ -815,7 +814,7 @@ ApplicationWindow {
                 opacity: vramHover.hovered ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
             }
-            HoverTip { tip: "GPU memory in use on the whole card (every program, not only Studio), updated every 2 seconds. Click for the details: free memory and what Studio itself has allocated." }
+            HoverTip { tip: "GPU memory in use on the whole card (every program, not only Studio), updated every 2 seconds. Click for the details -- free memory and what Studio itself has allocated -- and Release GPU Memory, which unloads the models the stages are holding." }
         }
         Rectangle {
             id: tabRule
@@ -1064,8 +1063,7 @@ ApplicationWindow {
                                                extra: stage.pages[stage.current].settingsExtra || null,
                                                manual: win.manualAt(stage.current),
                                                manualName: win.manualName(stage.current) }] : []).concat(
-                [{ name: "Studio", menus: [studioMenu], extra: mouseButtonsPanel, manual: "", manualName: "" },
-                 { name: "GPU", menus: [gpuMenu] }])
+                [{ name: "Studio", menus: [studioMenu], extra: mouseButtonsPanel, manual: "", manualName: "" }])
         }
     }
 

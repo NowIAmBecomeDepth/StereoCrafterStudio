@@ -9,6 +9,7 @@ from pathlib import Path
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QPA_FONTDIR"] = "C:/Windows/Fonts"
 REPO = Path(__file__).resolve().parents[3]; sys.path.insert(0, str(REPO)); os.chdir(REPO)
+sys.path.insert(0, str(Path(__file__).parent)); import _fixtures  # noqa: E402,E702  -- exit_now: os._exit's DLL teardown can crash a green check
 rec = REPO / "last_jobs.json"; h0 = (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None)
 tmp = Path(tempfile.mkdtemp())
 from studio.legacy import install; install()
@@ -17,6 +18,7 @@ import core.ui.job_handoff as jh; jh._RECORD_PATH = str(tmp / "last_jobs.json")
 SAGE1 = "sage1" in sys.argv
 from studio import sage1
 sage1.installed = lambda: SAGE1
+import studio.model_catalog as MC; MC._GPU_CAPS = ("12.0",)   # an RTX 50 card: V2's page offers FP8 Math
 from PySide6.QtCore import QCoreApplication, QEventLoop, QMetaObject, QObject, Q_ARG, qInstallMessageHandler
 warns = []
 qInstallMessageHandler(lambda t, ctx, m: warns.append(m) if (".qml" in m or "qml" in m.lower()) else None)
@@ -98,7 +100,15 @@ if v1_compile and trt:
         check("...TensorRT hidden while Torch Compile is on (as before)", not trt[0].property("shown"))
 check("V2's Torch Compile found", bool(v2_compile))
 if v2_compile:
-    check(f"V2's Torch Compile {'hidden' if SAGE1 else 'shown'}", bool(v2_compile[0].property("shown")) != SAGE1)
+    # V2's Torch Compile also hides while its 8-bit Math is on (FP8 Math, on by default with MMGP streaming,
+    # 2026-11-23), so that goes off first; the card is faked as an RTX 50 above, so FP8 Math is the one it shows
+    v2st = objs["InpaintingV2"].property("settings")
+    v2st.setProperty("offload_mode", "MMGP streaming (int8)")
+    v2st.setProperty("use_fp8_matmul", False); v2st.setProperty("use_int8_matmul", False); pump(0.4)
+    check(f"V2's Torch Compile {'hidden' if SAGE1 else 'shown'} (FP8 Math off)",
+          bool(v2_compile[0].property("shown")) != SAGE1)
+    v2st.setProperty("use_fp8_matmul", True); pump(0.4)
+    check("...hidden while FP8 Math is on", not v2_compile[0].property("shown"))
 
 st.setProperty("use_compile", False); pump(0.3)
 
@@ -107,4 +117,4 @@ h1 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None
 check("the real last_jobs.json untouched", h0 == h1)
 print("FAILS", len(fails), fails)
 sys.stdout.flush()
-os._exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)

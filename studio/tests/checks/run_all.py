@@ -70,6 +70,13 @@ def scripts(patterns, onscreen):
 
 
 def main(argv):
+    # a failing check's output can hold characters the console's code page hasn't (2026-11-19: the report
+    # died on one, cp1252, after 14 of 17 failures and the unit suite's never printed)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except Exception:
+            pass
     args = list(argv[1:])
     jobs, onscreen, unit = DEFAULT_JOBS, False, True
     for arg in list(args):

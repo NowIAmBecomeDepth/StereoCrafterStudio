@@ -10,6 +10,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QPA_FONTDIR"] = "C:/Windows/Fonts"
 REPO = Path(__file__).resolve().parents[3]; sys.path.insert(0, str(REPO)); os.chdir(REPO)
 sys.path.insert(0, str(Path(__file__).parent))
+import _fixtures  # noqa: E402  -- exit_now
 rec = REPO / "last_jobs.json"; h0 = (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None)
 tmp = Path(tempfile.mkdtemp())
 from studio.legacy import install; install()
@@ -118,4 +119,4 @@ check("Inpainting's V1 / V2 row is a sub-tab row", bool(inp) and inp[0].property
 h1 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None
 print("last_jobs unchanged:", h0 == h1)
 print("FAILS", len(fails), fails, flush=True)
-os._exit(1 if fails or h0 != h1 else 0)
+_fixtures.exit_now(1 if fails or h0 != h1 else 0)

@@ -151,4 +151,4 @@ bad = [w for w in warns if "Refresh" in w or "JobQueue" in w]
 check("no QML warnings from the list", not bad, str(bad[:3]))
 print("FAILS", len(fails))
 sys.stdout.flush()
-os._exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)

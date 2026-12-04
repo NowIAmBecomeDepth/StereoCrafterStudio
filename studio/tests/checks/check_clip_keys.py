@@ -11,6 +11,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QPA_FONTDIR"] = "C:/Windows/Fonts"
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
 REPO = Path(__file__).resolve().parents[3]; sys.path.insert(0, str(REPO)); os.chdir(REPO)
+sys.path.insert(0, str(Path(__file__).parent)); import _fixtures  # noqa: E402,E702  -- exit_now: os._exit's DLL teardown can crash a green check
 rec = REPO / "last_jobs.json"; h0 = (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None)
 tmp = Path(tempfile.mkdtemp())
 from studio.legacy import install; install()
@@ -63,4 +64,4 @@ h1 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None
 check("last_jobs.json untouched", h0 == h1)
 print("FAILS", len(fails))
 sys.stdout.flush()
-os._exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)

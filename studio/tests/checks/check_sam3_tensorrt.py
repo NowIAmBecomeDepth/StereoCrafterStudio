@@ -160,4 +160,4 @@ try:
 finally:
     shutil.rmtree(ENGINES, ignore_errors=True)
 print(f"FAILS {len(fails)} {fails}")
-sys.exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)

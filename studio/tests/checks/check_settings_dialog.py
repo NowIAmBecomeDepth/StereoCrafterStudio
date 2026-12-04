@@ -98,7 +98,8 @@ QMetaObject.invokeMethod(gear[0], "clicked"); pump(0.6)
 check("the gear opens Settings", dlg.property("opened") is True)
 nav = [c.property("modelData") for c in named("settingsNav")]
 # the stage showing first, then Studio (user, 2026-10-10)
-check("sections: the stage showing, Studio, Appearance, Keyboard Shortcuts, Tips, GPU", nav == ["Inpainting", "Studio", "Appearance", "Keyboard Shortcuts", "Tips", "GPU"], str(nav))
+# no GPU section since 2026-11-24: Release GPU Memory is on the VRAM pill's window
+check("sections: the stage showing, Studio, Appearance, Keyboard Shortcuts, Tips", nav == ["Inpainting", "Studio", "Appearance", "Keyboard Shortcuts", "Tips"], str(nav))
 
 # the look moved to a header button left of Beginner Mode (user, 2026-09-27):
 # theme, glass, UI scale, outlines -- no longer in Settings > Appearance
@@ -338,11 +339,15 @@ check("Merging's dials (DialField) are there to draw it", len(dials) >= 3, str(l
 _texts = [str(c.property("text")) for c in walk(win.contentItem(), []) if c.property("text") is not None]
 _gpu = [c for c in win.findChildren(QObject) if c.property("title") == "GPU"]
 _items = [str(k.property("text")) for g in _gpu for k in g.findChildren(QObject) if k.property("text") is not None]
-check("Settings > GPU no longer lists Show VRAM Status", "Show VRAM Status" not in _items and "Release GPU Memory" in _items, str(_items))
+# ...and Release GPU Memory moved onto the pill's window (user, 2026-11-24): no GPU section in Settings
+check("Settings has no GPU section (Show VRAM Status and Release GPU Memory are on the pill)", not _gpu, str(_items))
 QMetaObject.invokeMethod(pill, "showStatus"); pump(0.6)
 _dlg = [c for c in win.findChildren(QObject) if c.metaObject().className().startswith("PromptDialog") and c.property("visible")]
-check("...a click on the pill shows the VRAM Status window", bool(_dlg) and "VRAM" in str(_dlg[0].property("title") or ""),
-      str([d.property("title") for d in _dlg]))
+_bv = _dlg[0].property("buttons") if _dlg else []
+_btns = (_bv.toVariant() if hasattr(_bv, "toVariant") else _bv) or []
+check("...a click on the pill shows the VRAM Status window, with Release GPU Memory",
+      bool(_dlg) and "VRAM" in str(_dlg[0].property("title") or "")
+      and any(b.get("text") == "Release GPU Memory" for b in _btns), f"{[d.property('title') for d in _dlg]} {_btns}")
 for d in _dlg: d.setProperty("visible", False)
 pump(0.4)
 
@@ -366,15 +371,18 @@ check("Save All Settings writes every stage's settings", _owners <= {n[:-5] for 
 _sp = objs["Splatting"]
 _sp_released = []
 _sp.preview.release_for_job = lambda then, _o=_sp.preview.release_for_job: (_sp_released.append(1), _o(then))
-QMetaObject.invokeMethod(_menu_item("GPU", "Release GPU Memory"), "triggered"); pump(0.6)
-check("Release GPU Memory lets go of Splatting's preview too", bool(_sp_released))
+QMetaObject.invokeMethod(pill, "showStatus"); pump(0.6)
+_dlg = [c for c in win.findChildren(QObject) if c.metaObject().className().startswith("PromptDialog") and c.property("visible")]
+QMetaObject.invokeMethod(_dlg[0], "finish", Q_ARG("QVariant", 2)); pump(0.6)
+check("Release GPU Memory (the VRAM window's button) lets go of Splatting's preview too", bool(_sp_released))
 # 3D glasses in the title bar, right of the name (user, 2026-09-28). The bar is
 # the custom caption, off offscreen: shown here just to measure it.
 from PySide6.QtCore import QPointF
 _tb = [c for c in walk(win.contentItem(), []) if c.objectName() == "titleBar"][0]
 _tb.setProperty("visible", True); _tb.setProperty("height", 32); pump(0.3)
 _g = named("titleGlasses")
-_name = [c for c in walk(_tb, []) if c.metaObject().className().startswith("QQuickText") and c.property("text") == win.title()]
+_name = [c for c in walk(_tb, []) if c.metaObject().className().startswith("QQuickText")
+         and str(c.property("text") or "").lower() == win.title().lower()]   # the name shows in capitals
 if _g and _name:
     _gx = _g[0].mapToItem(_tb, QPointF(0, 0)); _nx = _name[0].mapToItem(_tb, QPointF(_name[0].width(), 0))
 check("3D glasses in the title bar, just right of the name, inside the bar, in the caption's colour",

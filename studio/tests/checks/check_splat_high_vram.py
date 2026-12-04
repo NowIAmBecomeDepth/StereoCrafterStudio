@@ -127,4 +127,4 @@ h1 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None
 check("the real last_jobs.json untouched", h0 == h1)
 print("FAILS", len(fails), fails)
 sys.stdout.flush()
-os._exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)

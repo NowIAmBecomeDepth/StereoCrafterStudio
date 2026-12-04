@@ -281,4 +281,4 @@ check("no QML warnings from the pinch handlers", not qml_warns, str(qml_warns[:3
 h1 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None
 check("last_jobs.json untouched (a Studio running beside this writes it too)", h0 == h1)
 print("FAILED:" if fails else "ALL PASS", fails if fails else "", flush=True)
-os._exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)

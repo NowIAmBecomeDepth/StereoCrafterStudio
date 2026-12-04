@@ -23,6 +23,7 @@ os.environ["QT_QPA_FONTDIR"] = "C:/Windows/Fonts"
 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
 os.environ["STEREOCRAFTER_OFFLINE"] = "1"
 REPO = Path(__file__).resolve().parents[3]; sys.path.insert(0, str(REPO)); os.chdir(REPO)
+sys.path.insert(0, str(Path(__file__).parent)); import _fixtures  # noqa: E402,E702  -- exit_now: os._exit's DLL teardown can crash a green check
 rec = REPO / "last_jobs.json"; h0 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None
 tmp = Path(tempfile.mkdtemp())
 from studio.legacy import install; install()  # noqa: E402,E702
@@ -102,4 +103,4 @@ pump(0.2)
 h1 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None
 check("real last_jobs.json unchanged", h0 == h1)
 print("ALL OK" if not fails else f"FAILED: {fails}", flush=True)     # os._exit skips the flush
-os._exit(1 if fails else 0)
+_fixtures.exit_now(1 if fails else 0)
