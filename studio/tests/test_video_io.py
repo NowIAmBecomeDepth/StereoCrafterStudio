@@ -20,6 +20,17 @@ import studio.tests  # noqa: E402,F401  -- the data redirect first: tests never 
 from core.common import video_io as V  # noqa: E402
 
 
+def _has_cuda() -> bool:
+    """The GPU these tests run on. The full run (unittest discover) has CUDA hidden by the test modules that set
+    CUDA_VISIBLE_DEVICES=-1 as they're imported (2026-11-19: these then FAILED in the full suite and passed
+    alone); without it they skip, and say why."""
+    try:
+        import torch
+        return bool(torch.cuda.is_available())
+    except Exception:
+        return False
+
+
 def make_clip(path: Path, size="64x48", pix_fmt="yuv420p", frames=12) -> None:
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
                     f"testsrc2=size={size}:rate=12", "-frames:v", str(frames), "-pix_fmt", pix_fmt,
@@ -342,6 +353,7 @@ class DepthGpuResizeTest(unittest.TestCase):
                                                  src_size=(192, 80))._gpu_from, None, "same size: as it was")
 
 
+@unittest.skipUnless(_has_cuda(), "needs CUDA (the YUV conversion runs in torch on the GPU)")
 class NativeYuvReadTest(unittest.TestCase):
     """2026-10-27: a clip read at its own size comes as YUV and is converted in torch on the GPU
     (NVDEC where it decodes) -- faster at 10 bits, and exact, where FFmpeg's rgb48 ran up to 1.0

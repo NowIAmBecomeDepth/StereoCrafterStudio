@@ -41,7 +41,7 @@ class _SmallVae:
 class DecodeFallbackTest(unittest.TestCase):
     def test_an_out_of_memory_chunk_is_decoded_in_halves(self):
         vae = _SmallVae(most=2)
-        pipe = SimpleNamespace(vae=vae)
+        pipe = SimpleNamespace(vae=vae, tensorrt=None)   # no TensorRT engines (5ae0563)
         pipe._decode_chunk = lambda chunk, a: DepthCrafterPipeline._decode_chunk(pipe, chunk, a)
         values = torch.linspace(0.1, 0.9, 8)
         latents = values.view(1, 8, 1, 1, 1).expand(1, 8, 4, 2, 2).clone()
@@ -53,7 +53,7 @@ class DecodeFallbackTest(unittest.TestCase):
 
     def test_a_single_frame_out_of_memory_still_raises(self):
         vae = _SmallVae(most=0)
-        pipe = SimpleNamespace(vae=vae)
+        pipe = SimpleNamespace(vae=vae, tensorrt=None)   # no TensorRT engines (5ae0563)
         pipe._decode_chunk = lambda chunk, a: DepthCrafterPipeline._decode_chunk(pipe, chunk, a)
         latents = torch.zeros(1, 2, 4, 2, 2)
         with self.assertRaises(torch.OutOfMemoryError):

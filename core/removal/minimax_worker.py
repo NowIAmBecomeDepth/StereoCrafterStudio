@@ -11,8 +11,9 @@ nothing from Studio. The same job file and stdout lines as rose_worker.py:
 
 frames: (F, h, w, 3) uint8; masks: (F, h, w) uint8, nonzero = paint; F is 4n+1, h and w multiples of
 16. out: (F, h, w, 3) uint8 -- the whole frame as MiniMax-Remover gives it back (Edge Fill takes the
-strip and the band it fades over). stdout lines: "SAGE on|off", "CHUNK k K", "STEP s S", "DONE k ...",
-"ERROR text".
+strip and the band it fades over). stdout lines: "SAGE on|off", "VAE tiles|whole", "CHUNK k K",
+"STEP s S", "DONE k ...", "ERROR text", "VRAM cap x|none". "vae_tiling": false in the job decodes each
+chunk in one piece; "vram_cap" (default 0.88, 0 = none) is the share of the card it may use.
 
 Its transformer's attention runs through SageAttention where Studio has it (user, 2026-11-03: "lets try sage
 attention"; prototypes/minimax_remover/speed.py, a 49-frame 384x784 window: the transformer 24.0 s -> 11.7 s,
@@ -70,6 +71,40 @@ def use_sage(module):
     say("SAGE", "on")
 
 
+def vae_tiles(pipe, job, free=None):
+    """The Wan VAE encodes and decodes in diffusers' 256 px tiles (stride 192) unless the job says
+    "vae_tiling": false (user, 2026-11-26: "make it do tiles"; a 640x1040 chunk of 121, then 81 frames
+    spilled out of the 16 GB card at its one-piece decode). Prints "VAE tiles|whole". With `free`
+    (torch.cuda.empty_cache), what the transformer's steps left in PyTorch's cache is given back before
+    every encode and decode: tiled, the decode still spilled while that cache held the card full."""
+    if job.get("vae_tiling", True):
+        pipe.vae.enable_tiling()
+        say("VAE", "tiles")
+    else:
+        say("VAE", "whole")
+    if free is not None:
+        for name in ("encode", "decode"):
+            inner = getattr(pipe.vae, name)
+
+            def freed(*a, _inner=inner, **k):
+                free()
+                return _inner(*a, **k)
+            setattr(pipe.vae, name, freed)
+
+
+def cap_vram(job, set_fraction):
+    """At most "vram_cap" of the card (default 0.88; 0 = no cap) for this worker (user, 2026-11-26: "i dont
+    want vram spill"). Windows lets CUDA run on into shared system memory, which crawls; at the cap PyTorch
+    gives back its cache and retries, and failing that stops with out-of-memory instead of spilling.
+    PyTorch's expandable_segments isn't supported on Windows. Prints "VRAM cap x|none"."""
+    cap = float(job.get("vram_cap", 0.88))
+    if 0 < cap < 1:
+        set_fraction(cap)
+        say("VRAM", "cap", cap)
+    else:
+        say("VRAM", "cap", "none")
+
+
 def main(job_path):
     with open(job_path, encoding="utf-8") as f:
         job = json.load(f)
@@ -82,6 +117,7 @@ def main(job_path):
     from transformer_minimax_remover import Transformer3DModel
     if job.get("sage", True):
         use_sage(transformer_minimax_remover)
+    cap_vram(job, lambda f: torch.cuda.set_per_process_memory_fraction(f, 0))
 
     d = job["model_dir"]
     pipe = Minimax_Remover_Pipeline(
@@ -89,6 +125,7 @@ def main(job_path):
         vae=AutoencoderKLWan.from_pretrained(f"{d}/vae", torch_dtype=torch.float16),
         scheduler=UniPCMultistepScheduler.from_pretrained(f"{d}/scheduler")).to("cuda:0")
     pipe.set_progress_bar_config(disable=True)
+    vae_tiles(pipe, job, free=torch.cuda.empty_cache)
     steps = int(job.get("steps", 6))
     count = {"s": 0}
     step = pipe.scheduler.step
