@@ -38,7 +38,12 @@ STRINGS: Dict[str, str] = {
 }
 INTS: Dict[str, int] = {
     "steps": 6,                # ROSE's denoising steps per window
+    # Inpainting V2's steps (user, 2026-11-24: "default 4 but user can type 1-6"; core/removal/v2_env.STEPS_RANGE)
+    "v2_steps": 4,
     "tile": 200,               # how wide the grid's stills are, px
+    # Depth Aware's Edge Blur (user, 2026-11-20): px the near mask's outline is blurred over
+    # (core/removal/edge_fill.DEPTH_SOFTEN)
+    "depth_soften": 4,
 }
 BOOLS: Dict[str, bool] = {
     "grain": True,
@@ -53,18 +58,25 @@ BOOLS: Dict[str, bool] = {
     # Depth Aware (user, 2026-11-07: "lets add depth map awareness too"): what is nearer than the background beside
     # the strip -- measured from the merged L / R (core/removal/depth_guard.py) -- is left as it is
     "depth_aware": True,
+    # LightVAE Lite (user, 2026-12-04; core/common/light_vae.py): MiniMax-Remover decodes with LightVAE Pro when
+    # it's in the models folder; on, with its Lite decoder -- faster, softer
+    "mmr_light_lite": False,
 }
 DEFAULTS: Dict[str, Any] = {**STRINGS, **INTS, **BOOLS}
 
-#: ROSE's working height for the edge crop: 560 keeps texture, 784 straighter lines (2026-10-13);
+#: the Inpainter's working height for the edge crop (tested with ROSE): 560 keeps texture, 784 straighter lines
+#: (2026-10-13);
 #: Native: the clip's own size in tiles, the sharpest and ~2.4x 560's time (user, 2026-10-14)
 SIZES = ["560 (sharper texture)", "784 (straighter lines)", "Native (tiled, sharpest)"]
 TILE_RANGE = (120, 420)
+DEPTH_SOFTEN_RANGE = (0, 12)
+#: Inpainting V2's Steps box (core/removal/v2_env.STEPS_RANGE)
+V2_STEPS_RANGE = (1, 6)
 #: Blur: a wide blur from beside the strip (erase.prefill_frames); Stretched: the last good column
 #: across it, as before 2026-10-26 (it came back as horizontal streaks)
 PREFILLS = ["Blur", "Stretched"]
 #: what paints the strip (core/removal/edge_fill.INPAINTERS)
-INPAINTERS = ["MiniMax-Remover", "ROSE"]
+INPAINTERS = ["MiniMax-Remover", "ROSE", "Inpainting V2"]   # V2: 2026-11-22, core/removal/v2_env.py
 #: Copy From Other Frames' models (core/removal/edge_fill.COPIERS)
 COPIERS = ["AllTracker", "SEA-RAFT"]
 #: Fill, or the cheap covers (core/removal/edge_fill.METHODS)
@@ -78,8 +90,8 @@ MMR_STEPS = ["6", "12"]
 #: A clip's sidecar (user, 2026-11-07: "different models/settings per clip and run them all after", saved "like
 #: splatting" with a Create / Update Sidecar button): the fill's settings; the folders, the grid and Right Edge Too
 #: (the strips are measured on it) stay the page's
-CLIP_KEYS = ("method", "zoom_mode", "inpainter", "mmr_steps", "steps", "size", "prefill", "grain", "detail", "copy_frames",
-             "copy_with", "depth_aware")
+CLIP_KEYS = ("method", "zoom_mode", "inpainter", "mmr_steps", "mmr_light_lite", "v2_steps", "steps", "size", "prefill", "grain", "detail", "copy_frames",
+             "copy_with", "depth_aware", "depth_soften")
 #: ...kept beside the merged clips, by clip name, as the fill's record and strips are
 CLIPS_FILE = ".edge_fill_sidecars.json"
 
@@ -127,10 +139,13 @@ def fill_options(values: Dict[str, Any]) -> Dict[str, Any]:
         steps = 6
     if v["inpainter"] == "MiniMax-Remover":           # its own Steps: 6 or 12
         steps = int(v["mmr_steps"])
+    elif v["inpainter"] == "Inpainting V2":           # its own Steps: 1-6
+        steps = int(v["v2_steps"])
     return {"method": v["method"], "zoom_mode": v["zoom_mode"], "inpainter": v["inpainter"], "steps": steps, "height": height(v["size"]),
             "size": str(v["size"]).split(" ")[0], "prefill": v["prefill"], "grain": bool(v["grain"]),
             "detail": bool(v["detail"]), "both_edges": bool(v["both_edges"]), "copy_frames": bool(v["copy_frames"]),
-            "copier": v["copy_with"], "depth_aware": bool(v["depth_aware"])}
+            "copier": v["copy_with"], "depth_aware": bool(v["depth_aware"]), "depth_soften": int(v["depth_soften"]),
+            "light_lite": bool(v["mmr_light_lite"]) and v["inpainter"] == "MiniMax-Remover"}
 
 
 def describe(o: Dict[str, Any]) -> str:
@@ -139,11 +154,34 @@ def describe(o: Dict[str, Any]) -> str:
         return f"Zoom ({o.get('zoom_mode', ZOOM_MODES[0])}), both eyes"
     if o["method"] != "Fill":
         return f"{o['method']}, both eyes"
-    how = (f"MiniMax-Remover, {o['steps']} steps" if o["inpainter"] == "MiniMax-Remover"
+    how = (f"MiniMax-Remover, {o['steps']} steps" + (", LightVAE Lite" if o.get("light_lite") else "")
+           if o["inpainter"] == "MiniMax-Remover"
+           else f"Inpainting V2, {o['steps']} steps" if o["inpainter"] == "Inpainting V2"
            else f"ROSE, {o['steps']} steps, pre-fill {o['prefill'].lower()}")
     return (f"{how}, size {o['size']}, grain {'on' if o['grain'] else 'off'}, detail {'on' if o['detail'] else 'off'}"
             + (f", copy with {o['copier']}" if o["copy_frames"] else ", no copy")
-            + (", depth aware" if o["depth_aware"] else ""))
+            + (f", depth aware (edge blur {o.get('depth_soften', 0)} px)" if o["depth_aware"] else ""))
+
+
+def _method_word(o: Dict[str, Any]) -> str:
+    """A clip's method in a word or two: "Fill (MiniMax-Remover)", "Zoom", "Black Bar"."""
+    return f"Fill ({o['inpainter']})" if o["method"] == "Fill" else str(o["method"])
+
+
+def sidecar_method_warning(shared: Dict[str, Any], per_clip: Dict[str, Dict[str, Any]], owned) -> str:
+    """"" or what to warn of before a run: the clips (in `owned`, with a sidecar) whose sidecar's method isn't
+    the page's (`shared`, fill_options()'s), so they run their sidecar's -- user, 2026-12-09
+    (TRANSFORMATION00019027: the page's Zoom asked, its old MiniMax sidecar filled it): sidecars stay in charge,
+    "just warn"."""
+    odd = [n for n in per_clip if n in owned and per_clip[n]["method"] != shared["method"]]
+    if not odd:
+        return ""
+    ways = sorted({_method_word(per_clip[n]) for n in odd})
+    names = ", ".join(odd[:3]) + (f" and {len(odd) - 3} more" if len(odd) > 3 else "")
+    one = len(odd) == 1
+    return (f"{names}: {'its sidecar says' if one else 'their sidecars say'} {' / '.join(ways)}, not the page's "
+            f"{shared['method']}, so {'it runs' if one else 'they run'} that. To use the page's, remove "
+            f"{'its sidecar' if one else 'their sidecars'}.")
 
 
 def height(value: Any) -> int:
@@ -166,6 +204,10 @@ def coerce(key: str, value: Any) -> Any:
             v = int(float(value))
             if key == "tile":
                 v = max(TILE_RANGE[0], min(TILE_RANGE[1], v))
+            elif key == "depth_soften":
+                v = max(DEPTH_SOFTEN_RANGE[0], min(DEPTH_SOFTEN_RANGE[1], v))
+            elif key == "v2_steps":
+                v = max(V2_STEPS_RANGE[0], min(V2_STEPS_RANGE[1], v))
             return v
         if key == "size":
             return value if value in SIZES else SIZES[0]

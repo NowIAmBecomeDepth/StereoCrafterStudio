@@ -21,7 +21,7 @@ from studio.legacy import install; install()
 import studio.settings_store as ss; ss.CONFIG_DIR = tmp / "config"
 import core.ui.job_handoff as jh; jh._RECORD_PATH = str(tmp / "last_jobs.json")
 import numpy as np
-from PySide6.QtCore import QCoreApplication, QEventLoop, QObject, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QEventLoop, QObject, QPoint, QPointF, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -136,7 +136,7 @@ _outcome.FINISH_LISTENERS.append(lambda k, t, m: finishes.append((k, t)))
 def picked():
     v = page.property("picked"); return list(v.toVariant() if hasattr(v, "toVariant") else v)
 def strips():
-    return [t.property("text") for t in shown("fillEdgesStrip")]
+    return [t.property("text").replace("\u00a0", " ") for t in shown("fillEdgesStrip")]
 
 pump(0.6)
 mg.settings.setProperty("output_folder", OUT)
@@ -144,15 +144,19 @@ mg.settings.setProperty("mask_folder", MASKS)
 ef.settings.setProperty("merged_folder", str(tmp / "elsewhere"))      # Merging's button points it at Merging's
 shell.openStage(3, -1); pump(0.6)
 
+click(shown("footMore")[0]); pump(0.3)      # in the foot's "..." menu (2026-12-21)
 btn = shown("mgFillEdges")
-check("Merging shows Fill Edges", len(btn) == 1)
+check("Merging's ... menu has Fill Edges", len(btn) == 1)
 merge_all = shown("mgMergeAll")
 if btn and merge_all:
     a, b = btn[0].mapToScene(QPointF(0, 0)), merge_all[0].mapToScene(QPointF(0, 0))
-    check("...beside Merge All, on its line", abs(a.y() - b.y()) < 1 and a.x() < b.x(), f"{a.x():.0f} vs {b.x():.0f}")
+    check("...over Merge All", abs(a.x() - b.x()) < 1 and a.y() < b.y(), f"{a.y():.0f} vs {b.y():.0f}")
 
 page = next(o for o in win.findChildren(QObject) if o.objectName() == "edgeFillPage")
 extra = next(o for o in win.findChildren(QObject) if o.metaObject().className().startswith("ExtraPage"))
+# as a hand does it: the pointer goes there first. A click with no move left Merge All's tip up, over this button
+_c = btn[0].mapToScene(QPointF(btn[0].width() / 2, btn[0].height() / 2)).toPoint()
+QTest.mouseMove(win, _c - QPoint(4, 0)); QTest.mouseMove(win, _c); pump(0.35)
 click(btn[0])
 check("Fill Edges opens Extra > Edge Fill", until(lambda: page.isVisible() and extra.property("tool") == 2, 10)
       and shown("extraSwitch"), f"tool {extra.property('tool')}")
@@ -183,6 +187,11 @@ check("...each strip measured: 18 px, the right eye's left edge, and the clip's 
       NF > 0 and until(lambda: strips().count(LINE) == 2, 30), str(strips()))
 check("...the line fits the tile (the frame count not cut off)",
       not any(t.property("truncated") for t in shown("fillEdgesStrip")), str(strips()))
+check("...a second line where the tile is small, the tile grown to hold it",
+      all(t.property("lineCount") <= 2 and t.mapToItem(t.parentItem().parentItem(), QPointF(0, t.height())).y()
+          <= t.parentItem().parentItem().height() + 0.5 for t in shown("fillEdgesStrip")),
+      str([t.property("lineCount") for t in shown("fillEdgesStrip")]))
+if os.environ.get("EDGE_SHOT"): win.grabWindow().save(os.environ["EDGE_SHOT"])
 meas = page.property("measured"); meas = meas.toVariant() if hasattr(meas, "toVariant") else meas
 m0 = (meas or {}).get(f"shot_{W}_merged_full_sbs", {})
 check("...the still is the right eye: the _R file, whole", m0.get("thumb", "").endswith("_R.mov") and m0.get("part") == "whole", str(m0))
@@ -344,16 +353,23 @@ check("...its Depth Maps Folder offered; empty, Splatting's Input Depth Maps is 
       and ef.depth_folder() == (os.path.abspath(str(objs["Splatting"].settings.value("input_depth_maps") or ""))
                                if str(objs["Splatting"].settings.value("input_depth_maps") or "").strip() else ""),
       ef.depth_folder())
+check("...its Edge Blur under it, 4 px (user, 2026-11-20)", bool(shown("fillEdgesDepthSoften"))
+      and ef.settings.property("depth_soften") == 4, str(ef.settings.property("depth_soften")))
+ef.settings.setProperty("depth_soften", 99); pump(0.2)
+check("...kept to 0-12", ef.settings.property("depth_soften") == 12, str(ef.settings.property("depth_soften")))
+ef.settings.setProperty("depth_soften", 4); pump(0.2)
 # off for the fills below: these clips' right eye is the left eye unshifted (a real splat shifts the background
 # by the hole's width), so all of it would read as near -- test_edge_fill's DepthAwareTest has a real pair
 ef.settings.setProperty("depth_aware", False); pump(0.2)
 ef.settings.setProperty("copy_frames", True); pump(0.3)
+check("...Edge Blur hidden while Depth Aware is off", not shown("fillEdgesDepthSoften"))
 check("...the note on what it suits: simple backgrounds, not faces or text (user, 2026-10-18)",
       bool(shown("fillEdgesSuits")) and "simple backgrounds" in shown("fillEdgesSuits")[0].property("text"))
 check("...Right Edge Too offered, off: the right eye's left edge only (user, 2026-10-18)",
       bool(shown("fillEdgesBothEdges")) and ef.settings.property("both_edges") is False)
-check("...Inpainter offered: MiniMax-Remover first, then ROSE (user, 2026-11-03)",
-      bool(shown("fillEdgesInpainter")) and list(ef.property("inpainters") or []) == ["MiniMax-Remover", "ROSE"],
+check("...Inpainter offered: MiniMax-Remover first, then ROSE (user, 2026-11-03), then Inpainting V2 (2026-11-22)",
+      bool(shown("fillEdgesInpainter"))
+      and list(ef.property("inpainters") or []) == ["MiniMax-Remover", "ROSE", "Inpainting V2"],
       str(ef.property("inpainters")))
 check("...Method offered: Fill (the default), Black Bar, Zoom (user, 2026-11-07)",
       bool(shown("fillEdgesMethod")) and list(ef.property("methods") or []) == ["Fill", "Black Bar", "Zoom"]
@@ -370,6 +386,23 @@ check("...Fill shows them again", all(shown(n) for n in ("fillEdgesInpainter", "
 ef.settings.setProperty("inpainter", "MiniMax-Remover"); pump(0.3)
 check("...MiniMax-Remover hides Steps and Pre-fill (its own 6 steps; it blanks the strip itself)",
       not shown("fillEdgesSteps") and not shown("fillEdgesPrefill"))
+check("...nor V2's Steps", not shown("fillEdgesV2Steps"))
+ef.settings.setProperty("inpainter", "Inpainting V2"); pump(0.3)
+check("Inpainting V2 shows its own Steps (user, 2026-11-24), not ROSE's or MiniMax's",
+      bool(shown("fillEdgesV2Steps")) and not shown("fillEdgesSteps") and not shown("fillEdgesMmrSteps"))
+check("...its default, 4", shown("fillEdgesV2Steps") and shown("fillEdgesV2Steps")[0].property("text") == "4",
+      shown("fillEdgesV2Steps")[0].property("text") if shown("fillEdgesV2Steps") else "")
+if shown("fillEdgesV2Steps"):
+    type_into(shown("fillEdgesV2Steps")[0], "6")
+    check("...typing 6 sets it", int(ef.settings.property("v2_steps")) == 6, str(ef.settings.property("v2_steps")))
+    for _bad in ("7", "0"):
+        rejected.clear()
+        type_into(shown("fillEdgesV2Steps")[0], _bad)
+        check(f"...{_bad} is refused, 6 kept", "v2_steps" in rejected and int(ef.settings.property("v2_steps")) == 6,
+              f"{rejected} {ef.settings.property('v2_steps')}")
+    type_into(shown("fillEdgesV2Steps")[0], "4")
+check("...Black Bar hides it too", (ef.settings.setProperty("method", "Black Bar"), pump(0.3), not shown("fillEdgesV2Steps"))[-1])
+ef.settings.setProperty("method", "Fill"); pump(0.3)
 ef.settings.setProperty("inpainter", "ROSE"); pump(0.3)
 check("...and ROSE shows them again", bool(shown("fillEdgesSteps")) and bool(shown("fillEdgesPrefill")))
 check("...Steps shows the default, 6", shown("fillEdgesSteps") and shown("fillEdgesSteps")[0].property("text") == "6",
@@ -723,6 +756,12 @@ page.setProperty("picked", [take]); pump(0.3)
 check("one ticked: only the one button", bool(shown("fillEdgesSidecarButton")) and not shown("fillEdgesSidecarAllButton"))
 for nm_ in (shot, take):
     ef.removeSidecar(nm_); pump(0.3)
+
+# Resolve markers: Edge Fill's own Import Resolve Markers / Marked Only / Marked chip (personal/resolve_marks) went
+# 2026-12-05 -- a marker colour in the chapter list lists its clips (check_marker_entries)
+check("no Import Resolve Markers / Marked Only of its own", not items("edgeFillImportMarks")
+      and not items("edgeFillMarkedOnly") and not items("fillEdgesMarkedChip")
+      and ef.property("markedClips") is None)
 
 check("Merging no longer has Fill Edges' settings", all(mg.settings.property(k) is None for k in
       ("edgefill_steps", "edgefill_size", "edgefill_grain", "edgefill_tile")))

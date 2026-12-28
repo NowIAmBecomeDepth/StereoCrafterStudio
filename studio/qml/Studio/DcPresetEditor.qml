@@ -116,8 +116,8 @@ ColumnLayout {
     Component.onCompleted: load()
 
     Text {
-        text: "Custom Resolution Presets"
-        color: Theme.fg
+        text: Tr.t("Custom Resolution Presets")
+        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.buttonFont
         font.pixelSize: Theme.headingSize + 2
         font.weight: Font.Bold
@@ -126,8 +126,8 @@ ColumnLayout {
         Layout.topMargin: 10
     }
     Text {
-        text: ed.intro
-        color: Theme.fgMuted
+        text: Tr.t(ed.intro)
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize + 1
         wrapMode: Text.WordWrap
@@ -136,7 +136,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 10
-        Text { text: "Aspect ratio"; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+        Text { text: Tr.t("Aspect ratio"); color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
         Dropdown {
             objectName: "dcPresetRatio"
             boxWidth: 110
@@ -144,7 +144,7 @@ ColumnLayout {
             currentIndex: model.indexOf(ed.ratio)
             onActivated: (i) => ed.ratio = model[i]
         }
-        Text { text: "Sizes"; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize; Layout.leftMargin: 8 }
+        Text { text: Tr.t("Sizes"); color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize; Layout.leftMargin: 8 }
         // the second drop-down: a box like the first, opening a list to tick
         Rectangle {
             id: sizeBox
@@ -160,8 +160,8 @@ ColumnLayout {
             Text {
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
-                text: ed.pickedHere ? ed.pickedHere + (ed.pickedHere === 1 ? " size ticked" : " sizes ticked") : "Choose sizes…"
-                color: Theme.fg
+                text: Tr.t(ed.pickedHere ? ed.pickedHere + (ed.pickedHere === 1 ? " size ticked" : " sizes ticked") : "Choose sizes…")
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
             }
@@ -170,7 +170,7 @@ ColumnLayout {
                 anchors.verticalCenter: parent.verticalCenter
                 glyph: Theme.icon.down
                 size: 10
-                color: Theme.fgMuted
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 rotation: sizePop.opened ? 180 : 0
             }
             Popup {
@@ -228,8 +228,8 @@ ColumnLayout {
                                 onToggled: { ed.toggle(row.modelData.key, checked); checked = Qt.binding(() => row.on) }
                             }
                             Text {
-                                text: row.modelData.w + "×" + row.modelData.h
-                                color: Theme.fg
+                                text: Tr.t(row.modelData.w + "×" + row.modelData.h)
+                                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.bodySize
                                 font.weight: row.on ? Font.DemiBold : Font.Normal
@@ -237,8 +237,8 @@ ColumnLayout {
                                 Layout.preferredWidth: 90
                             }
                             Text {
-                                text: "(" + row.modelData.diff + ")"
-                                color: row.modelData.diff === "exact" ? Theme.success : Theme.fgFaint
+                                text: Tr.t("(" + row.modelData.diff + ")")
+                                color: row.modelData.diff === "exact" ? Theme.success : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.smallSize + 1
                                 Layout.fillWidth: true
@@ -254,10 +254,10 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
-        Text { text: "Add a size"; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
-        TextBox { id: typedW; objectName: "dcPresetTypedW"; boxWidth: 72; placeholderText: "Width" }
-        Text { text: "×"; color: Theme.fgMuted; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
-        TextBox { id: typedH; objectName: "dcPresetTypedH"; boxWidth: 72; placeholderText: "Height"
+        Text { text: Tr.t("Add a size"); color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+        TextBox { id: typedW; objectName: "dcPresetTypedW"; boxWidth: 72; placeholderText: Tr.t("Width") }
+        Text { text: "×"; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+        TextBox { id: typedH; objectName: "dcPresetTypedH"; boxWidth: 72; placeholderText: Tr.t("Height")
                   onAccepted: addButton.clicked() }
         AccentButton {
             id: addButton
@@ -267,8 +267,8 @@ ColumnLayout {
             onClicked: if (ed.addTyped(typedW.text, typedH.text)) { typedW.text = ""; typedH.text = "" }
         }
         Text {
-            text: "to " + ed.ratio + ", in multiples of " + ed.step
-            color: Theme.fgMuted
+            text: Tr.t("to " + ed.ratio + ", in multiples of " + ed.step)
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize + 1
             Layout.fillWidth: true
@@ -279,7 +279,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 10
-        Text { text: "Auto Size picks"; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+        Text { text: Tr.t("Auto Size picks"); color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
         Dropdown {
             objectName: "dcPresetAuto"
             boxWidth: 230
@@ -288,8 +288,8 @@ ColumnLayout {
             onActivated: (i) => ed.setAuto(ed.sizes[i].key)
         }
         Text {
-            text: "for a " + ed.ratio + " clip. Default " + (ed.dc ? ed.dc.defaultAutoSize(ed.ratio).replace("x", "×") : "")
-            color: Theme.fgMuted
+            text: Tr.t("for a " + ed.ratio + " clip. Default " + (ed.dc ? ed.dc.defaultAutoSize(ed.ratio).replace("x", "×") : ""))
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize + 1
             Layout.fillWidth: true
@@ -299,8 +299,8 @@ ColumnLayout {
     // everything ticked, across the ratios
     Text {
         objectName: "dcPresetSummary"
-        text: "Ticked:\n" + ed.summary()
-        color: Theme.fgMuted
+        text: Tr.t("Ticked:") + "\n" + Tr.t(ed.summary())
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize + 1
         lineHeight: 1.15

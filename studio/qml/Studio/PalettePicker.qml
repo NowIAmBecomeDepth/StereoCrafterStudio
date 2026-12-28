@@ -36,7 +36,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 glyph: Theme.icon.down
                 size: 10
-                color: Theme.fgMuted
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 rotation: popup.opened ? 180 : 0
                 Behavior on rotation { NumberAnimation { duration: Theme.dur(300); easing.type: Easing.OutBack } }
             }
@@ -68,18 +68,8 @@ Item {
         transformOrigin: Popup.TopRight
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
-        enter: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
-                NumberAnimation { property: "scale"; from: 0.85; to: 1; duration: Theme.dur(320); easing.type: Easing.OutBack }
-            }
-        }
-        exit: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(140) }
-                NumberAnimation { property: "scale"; to: 0.92; duration: Theme.dur(140) }
-            }
-        }
+        enter: PopIn {}
+        exit: PopOut {}
 
         background: Rectangle {
             PopupGrain { radius: 14 }   // the window's film grain
@@ -100,8 +90,8 @@ Item {
         contentItem: Column {
             spacing: 10
             Text {
-                text: "Studio palettes"
-                color: Theme.fgMuted
+                text: Tr.t("Studio palettes")
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: 12
             }
@@ -154,8 +144,8 @@ Item {
                             width: parent.width - 4
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                            text: cell.modelData.name
-                            color: cell.current ? Theme.fg : Theme.fgMuted
+                            text: Tr.t(cell.modelData.name)
+                            color: cell.current ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont
                             font.pixelSize: 11
                         }

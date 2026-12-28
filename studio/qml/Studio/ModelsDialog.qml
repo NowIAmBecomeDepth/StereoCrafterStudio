@@ -18,6 +18,19 @@ Popup {
     // ...kept in view until the user scrolls: every refresh (the access check's too, a moment after
     // opening) brings new rows, which put the list back at the top
     property bool scrollPending: false
+    // a model with a licence to agree to (H3): asked before its first download, once. Agreeing waits for the tick: not in
+    // a place the licence leaves out, or with permission (user, 2026-12-28: "studio is covered, users aren't")
+    signal askLicence(var opts)
+    function askAgree(row) {
+        askLicence({
+            title: row.licence.title, message: row.licence.text, focusIndex: 1,
+            links: [{ text: "Read the Licence", url: row.licence.url }, { text: "Get Permission", url: row.licence.permission }],
+            thanks: { text: row.licence.thanks, button: "Support Rowan on Ko-fi", url: row.licence.support },
+            tick: row.licence.tick,
+            buttons: [{ text: row.licence.agree, code: 1, kind: "filled", needsTick: true }, { text: "Cancel", code: 0, kind: "ghost" }],
+            onDone: (code) => { if (code === 1) dlg.rowError = dlg.m.agreeAndStart(row.key) }
+        })
+    }
     // Sign Out asked first, in Main's prompt (user, 2026-10-20): it signs the whole PC out
     signal askSignOut(var opts)
 
@@ -92,12 +105,12 @@ Popup {
     component Body: Text {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        color: Theme.fgMuted
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
     }
     component Small: Text {
-        color: Theme.fgFaint
+        color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize + 1
     }
@@ -120,8 +133,8 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Text {
-                text: Theme.headingText("Models")
-                color: Theme.fg
+                text: Tr.t(Theme.headingText("Models"))
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.headingFont
                 font.pixelSize: Theme.headingSize
                 font.weight: Font.DemiBold
@@ -131,8 +144,8 @@ Popup {
         }
 
         Body {
-            text: "Every model Studio uses, where it is and whether it's here. Download gets only the files Studio "
-                  + "loads, from Hugging Face; the models keep their own licences (see the README)."
+            text: Tr.t("Every model Studio uses, where it is and whether it's here. Download gets only the files Studio "
+                  + "loads, from Hugging Face; the models keep their own licences (see the README).")
         }
 
         // ---- the folder ----
@@ -147,8 +160,8 @@ Popup {
                     Layout.fillWidth: true
                     spacing: 10
                     Text {
-                        text: "Models folder"
-                        color: Theme.fg
+                        text: Tr.t("Models folder")
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.bodySize
                         font.weight: Font.DemiBold
@@ -156,13 +169,13 @@ Popup {
                     Text {
                         objectName: "modelsFolderPath"
                         Layout.fillWidth: true
-                        text: dlg.m ? dlg.m.folder : ""
+                        text: Tr.t(dlg.m ? dlg.m.folder : "")
                         elide: Text.ElideMiddle
-                        color: Theme.fg
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.monoFont
                         font.pixelSize: 12
                     }
-                    Small { text: dlg.m && dlg.m.free ? dlg.m.free + " free" : "" }
+                    Small { text: Tr.t(dlg.m && dlg.m.free ? dlg.m.free + " free" : "") }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -170,9 +183,9 @@ Popup {
                     Small {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: !dlg.m ? "" : dlg.m.isDefault
+                        text: Tr.t(!dlg.m ? "" : dlg.m.isDefault
                               ? "Downloads go here. Point Studio at another folder or drive to keep the models there."
-                              : "Downloads go here. A model not moved here yet is still found in " + dlg.m.defaultFolder + "."
+                              : "Downloads go here. A model not moved here yet is still found in " + dlg.m.defaultFolder + ".")
                     }
                     AccentButton {
                         objectName: "modelsChangeFolder"
@@ -203,7 +216,7 @@ Popup {
                     visible: dlg.folderError !== ""
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: dlg.folderError
+                    text: Tr.t(dlg.folderError)
                     color: Theme.danger
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
@@ -224,8 +237,8 @@ Popup {
                     Layout.fillWidth: true
                     spacing: 10
                     Text {
-                        text: "Hugging Face"
-                        color: Theme.fg
+                        text: Tr.t("Hugging Face")
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.bodySize
                         font.weight: Font.DemiBold
@@ -235,10 +248,10 @@ Popup {
                         objectName: "modelsAccount"
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        text: hfCol.acc.state === "signedIn" ? "Signed in as " + hfCol.acc.name
+                        text: Tr.t(hfCol.acc.state === "signedIn" ? "Signed in as " + hfCol.acc.name
                             : hfCol.acc.state === "signedOut" ? "Not signed in"
-                            : hfCol.acc.state === "checking" ? "Checking…" : ""
-                        color: Theme.fg
+                            : hfCol.acc.state === "checking" ? "Checking…" : "")
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.bodySize
                     }
@@ -265,9 +278,9 @@ Popup {
                     visible: hfCol.acc.state !== "signedIn"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: "Stable Video Diffusion, SAM 3 and DINOv3 are gated: open each one's page and ask for access "
+                    text: Tr.t("Stable Video Diffusion, SAM 3 and DINOv3 are gated: open each one's page and ask for access "
                           + "(Stable Video Diffusion's is granted at once), then sign in here with a read token from "
-                          + "your Hugging Face settings. It's stored where `hf auth login` keeps it, never in Studio's settings."
+                          + "your Hugging Face settings. It's stored where `hf auth login` keeps it, never in Studio's settings.")
                 }
                 RowLayout {
                     visible: hfCol.acc.state === "signedOut" || hfCol.acc.state === "unknown"
@@ -279,9 +292,9 @@ Popup {
                         Layout.fillWidth: true
                         implicitHeight: Theme.rowHeight
                         echoMode: TextInput.Password
-                        placeholderText: "hf_…  (a read token)"
-                        placeholderTextColor: Theme.fgFaint
-                        color: Theme.fg
+                        placeholderText: Tr.t("hf_…  (a read token)")
+                        placeholderTextColor: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         selectionColor: Theme.alpha(Theme.accent, 0.45)
                         font.family: Theme.monoFont
                         font.pixelSize: Theme.bodySize
@@ -312,7 +325,7 @@ Popup {
                     visible: !!hfCol.acc.message
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: hfCol.acc.message || ""
+                    text: Tr.t(hfCol.acc.message || "")
                     color: Theme.danger
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
@@ -356,7 +369,7 @@ Popup {
                 visible: !!dlStrip.dl.key
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: dlStrip.dl.text || ""
+                text: Tr.t(dlStrip.dl.text || "")
             }
             RowLayout {
                 visible: !!dlStrip.dl.error || dlg.rowError !== ""
@@ -366,7 +379,7 @@ Popup {
                     objectName: "modelsError"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: dlg.rowError || (dlStrip.dl.error ? dlStrip.dl.error.text : "")
+                    text: Tr.t(dlg.rowError || (dlStrip.dl.error ? dlStrip.dl.error.text : ""))
                     color: Theme.danger
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
@@ -389,23 +402,52 @@ Popup {
             onHeightChanged: if (dlg.scrollPending) Qt.callLater(dlg.scrollToFocus)
             onMovementStarted: dlg.scrollPending = false
             ScrollBar.vertical: SlimScrollBar {}
-            delegate: Rectangle {
+            // the stage's heading over its first row (user, 2026-12-27), then the row's card. Not ListView sections: a
+            // row and its index stay one to one, which showRow scrolls by
+            delegate: Item {
                 id: rowItem
                 required property var modelData
                 readonly property var r: modelData
                 readonly property bool here: r.state === "installed"
                 objectName: "modelsRow_" + r.key
                 width: ListView.view.width - 10
-                implicitHeight: rowLay.implicitHeight + 16
-                radius: 8
-                color: rowItem.r.key === dlg.focusKey ? Theme.alpha(Theme.accent, 0.14)
-                     : rowHover.hovered ? Theme.hover : "transparent"
-                border.width: rowItem.r.key === dlg.focusKey ? 1 : 0
-                border.color: Theme.accent
-                HoverHandler { id: rowHover }
+                implicitHeight: rowCard.y + rowCard.height
+                readonly property bool first: !!r.heading
+                Text {
+                    id: headText
+                    objectName: "modelsHeading"
+                    visible: rowItem.first
+                    x: 10
+                    y: rowItem.r.key === (dlg.m && dlg.m.rows.length ? dlg.m.rows[0].key : "") ? 2 : 16
+                    text: Tr.t(rowItem.r.heading || "")
+                    color: Theme.accentInk
+                    font.family: Theme.headingFont
+                    font.pixelSize: Theme.bodySize + 2
+                    font.weight: Font.DemiBold
+                }
+                Rectangle {     // a hairline from the heading to the edge
+                    visible: rowItem.first
+                    x: headText.x + headText.width + 10
+                    y: headText.y + headText.height / 2
+                    width: Math.max(0, rowItem.width - x - 10)
+                    height: 1
+                    color: Theme.border
+                }
+                Rectangle {
+                    id: rowCard
+                    y: rowItem.first ? headText.y + headText.height + 4 : 0
+                    width: parent.width
+                    height: rowLay.implicitHeight + 16
+                    radius: 8
+                    color: rowItem.r.key === dlg.focusKey ? Theme.alpha(Theme.accent, 0.14)
+                         : rowHover.hovered ? Theme.hover : "transparent"
+                    border.width: rowItem.r.key === dlg.focusKey ? 1 : 0
+                    border.color: Theme.accent
+                    HoverHandler { id: rowHover }
+                }
                 RowLayout {
                     id: rowLay
-                    x: 10; y: 8
+                    x: 10; y: rowCard.y + 8
                     width: parent.width - 20
                     spacing: 12
                     ColumnLayout {
@@ -414,8 +456,8 @@ Popup {
                         RowLayout {
                             spacing: 8
                             Text {
-                                text: rowItem.r.name
-                                color: Theme.fg
+                                text: Tr.t(rowItem.r.name)
+                                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.bodySize
                                 font.weight: Font.Medium
@@ -430,20 +472,30 @@ Popup {
                                 Text {
                                     id: gatedText
                                     anchors.centerIn: parent
-                                    text: rowItem.r.access === "ok" ? "Gated · access granted"
+                                    text: Tr.t(rowItem.r.access === "ok" ? "Gated · access granted"
                                         : rowItem.r.access === "request" ? "Gated · ask for access"
-                                        : "Gated"
+                                        : "Gated")
                                     color: Theme.warning
                                     font.family: Theme.bodyFont
                                     font.pixelSize: Theme.smallSize
                                 }
                             }
                         }
-                        Small { text: rowItem.r.usedBy + (rowItem.r.note ? "  ·  " + rowItem.r.note : ""); Layout.fillWidth: true; wrapMode: Text.Wrap }
+                        // Required / Optional and what it's needed for (user, 2026-12-27; model_catalog.NEED)
+                        Small {
+                            objectName: "modelsNeed"
+                            readonly property bool stands: (rowItem.r.need || "").indexOf("Strongly recommended") === 0       // TensorRT
+                            text: Tr.t(rowItem.r.need || rowItem.r.usedBy)
+                            color: stands ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                            font.weight: stands ? Font.Medium : Font.Normal
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                        }
+                        Small { visible: !!rowItem.r.note; text: Tr.t(rowItem.r.note || ""); Layout.fillWidth: true; wrapMode: Text.Wrap }
                         Small {
                             Layout.fillWidth: true
                             visible: rowItem.r.where !== ""
-                            text: rowItem.r.where
+                            text: Tr.t(rowItem.r.where)
                             elide: Text.ElideMiddle
                             font.family: Theme.monoFont
                             font.pixelSize: 11
@@ -452,14 +504,14 @@ Popup {
                     Small {
                         Layout.preferredWidth: 70
                         horizontalAlignment: Text.AlignRight
-                        text: rowItem.r.state === "partial" ? rowItem.r.left + " left" : rowItem.r.size
+                        text: Tr.t(rowItem.r.state === "partial" ? rowItem.r.left + " left" : rowItem.r.size)
                     }
                     Text {
                         objectName: "modelsState_" + rowItem.r.key
                         Layout.preferredWidth: 90
-                        text: rowItem.r.downloading ? (rowItem.r.kind === "package" ? "Installing" : "Downloading")
+                        text: Tr.t(rowItem.r.downloading ? (rowItem.r.kind === "package" || rowItem.r.kind === "setup" ? "Installing" : "Downloading")
                             : rowItem.r.queued ? "Queued"
-                            : rowItem.here ? "Installed" : rowItem.r.state === "partial" ? "Partly here" : "Missing"
+                            : rowItem.here ? "Installed" : rowItem.r.state === "partial" ? "Partly here" : "Missing")
                         color: rowItem.here ? Theme.success : rowItem.r.downloading || rowItem.r.queued ? Theme.accentInk
                              : Theme.warning
                         font.family: Theme.bodyFont
@@ -475,13 +527,17 @@ Popup {
                             spacing: 6
                             AccentButton {
                                 objectName: "modelsDownload_" + rowItem.r.key
-                                visible: (rowItem.r.kind === "download" || rowItem.r.kind === "package") && !rowItem.here
+                                visible: (rowItem.r.kind === "download" || rowItem.r.kind === "package" || rowItem.r.kind === "setup") && !rowItem.here
                                          && !rowItem.r.downloading && !rowItem.r.queued && rowItem.r.access !== "request"
-                                text: rowItem.r.kind === "package" ? "Install" : "Download"
+                                text: rowItem.r.kind === "setup" ? "Set Up H3" : rowItem.r.kind === "package" ? "Install" : "Download"
                                 kind: "outline"
                                 iconGlyph: Theme.icon.importIcon
-                                onClicked: dlg.rowError = dlg.m.start(rowItem.r.key)
-                                HoverTip { tip: (rowItem.r.kind === "package" ? "About " + rowItem.r.size + " into Studio's own environment, the versions Studio was tested with"
+                                onClicked: {
+                                    if (rowItem.r.agreed === false) dlg.askAgree(rowItem.r)
+                                    else dlg.rowError = dlg.m.start(rowItem.r.key)
+                                }
+                                HoverTip { tip: (rowItem.r.kind === "setup" ? "Its models and an environment of its own, in " + (dlg.m ? dlg.m.folder : "")
+                                                 : rowItem.r.kind === "package" ? "About " + rowItem.r.size + " into Studio's own environment, the versions Studio was tested with"
                                                  : rowItem.r.left + " into " + (dlg.m ? dlg.m.folder : ""))
                                                 + (dlg.jobRunning ? ". A job is running: it starts once that has finished." : ".") }
                             }
@@ -500,7 +556,7 @@ Popup {
                             }
                             Small {
                                 visible: rowItem.r.kind === "rose" && !rowItem.here
-                                text: "Set Up ROSE in the editor"
+                                text: Tr.t("Set Up ROSE in the editor")
                             }
                             IconButton {
                                 visible: rowItem.here || rowItem.r.kind === "manual"

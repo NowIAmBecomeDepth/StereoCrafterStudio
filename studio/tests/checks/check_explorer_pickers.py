@@ -88,14 +88,14 @@ po = [p for p in pickers if p.property("title") == "Output Splatted"][0]
 # takes a clip too -- its menu found no window from inside the unshown picker)
 shell.setProperty("explorerPickers", True); pump(0.3)
 menu0 = named(pk, "pickerExplorerMenu")[0]
-QMetaObject.invokeMethod(btn, "clicked"); pump(0.8)
+QMetaObject.invokeMethod(btn, "browse"); pump(0.8)   # a path box (2026-12-03): a click is its browse()
 check("on from the start: Browse on a folder-or-clip field opens the folder-or-clip menu",
       menu0.property("opened") is True and menu0.property("visible") is True)
 QMetaObject.invokeMethod(menu0, "close"); pump(0.5)
 shell.setProperty("explorerPickers", False); pump(0.3)
 
 # off: Studio's own picker
-QMetaObject.invokeMethod(btn, "clicked"); pump(0.8)
+QMetaObject.invokeMethod(btn, "browse"); pump(0.8)   # a path box (2026-12-03): a click is its browse()
 opened = [p for p in pickers if p.property("opened")]
 check("off: Browse opens Studio's own picker", len(opened) == 1)
 for p in opened:
@@ -109,7 +109,7 @@ check("the item turns it on", shell.property("explorerPickers") is True)
 menu = named(pk, "pickerExplorerMenu")[0]
 fdlg = named(pk, "pickerWindowsFolder")[0]
 cdlg = named(pk, "pickerWindowsFile")[0]
-QMetaObject.invokeMethod(btn, "clicked"); pump(0.8)
+QMetaObject.invokeMethod(btn, "browse"); pump(0.8)   # a path box (2026-12-03): a click is its browse()
 check("on: Browse on a folder-or-clip field asks folder or clip -- Studio's picker never shows",
       menu.property("opened") is True and not any(p.property("opened") for p in pickers))
 clip_item = named(menu, "pickerExplorerClip")[0]
@@ -122,7 +122,7 @@ QMetaObject.invokeMethod(cdlg, "close"); pump(0.4)
 val = str(st.value("input_source_clips"))
 check("...the clip it picks goes in the field", val.endswith("Chapter 0/clip_00.mp4") and pk.property("opened") is False, val)
 
-QMetaObject.invokeMethod(btn, "clicked"); pump(0.8)
+QMetaObject.invokeMethod(btn, "browse"); pump(0.8)   # a path box (2026-12-03): a click is its browse()
 QMetaObject.invokeMethod(named(menu, "pickerExplorerFolder")[0], "triggered"); pump(0.6)
 check("...Pick a folder opens Windows' folder dialog", fdlg.property("visible") is True)
 fdlg.setProperty("selectedFolder", QUrl.fromLocalFile(str(src.parent)))

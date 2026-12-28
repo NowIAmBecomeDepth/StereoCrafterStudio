@@ -91,7 +91,13 @@ for autosave in (False, True):
               and abs(float(sc.get("convergence_plane", 0)) - 0.62) < 1e-6
               and abs(float(sc.get("gamma", 0)) - 1.3) < 1e-6, str({k: sc.get(k) for k in SAVED}))
     else:
-        check("[auto-save off] clip A's sidecar untouched", sc == SAVED, str(sc)[:200])
+        # the per-clip dials (Text, Pop-Out, Rain) go into a clip's sidecar whenever it has one, Auto-Save or
+        # not (7818d3c, tester 2026-10-31); everything else stays as saved
+        from studio.stages.splatting.preview import CLIP_DIALS
+        extra = set(sc) - set(SAVED) - set(CLIP_DIALS.values())
+        check("[auto-save off] clip A's sidecar: what it held untouched, only its own dials added",
+              {k: sc.get(k) for k in SAVED} == SAVED and not extra and float(sc.get("pop_out", 0)) == 6.0,
+              f"{ {k: sc.get(k) for k in SAVED} } other keys {sorted(extra)} pop_out {sc.get('pop_out')}")
     pv.step(-1); settle(pv)
     want = 35.0 if autosave else 40.0
     check(f"[{tag}] back on clip A: what its sidecar holds",

@@ -82,8 +82,8 @@ check("...every tip in Studio, each once", sorted(texts) == sorted(want) and len
       f"{len(texts)} shown, {len(want)} in tips.js")
 for fader_tips, name in ((fader("Dual Eye shares the shift"), "Splatting"), (fader("OmniShotCut"), "Scene Cut")):
     check(f"...{name}'s fader tips all among them", fader_tips and set(fader_tips) <= set(texts))
-heads = [i.property("text") for i in tree(sec, []) if i.property("text") in ("Everywhere", "Scene Cut", "DepthCrafter", "Splatting", "Inpainting", "Merging", "Depth Map Editor")]
-check("...under the headings, in pipeline order", heads == ["Everywhere", "Scene Cut", "DepthCrafter", "Splatting",
+heads = [i.property("text") for i in tree(sec, []) if i.property("text") in ("Everywhere", "Auto Mode", "Scene Cut", "DepthCrafter", "Splatting", "Inpainting", "Merging", "Depth Map Editor")]
+check("...under the headings, in pipeline order", heads == ["Everywhere", "Auto Mode", "Scene Cut", "DepthCrafter", "Splatting",
                                                            "Inpainting", "Merging", "Depth Map Editor"], str(heads))
 dlg.setProperty("visible", False); pump(0.3)
 

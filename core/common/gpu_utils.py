@@ -3,7 +3,19 @@
 import logging
 import subprocess
 import gc
-import torch
+
+
+class _LazyTorch:
+    """torch, imported on first use: encoding_utils imports this module for its option lists at Studio's start,
+    and torch is ~3.5 s of it (user, 2026-12-04: "make ... startup faster")."""
+
+    def __getattr__(self, name):
+        import torch as _torch
+        globals()["torch"] = _torch
+        return getattr(_torch, name)
+
+
+torch = _LazyTorch()
 
 logger = logging.getLogger(__name__)
 
@@ -53,3 +65,17 @@ def release_cuda_memory():
         logger.debug("Python garbage collector invoked.")
     except Exception as e:
         logger.error(f"Error releasing VRAM or during garbage collection: {e}", exc_info=True)
+
+
+def release_pinned_memory():
+    """Gives back the page-locked RAM PyTorch keeps cached after its tensors are freed. empty_cache() doesn't:
+    Inpainting V2's MMGP pins ~13 GB, and after its engine was released Studio still held it, so Edge Fill's
+    own V2 (a child process) couldn't pin its weights and failed with CUDA out of memory (2026-11-23).
+    Only unused cached blocks go; call it after an engine is dropped, not mid-job."""
+    try:
+        gc.collect()
+        host_empty = getattr(torch._C, "_host_emptyCache", None)
+        if host_empty is not None and torch.cuda.is_available():
+            host_empty()
+    except Exception as e:
+        logger.debug(f"Could not release cached pinned memory: {e}")

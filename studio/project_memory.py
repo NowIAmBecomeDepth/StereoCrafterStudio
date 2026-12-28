@@ -21,7 +21,8 @@ for their folders just before it switches (projectLeaving) and, once switched
 Each landing is told to the Shell (noteLanding), which sums the switch up in
 one line (projectLanded). Folders from another project are never remembered
 as the one being left. The Import buttons fill a whole stage from one chapter
-of the open project (import_plan). Inpainting V2 and Blend land the same way
+of the open project (import_plan) -- or, when the last job lies in no
+chapter here and in no other project, from that job's own folders. Inpainting V2 and Blend land the same way
 but are side pages (SIDE_STAGES): nothing follows them.
 """
 
@@ -31,25 +32,30 @@ import logging
 import os
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from PySide6.QtCore import QTimer
+
 logger = logging.getLogger(__name__)
 
+#: how often a tab that kept its chapter for a job looks whether it is free again
+HELD_MS = 1000
+
 #: Each stage's place in the pipeline (rule 3). VDA and DVD sit with DepthCrafter.
-POSITION = {"scenecut": 0, "depthcrafter": 1, "vda": 1, "dvd": 1, "blend": 1, "splatting": 2,
-            "inpainting": 3, "inpainting_v2": 3, "merging": 4, "edgefill": 5}
-STAGE_LABELS = {"scenecut": "Scene Cut", "depthcrafter": "DepthCrafter", "vda": "VDA", "dvd": "DVD",
+POSITION = {"scenecut": 0, "depthcrafter": 1, "vda": 1, "dvd": 1, "h3": 1, "blend": 1, "splatting": 2,
+            "inpainting": 3, "inpainting_v2": 3, "m2s": 3, "merging": 4, "edgefill": 5}
+STAGE_LABELS = {"scenecut": "Scene Cut", "depthcrafter": "DepthCrafter", "vda": "VDA", "dvd": "DVD", "h3": "H3",
                 "blend": "Blend", "splatting": "Splatting", "inpainting": "Inpainting",
-                "inpainting_v2": "Inpainting V2", "merging": "Merging", "edgefill": "Edge Fill"}
+                "inpainting_v2": "Inpainting V2", "m2s": "M2S", "merging": "Merging", "edgefill": "Edge Fill"}
 #: Side pages (2026-11-12): they land and take a chapter for all like any stage, but no stage
 #: follows them, the title bar's chip leaves them out (a page never opened is no "Mixed"), and
 #: the switch's summary names them only when they need a chapter.
-SIDE_STAGES = frozenset({"inpainting_v2", "blend"})
+SIDE_STAGES = frozenset({"inpainting_v2", "blend", "m2s"})      # m2s: the user's own (personal/m2svid)
 #: Scene Cut's Whole Movie: not a chapter another stage follows.
 WHOLE_MOVIE = -2
 
 #: An Import's folders, as its tooltip names them.
 ROLE_LABELS = {"input": "Input", "output": "Output", "source": "Source clips", "depth": "Depth maps",
                "lowres": "Lo-res splats", "hires": "Hi-res splats", "inpainted": "Inpainted",
-               "original": "Original", "mask": "Mask"}
+               "original": "Original", "mask": "Mask", "grids": "Splatted grids"}
 
 
 def label(stage: str) -> str:
@@ -79,6 +85,11 @@ def foreign(shell, path) -> str:
         return str(fn(str(path)) or "")
     except Exception:
         return ""
+
+
+def is_marker(num) -> bool:
+    from studio.marker_sets import is_marker as m
+    return m(num)
 
 
 def _entries(ctl) -> Dict[int, str]:
@@ -161,6 +172,7 @@ def land(ctl, stage: str, shell, keys: Sequence[str], switching: bool = True) ->
     no project open. `switching`: a project switch (rule 2 restores remembered
     folders); otherwise (Use the project's folder) the stage's own chapter, else
     rules 3-5."""
+    clear_output_check(ctl)
     if not getattr(shell, "projectFolder", ""):
         return "", ""
     entries = _entries(ctl)
@@ -195,9 +207,10 @@ def land(ctl, stage: str, shell, keys: Sequence[str], switching: bool = True) ->
             _pick(ctl, n)
             _set_needs(ctl, False)
             return "followed", f"{label(other)}: {entries[n]}"
-    # 4. the project's one entry
-    if len(entries) == 1:
-        n = next(iter(entries))
+    # 4. the project's one entry (its chapters: Resolve's marker colours listed above them don't count)
+    real = [n for n in entries if not is_marker(n)]
+    if len(real) == 1:
+        n = real[0]
         _pick(ctl, n)
         _set_needs(ctl, False)
         return "only", entries[n]
@@ -284,6 +297,12 @@ def import_plan(ctl, shell, path_stage: str, record: Optional[dict], record_keys
                 if n in entries:
                     key, from_record = n, True
                     break
+    if key is None and record and _on_disk(record, record_keys):
+        from core.ui.job_handoff import in_project
+        if in_project(record, shell.projectFolder, record_keys):
+            # the last job lies in no chapter here (a putback on a scratch drive): it is the
+            # newest work, so the Import takes it, not a chapter (user, 2026-11-21)
+            return None
     if key is None:
         for st in upstream:
             n = (shell.stageChapter(st) or {}).get("num")
@@ -304,12 +323,101 @@ def import_plan(ctl, shell, path_stage: str, record: Optional[dict], record_keys
             "description": "\n".join(lines)}
 
 
+def _on_disk(record: dict, keys: Sequence[str]) -> bool:
+    for k in keys:
+        value = record.get(k)
+        try:
+            if value and os.path.exists(str(value)):
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def apply_import(ctl, plan: dict) -> str:
     """Put `ctl` on the plan's chapter (quietly, the way the picker would);
     the folders it filled, for the "Imported ..." status line."""
+    clear_output_check(ctl)
     _pick(ctl, plan["num"])
     roles = [ROLE_LABELS.get(r, r).lower() for r in plan.get("paths", {})]
     return ", ".join(roles)
+
+
+# ---- the Output an Import left unsure ----------------------------------------------------------
+
+def output_key(ctl) -> str:
+    """The settings key of the stage's Output folder ("" when its chapter picker fills none)."""
+    for role, key in getattr(ctl, "_CHAPTER_FIELDS", ()) or ():
+        if role == "output":
+            return str(key)
+    for key in _keys(ctl):                 # DepthCrafter / VDA / DVD: ("input_dir_or_file_var", "output_dir")
+        if key.startswith("output"):
+            return key
+    return ""
+
+
+def _shell_of(ctl):
+    info = getattr(ctl, "_landing_info", None)
+    return info[2] if info else getattr(ctl, "_shell", None)
+
+
+def check_output(ctl) -> bool:
+    """After an Import filled the inputs from a job outside the chapters: the Output folder is
+    flagged unless it lies in that job's own folder -- the one holding its inputs' folders (user,
+    2026-11-21: a putback's output must not land in a chapter folder it doesn't belong to). Empty,
+    a settings default, the open project's or any other folder: flagged, highlighted until one is set
+    in it or a chapter picked. True when flagged."""
+    key = output_key(ctl)
+    shell = _shell_of(ctl)
+    if not key or shell is None or not getattr(shell, "projectFolder", ""):
+        return False
+    value = str(ctl._map.value(key) or "").strip()
+    inputs = [str(ctl._map.value(k) or "").strip() for k in _keys(ctl) if k != key]
+    project = str(getattr(shell, "projectFolder", "") or "")
+    unsure = _inside(value, _norm(project)) or not _inside(value, _job_folder([v for v in inputs if v]))
+    _set_check(ctl, key if unsure else "")
+    return unsure
+
+
+def _norm(path: str) -> str:
+    return os.path.normcase(os.path.normpath(path))
+
+
+def _job_folder(inputs: Sequence[str]) -> str:
+    """The folder that holds a job's input folders ("" if none: on different drives, at a root)."""
+    try:
+        if not inputs or not all(os.path.isabs(p) for p in inputs):
+            return ""
+        common = _norm(os.path.commonpath([_norm(p) for p in inputs]))
+        # the folder holding the job's folders: .../putback/sp/lowres + hires -> .../putback, where
+        # its Output sits beside them (.../putback/inp)
+        job = os.path.dirname(common)
+        return "" if os.path.dirname(job) == job else job   # never a drive's root
+    except ValueError:                           # inputs on different drives
+        return ""
+
+
+def _inside(path: str, folder: str) -> bool:
+    if not path or not folder or not os.path.isabs(path):
+        return False
+    p = _norm(path)
+    return p == folder or p.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def clear_output_check(ctl) -> None:
+    _set_check(ctl, "")
+
+
+def _set_check(ctl, key: str) -> None:
+    if str(getattr(ctl, "_check_output", "") or "") == key:
+        return
+    ctl._check_output = key
+    sig = getattr(_shell_of(ctl), "outputCheckChanged", None)
+    if sig is not None:
+        try:
+            sig.emit()
+        except Exception:
+            logger.debug("Could not tell the page about the Output check", exc_info=True)
 
 
 # ---- wiring ------------------------------------------------------------------------------------
@@ -353,6 +461,50 @@ def attach(ctl, stage: str, shell, keys: Sequence[str]) -> None:
         except Exception:
             logger.debug("Could not put %s on chapter %s", stage, num, exc_info=True)
 
+    # A chapter picked on another tab of this stage (Shell.shareChapter): this one goes there
+    # too, or, at work or queued, as soon as it is free again. The timer runs only meanwhile.
+    held: Dict[str, Optional[int]] = {"num": None}
+    look = QTimer(ctl)
+    look.setInterval(HELD_MS)
+
+    def is_held() -> bool:
+        fn = getattr(shell, "chapterHeld", None)
+        return bool(fn(ctl)) if fn is not None else bool(getattr(ctl, "busy", False))
+
+    def drop_held() -> None:
+        held["num"] = None
+        look.stop()
+
+    def catch_up() -> None:
+        num = held["num"]
+        if num is None:
+            look.stop()
+        elif not is_held():
+            drop_held()
+            for_all(num)
+
+    def mirrors(other) -> bool:
+        """The page's one set of folder boxes already put `other`'s folders here (DepthCrafter, VDA
+        and DVD; Inpainting and V2): only the chapter is missing, and nothing is left to protect."""
+        both = [k for k in keys if k in _keys(other)]
+        return any(k.startswith("input") for k in both) and all(ctl._map.value(k) == other._map.value(k) for k in both)
+
+    def picked_beside(other, num: int) -> None:
+        if POSITION.get(other._landing_info[0]) != POSITION.get(stage) or num == -1:
+            return                          # another stage's; Manual paths is each tab's own
+        drop_held()
+        if other is ctl:
+            return                          # picked here
+        if mirrors(other):
+            for_all(num)
+            return
+        held["num"] = int(num)
+        catch_up()
+        if held["num"] is not None:
+            look.start()
+
+    look.timeout.connect(catch_up)
+
     def refreshed() -> None:
         """The project's folders changed (not a switch): look again."""
         try:
@@ -374,15 +526,26 @@ def attach(ctl, stage: str, shell, keys: Sequence[str]) -> None:
     def value_changed(key: str, _value) -> None:
         if key in keys:
             needs_chapter(ctl)
+        if key and key == getattr(ctl, "_check_output", ""):
+            clear_output_check(ctl)        # a folder set in the flagged Output field
 
     shell.projectLeaving.connect(leaving)
+    shell.projectChanged.connect(drop_held)     # another project's chapter
+    if hasattr(shell, "stageChapterPicked"):
+        shell.stageChapterPicked.connect(picked_beside)
+        shell.chapterForAll.connect(lambda _num: drop_held())
     shell.projectChanged.connect(changed)
     for sig, slot in (("chapterForAll", for_all), ("projectRefreshed", refreshed),
                       ("projectLanded", lambda _text: _refresh_imports())):
         if hasattr(shell, sig):
             getattr(shell, sig).connect(slot)
+    def chapter_changed() -> None:
+        needs_chapter(ctl)
+        if getattr(ctl, "_chapter_num", -1) != -1:
+            clear_output_check(ctl)        # on a chapter: its Output is the chapter's own
+
     if hasattr(ctl, "chapterChanged"):
-        ctl.chapterChanged.connect(lambda: needs_chapter(ctl))
+        ctl.chapterChanged.connect(chapter_changed)
     try:
         ctl._map.valueChanged.connect(value_changed)
     except Exception:

@@ -50,6 +50,16 @@ def boxes():
 mg._set("output_format", "Full SBS (Left-Right)"); mg._set("split_lr", True); pump(0.3)
 check("Full SBS: the Split L/R and Delete SBS boxes are there, as before",
       boxes() == {"split_lr": True, "delete_sbs_after_split": True}, str(boxes()))
+# Copy Left Eye: not offered beside DNxHR -- a copied left eye drifted in DaVinci (user, 2026-12-09)
+def copy_left():
+    return [c.isVisible() for c in walk(page, []) if c.objectName() == "mgSplitCopyLeft"]
+mg._set("dnxhr_fullres_split", False); pump(0.3)
+shown_off = copy_left()
+mg._set("dnxhr_fullres_split", True); pump(0.3)
+shown_on = copy_left()
+mg._set("dnxhr_fullres_split", False); pump(0.3)
+check("Copy Left Eye: shown with DNxHR off, hidden with it on", shown_off == [True] and shown_on == [False],
+      f"off {shown_off} on {shown_on}")
 mg._set("output_format", "Split L/R Output"); mg._set("split_lr", False); mg._set("delete_sbs_after_split", False)
 pump(0.3)
 check("Split L/R Output: those boxes are not needed, so not shown", not any(boxes().values()), str(boxes()))

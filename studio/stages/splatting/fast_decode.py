@@ -19,11 +19,18 @@ Here one ffmpeg stays open per stream and runs forward:
 
 ``FrameCache`` is the decoded-frame cache the preview keeps per clip:
 changing a slider re-renders the same frame without decoding it again.
+
+``render_reader`` (user, 2026-12-12: "make the preview read and show 10 bit like the
+render", "for merging too"): a colour clip above 8 bits -- in Merging every colour clip --
+is read by the renders' own reader (video_io.FFmpegRGBPipeReader, as open_rgb_reader /
+read_video_frames high_bit_source open it): 16 bits as float16 on the 0..255 scale, the
+render's level and its YUV conversion, where Decord gave 8-bit RGB ~1.5 levels darker.
 """
 
 from __future__ import annotations
 
 import logging
+import queue
 import subprocess
 import threading
 from collections import OrderedDict
@@ -32,6 +39,7 @@ from typing import Callable, List, Optional
 import numpy as np
 
 from core.common.frame_pipe import popen_frames
+from core.common.video_io import FFmpegRGBPipeReader, _pix_fmt_bits, get_video_stream_info
 
 logger = logging.getLogger("splatting.v2.preview")
 
@@ -203,6 +211,136 @@ def rgb_stream(path: str, width: int, height: int, in_range: str, in_matrix: str
                 "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     stream = FFmpegStream(cmd, int(width) * int(height) * 3, total)
     return stream
+
+
+def render_reader(path: str, reader, every_clip: bool = False):
+    """The preview's colour reader for `path`, read as the render reads it: a clip above 8 bits
+    (with ``every_clip``, every clip -- Merging's render reads all its colour through FFmpeg)
+    becomes a PreviewPipeReader over the Decord `reader`; anything else, or a clip ffprobe
+    can't read, comes back as it was."""
+    try:
+        info = get_video_stream_info(path) or {}
+        bits = _pix_fmt_bits(str(info.get("pix_fmt") or ""))
+        if bits <= 8 and not every_clip:
+            return reader
+        w, h = int(info.get("width") or 0), int(info.get("height") or 0)
+        if w <= 0 or h <= 0:
+            return reader
+        cr = str(info.get("color_range") or "").lower()
+        cs = str(info.get("color_space") or "").lower()
+        in_range = "pc" if ("full" in cr or cr == "pc") else "tv"           # open_rgb_reader's
+        in_matrix = ("bt2020" if "2020" in cs else
+                     ("bt601" if ("601" in cs or "170m" in cs or "470bg" in cs) else "bt709"))
+        return PreviewPipeReader(reader, path, w, h, float(reader.get_avg_fps() or 0.0), len(reader),
+                                 in_range=in_range, in_matrix=in_matrix, bit16=bits > 8, yuv_src=info)
+    except Exception:
+        logger.debug("Preview: the render's reader not opened for %s", path, exc_info=True)
+        return reader
+
+
+class _AheadPipe:
+    """A decode pipe read ahead by whole frames on a thread of its own (as FFmpegStream does): the
+    next frames' bytes are waiting while this one converts. At 4K 10-bit the pipe and the
+    conversion take ~24 ms each a frame; in turn they took 48 (2026-12-12)."""
+
+    def __init__(self, pipe, frame_bytes: int, ahead: int = AHEAD):
+        self._pipe, self._n = pipe, int(frame_bytes)
+        self._q: "queue.Queue[bytearray]" = queue.Queue(maxsize=max(1, ahead))
+        self._closed = self._eof = False
+        threading.Thread(target=self._pump, name="preview-pipe-ahead", daemon=True).start()
+
+    def _pump(self) -> None:
+        while not self._closed:
+            buf = bytearray(self._n)
+            mv, got = memoryview(buf), 0
+            try:
+                while got < self._n:
+                    k = self._pipe.readinto(mv[got:])
+                    if not k:
+                        break
+                    got += k
+            except Exception:
+                got = 0
+            del mv
+            if got < self._n:
+                del buf[got:]                    # the short read the reader sees as EOF
+            while not self._closed:
+                try:
+                    self._q.put(buf, timeout=0.2)
+                    break
+                except queue.Full:
+                    continue
+            if got < self._n:
+                return
+
+    def _get(self) -> bytearray:
+        if self._eof:
+            return bytearray()
+        while True:
+            try:
+                data = self._q.get(timeout=0.5)
+                break
+            except queue.Empty:
+                if self._closed:
+                    return bytearray()
+        if len(data) < self._n:
+            self._eof = True
+        return data
+
+    def read(self, n: int = -1) -> bytes:
+        return bytes(self._get())
+
+    def readinto(self, buf) -> int:
+        data = self._get()
+        buf[:len(data)] = data
+        return len(data)
+
+    def close(self) -> None:
+        self._closed = True
+        try:
+            self._pipe.close()
+        except Exception:
+            pass
+
+
+class PreviewPipeReader(FFmpegRGBPipeReader):
+    """The render's reader (same decode, same conversion, same frames), for the preview's
+    random access: a seek half a frame early for any depth (the 8-bit render seek lands on
+    n + 1 when the time rounds up), the next frames read ahead (_AheadPipe), a far jump
+    forward restarts rather than decoding through, and past the end -- or a read that
+    fails -- the Decord reader answers."""
+
+    def __init__(self, decord_reader, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._decord = decord_reader
+        # no NVDEC: its start-up came with every seek (a 4K jump 1.7 s -> 2.7 s), and the CPU
+        # decode kept up with it a frame (4K 10-bit HEVC: 30 ms vs 33). Same frames either way.
+        self._nvdec = False
+
+    def _build_cmd(self, start_frame: int = 0):
+        args = super()._build_cmd(start_frame)
+        if start_frame and self.fps and "-ss" in args:
+            args[args.index("-ss") + 1] = f"{max(0.0, (start_frame - 0.5) / self.fps):.6f}"
+        return args
+
+    def _ensure_process(self, start_frame: int):
+        fresh = self._proc is None
+        super()._ensure_process(start_frame)
+        if fresh and self._proc is not None and self._proc.stdout is not None:
+            self._proc.stdout = _AheadPipe(self._proc.stdout, self._frame_size)
+
+    def get_batch(self, indices):
+        indices = [int(i) for i in indices]
+        if indices and 0 < len(self) <= max(indices):
+            return self._decord.get_batch(indices)          # past the end: decord says what is there
+        if indices and self._proc is not None and min(indices) > self._next_frame + READ_THROUGH:
+            self._restart(start_frame=min(indices))
+        try:
+            return super().get_batch(indices)
+        except Exception:
+            logger.warning("Preview: FFmpeg read failed at %s; Decord's 8-bit frame shown", indices,
+                           exc_info=True)
+            return self._decord.get_batch(indices)
 
 
 class _Batch:

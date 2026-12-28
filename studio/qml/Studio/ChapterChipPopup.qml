@@ -36,21 +36,19 @@ Popup {
     transformOrigin: Popup.Top
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    enter: Transition {
-        ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
-            NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: Theme.dur(260); easing.type: Easing.OutCubic }
-        }
-    }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(120) } }
+    enter: PopIn {}
+    exit: PopOut {}
 
+    // under Liquid Glass glass, as the stages' chapter lists (user, 2026-12-05: "including the one at the titlebar")
     background: Rectangle {
         id: card
-        radius: 14
-        color: Theme.field
-        border.width: 1
+        radius: chipGlass.visible ? 18 : 14
+        color: chipGlass.visible ? "transparent" : Theme.field
+        border.width: chipGlass.visible ? 0 : 1
         border.color: Theme.borderStrong
-        layer.enabled: true
+        LiquidGlass { id: chipGlass; objectName: "chapterChipGlass"; z: -1; variant: "tip"; useWindow: true
+                      radius: card.radius; margin: 10; hoverable: false; inkGuard: 0 }
+        layer.enabled: !chipGlass.visible
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: "#000000"
@@ -58,23 +56,23 @@ Popup {
             shadowOpacity: Theme.isDark ? 0.6 : 0.2
             shadowVerticalOffset: 8
         }
-        PopupGrain { radius: card.radius }   // the window's film grain
+        PopupGrain { radius: card.radius; visible: !chipGlass.visible }   // the window's film grain
     }
 
     contentItem: ColumnLayout {
         spacing: 6
 
         Text {
-            text: "CHAPTER FOR EVERY STAGE"
-            color: Theme.fgMuted
+            text: Tr.t("CHAPTER FOR EVERY STAGE")
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.tabFont
             font.pixelSize: Theme.smallSize
             font.letterSpacing: 1.2
         }
         Text {
             visible: popup.entries.length === 0
-            text: "No chapters in this project yet."
-            color: Theme.fgMuted
+            text: Tr.t("No chapters in this project yet.")
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
         }
@@ -88,6 +86,7 @@ Popup {
             boundsBehavior: Flickable.StopAtBounds
             model: popup.entries
             ScrollBar.vertical: SlimScrollBar {}
+            FastWheel { view: list }
             delegate: Rectangle {
                 id: row
                 objectName: "chapterChipRow"
@@ -110,9 +109,9 @@ Popup {
                     x: 28
                     width: parent.width - x - 8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.name
+                    text: Tr.t(row.modelData.name)
                     elide: Text.ElideRight
-                    color: row.current ? Theme.accentInk : Theme.fg
+                    color: row.current ? Theme.accentInk : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
                     font.weight: row.current ? Font.DemiBold : Font.Normal

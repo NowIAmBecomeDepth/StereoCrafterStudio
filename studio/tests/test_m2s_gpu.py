@@ -56,6 +56,28 @@ class M2SGpuTest(unittest.TestCase):
         np.testing.assert_array_equal(new, old)
 
 
+class HoleBleedTest(unittest.TestCase):
+    """2026-11-21 (user: a dark line beside the holes in M2S merges): the convergence shift moves
+    the picture with INTER_LINEAR, so each hole's black is shared by two columns, but the mask
+    moved with INTER_NEAREST and marked one. On a white picture every pixel short of white is
+    hole black: each must be in the mask, on both paths."""
+    CASES = [(0.5, 6.0), (0.37, 12.7), (0.61, 9.3), (1.0, 3.3)]
+
+    def test_every_darkened_pixel_is_a_hole(self):
+        for seed, (conv, disp) in enumerate(self.CASES):
+            _, depth = _inputs(seed)
+            white = np.ones((depth.shape[0], depth.shape[2], depth.shape[3], 3), np.float32)
+            cpu_w, cpu_m = R._build_m2s_numpy_outputs(white, depth, conv, disp)
+            gpu_w, gpu_m = G.build_m2s_outputs_torch(torch.from_numpy(white).permute(0, 3, 1, 2).to(DEV),
+                                                     torch.from_numpy(depth).to(DEV), conv, disp)
+            gpu_w, gpu_m = gpu_w.permute(0, 2, 3, 1).cpu().numpy(), gpu_m.cpu().numpy()
+            for name, w, m in (("cpu", cpu_w, cpu_m), ("gpu", gpu_w, gpu_m)):
+                with self.subTest(path=name, conv=conv, disp=disp):
+                    dark = w.min(axis=3) < 1.0 - 1e-5
+                    self.assertGreater(int(dark.sum()), 0)              # holes did open
+                    self.assertEqual(int((dark & (m[:, 0] < 0.5)).sum()), 0)
+
+
 class DepthPastOneTest(unittest.TestCase):
     """bug sweep 2026-10-09: M2S clamped depth to 1, so Boost, Pop-Out and Particles
     in front (depth past 1 on purpose) all landed on one plane. SC never clamped."""

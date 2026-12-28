@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apéndices · Manual de StereoCrafter Studio</title>
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+
+<div class="caption">
+  <img src="../../../assets/StereoCrafter.ico" alt="">
+  <span>StereoCrafter Studio · Manual</span> <span class="where">Apéndices</span>
+</div>
+
+<nav class="tabs">
+  <a href="index.html">Contenido</a> <a href="part1.html"><span class="n">1.</span>Primeros pasos</a> <a href="part2.html"><span class="n">2.</span>El proceso</a> <a href="part3.html"><span class="n">3.</span>Editor de profundidad</a> <a href="part4.html"><span class="n">4.</span>Ejecutar trabajos</a> <a href="part5.html"><span class="n">5.</span>Personalizar</a> <a href="appendices.html" class="current">Apéndices</a>
+</nav>
+
+<main class="page">
+
+<header class="hero">
+  <div class="kicker">Apéndices</div>
+  <h1>Referencia</h1>
+  <p>Cosas para consultar cuando las necesites.</p>
+</header>
+
+<!-- ======================================================================== -->
+<section class="section" id="cards">
+  <h2><span class="num">A</span> Ajustes recomendados por tarjeta gráfica <a class="anchor" href="#cards">#</a></h2>
+
+  <p>Los valores por defecto de Studio están pensados para una tarjeta con <b>16 GB</b> de memoria gráfica (VRAM). Con menos, hay que bajar algunos ajustes; con más, algunos se pueden subir para ganar velocidad. Cualquier tarjeta NVIDIA RTX puede ejecutar Studio (<a href="part1.html#install">Parte 1</a>); lo que cambia con la tarjeta es cuánto cabe a la vez.</p>
+  <div class="tip"><b>Probado en</b><span>Studio se ha probado en un equipo con una <b>RTX 5060 Ti</b> con <b>16 GB</b> de VRAM y <b>32 GB</b> de RAM del sistema. Los ajustes de 16 GB de abajo son los que funcionan ahí; los demás son por dónde empezar en otras tarjetas.</span></div>
+  <div class="note"><b>Puntos de partida</b><span>Cada película es distinta, y los clips largos o de alta resolución necesitan más memoria que los cortos. Úsalos para empezar: si una etapa se queda sin memoria, baja un paso el siguiente ajuste de su lista y prueba otra vez. Las páginas de DepthCrafter e Inpainting la estiman antes de empezar. El indicador <b>VRAM</b> de arriba a la derecha (<a href="part4.html#gpu">Parte 4</a>) muestra cuánto se acerca un trabajo al límite.</span></div>
+
+  <div class="note"><b>12 GB o más</b><span>12 GB de VRAM o más es muy recomendable. Una tarjeta de 8 GB hace funcionar Studio, pero la profundidad puede ser menos estable: DepthCrafter tiene que trabajar con menos fotogramas a la vez, así que es más fácil que la profundidad se desplace durante un plano, sobre todo cuando alguien cercano a la cámara sale de la imagen.</span></div>
+
+  <h3>Cuánto necesita cada etapa</h3>
+  <table class="keys">
+    <tr><td><b>Corte de escenas</b></td><td>Poco. Cualquier tarjeta RTX.</td></tr>
+    <tr><td><b>DepthCrafter</b></td><td>Mucho. Crece con el tamaño y el tamaño de ventana.</td></tr>
+    <tr><td><b>Splatting</b></td><td>Moderado. Crece con el tamaño del lote.</td></tr>
+    <tr><td><b>Inpainting (V1)</b></td><td>Mucho. Crece con el tamaño del fotograma y los fotogramas por bloque.</td></tr>
+    <tr><td><b>Inpainting V2</b></td><td>Muchísimo, pero su modo de descarga por defecto va trayendo el modelo desde la memoria del sistema: las tarjetas de 12 GB lo ejecutan con sus valores por defecto, las de 8 GB con mosaicos 3x3, con 32 GB de RAM (abajo).</td></tr>
+    <tr><td><b>Unión</b></td><td>De poco a moderado, salvo que <b>Máscara en la GPU</b> esté activado con un <b>Tamaño de bloque</b> grande: entonces puede ocupar casi toda una tarjeta de 16 GB durante todo el lote. Desactivado se queda en un par de GB, y de todos modos casi toda una unión es la codificación.</td></tr>
+    <tr><td><b>Editor de profundidad</b></td><td>SAM 3 ocupa unos <b>4 GB</b>, y sigue cargado hasta que lo descargas. El ROSE del borrado necesita más con valores mayores de <b>Tamaño</b> y <b>Ventana</b>.</td></tr>
+  </table>
+
+  <h3>16 GB: los valores por defecto</h3>
+  <ul>
+    <li><b>DepthCrafter</b>: los preajustes <b>768</b>, <span class="set">Offload a CPU</span> <b>model</b>.</li>
+    <li><b>Splatting</b>: un <span class="set">Lote</span> a tamaño completo de <b>10</b> es seguro; hasta unos <b>20</b> funciona, y unos <b>30</b> en la pasada de baja resolución.</li>
+    <li><b>Inpainting</b>: <span class="set">Fotogr. / bloque</span> <b>25</b>, <span class="set">Mosaicos / eje</span> <b>2x2</b> (los valores por defecto).</li>
+  </ul>
+
+  <h3>12 GB y menos</h3>
+  <p>Baja estos, en este orden, hasta que la etapa funcione:</p>
+  <ul>
+    <li><b>DepthCrafter</b>
+      <ol>
+        <li><span class="set">Offload a CPU</span> en <b>sequential</b> (más lento, mucha menos memoria).</li>
+        <li>Activa el proceso por segmentos, <span class="set">Procesar por segmentos</span> (el modo para poca VRAM, <a href="part2.html#dc-segments">Parte 2</a>), y baja <span class="set">Ventana</span>.</li>
+        <li>Con 12 GB quédate en los preajustes <b>768</b>; con 8 GB usa un tamaño menor, como se indica abajo.</li>
+      </ol>
+      El Modo Auto fija por ti la Ventana, el Solape y, con 8 GB, el tamaño. También son un buen punto de partida en el Modo Studio, con Offload a CPU en <b>model</b> (Ventana / Solape):
+      <table class="keys">
+        <tr><td><b>Tarjeta</b></td><td><b>Imagen</b></td><td><b>Tamaño</b></td><td><b>TensorRT activado</b></td><td><b>TensorRT desactivado</b></td></tr>
+        <tr><td>12 GB</td><td>16:9, 1.85</td><td>768x448</td><td>60 / 50</td><td>40 / 33</td></tr>
+        <tr><td>12 GB</td><td>2.39</td><td>768x320</td><td>80 / 66</td><td>52 / 43</td></tr>
+        <tr><td>12 GB</td><td>4:3</td><td>768x576</td><td>44 / 36</td><td>28 / 23</td></tr>
+        <tr><td>8 GB</td><td>16:9, 1.85</td><td>704x384</td><td>32 / 26</td><td>28 / 23</td></tr>
+        <tr><td>8 GB</td><td>2.39</td><td>768x320</td><td>36 / 30</td><td>30 / 25</td></tr>
+        <tr><td>8 GB</td><td>4:3</td><td>576x448</td><td>32 / 26</td><td>28 / 23</td></tr>
+      </table>
+      Dejan sitio para Windows y poco más: cierra los juegos y otros programas que usen la tarjeta gráfica.</li>
+    <li><b>Splatting</b>: baja el <span class="set">Lote</span> a tamaño completo, a la mitad cada vez, hasta que funcione; también ayuda una baja resolución menor.</li>
+    <li><b>Inpainting</b>
+      <ol>
+        <li><span class="set">Offload a CPU</span> en <b>sequential</b>.</li>
+        <li>Baja <span class="set">Fotogr. / bloque</span> de 25.</li>
+        <li>Pon <span class="set">Mosaicos / eje</span> en 3x3 (cada fotograma se rellena en nueve trozos).</li>
+      </ol></li>
+    <li><b>Editor de profundidad</b>: descarga SAM 3 (<b>Ajustes</b> → <b>SAM 3</b>) antes de empezar el trabajo de otra etapa, para que sus 4 GB queden libres.</li>
+  </ul>
+
+  <h3>24 GB y más</h3>
+  <ul>
+    <li><b>DepthCrafter</b>: <span class="set">Offload a CPU</span> <b>none</b> (sin descarga) es lo más rápido. No pases a los preajustes mayores solo porque caben: 768 sigue dando la mejor profundidad en la mayoría de las escenas (<a href="part2.html#depthcrafter">Parte 2</a>).</li>
+    <li><b>Splatting</b>: lotes mayores, si el trabajo va más rápido con ellos.</li>
+    <li><b>Inpainting</b>: V1 para casi toda la película, V2 para las escenas que V1 no puede resolver. Una tarjeta de 20-24 GB puede mantener el modelo de V2 en ella (<b>FP8 residente</b>), y una de 32 GB todo entero (<b>Ninguna</b>).</li>
+  </ul>
+
+  <h3>Los modos de descarga de Inpainting V2</h3>
+  <p>El <span class="set">Modo de offload</span> de V2 (<a href="part2.html#inp-v2">Parte 2</a>) decide dónde está su gran modelo mientras trabaja. Elige según tu tarjeta y tu memoria del sistema (RAM):</p>
+  <table class="keys">
+    <tr><td><b>Ninguna</b></td><td>Todo en la tarjeta. Lo más rápido, pero necesita unos <b>28 GB</b> de VRAM.</td></tr>
+    <tr><td><b>Solo transformer</b></td><td>La parte más grande llega desde la RAM. Para tarjetas de <b>24 GB</b> o más.</td></tr>
+    <tr><td><b>FP8 residente</b></td><td>Una copia menor de 8 bits, toda en la tarjeta. Lo más rápido cuando cabe: unos <b>20 GB</b> de VRAM, una tarjeta RTX serie 40 o 50, y la descarga aparte StereoCrafter2-FP8.</td></tr>
+    <tr><td><b>Offload por grupos</b></td><td>Todo llega desde la RAM. Funciona con poca VRAM, despacio, y necesita unos <b>28 GB</b> de RAM.</td></tr>
+    <tr><td><b>Offload por grupos (disco)</b></td><td>Lo mismo, desde el disco: la menor RAM, lo más lento. Ten su caché en una unidad NVMe rápida.</td></tr>
+    <tr><td><b>streaming MMGP (int8)</b></td><td>Reduce el modelo a 8 bits al cargarlo, y luego lo va trayendo de la RAM. Un 30% más rápido que la descarga por grupos con unos <b>4 GB</b> de VRAM, así que sirve también para tarjetas de <b>8 y 12 GB</b>. Mientras trabaja ocupa unos <b>28-31 GB</b> de RAM (Windows bloquea para él como mucho el 40% de tu RAM; el resto sigue siendo memoria normal), así que bastan <b>32 GB</b>; al cargar desborda un momento al archivo de paginación.</td></tr>
+  </table>
+  <p>Recuerda que los archivos del modelo de V2 ocupan <b>46,6 GB</b> en disco, y FP8 residente otros 17,4 GB (<a href="part2.html#inp-v2">Parte 2</a>).</p>
+
+  <h3>Memoria del sistema (RAM)</h3>
+  <p>La descarga pasa trabajo de la tarjeta gráfica a la memoria del ordenador, así que una tarjeta con menos VRAM se apoya más en la RAM. Si todo el ordenador se arrastra durante un trabajo, se ha quedado sin RAM: cierra otros programas, o descarga menos. El modo MMGP de Inpainting V2 funciona con <b>32 GB</b> de RAM; <b>48 GB</b> o más le dejan margen.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="files">
+  <h2><span class="num">B</span> Nombres de archivo <a class="anchor" href="#files">#</a></h2>
+
+  <h3>En tu carpeta de Studio</h3>
+  <table class="keys">
+    <tr><td><code>StereoCrafter Studio.exe</code></td><td>Inicia Studio.</td></tr>
+    <tr><td><code>StereoCrafter Studio.bat</code></td><td>También inicia Studio, como script.</td></tr>
+    <tr><td><code>config/</code></td><td>Tus ajustes: <code>studio.json</code> para el tema, la ventana y tus proyectos, y un archivo por etapa (<code>depthcrafter_auto_sizes.json</code> guarda las elecciones del tamaño automático de DepthCrafter). Para devolver una etapa a sus valores por defecto, usa <b>Restablecer</b> (<a href="part5.html#saving">Parte 5</a>).</td></tr>
+    <tr><td><code>weights/</code></td><td>Los archivos de los modelos de IA. <code>weights/ROSE</code> contiene el ROSE del borrado y su propio entorno (<a href="part3.html#erasing">Parte 3</a>).</td></tr>
+    <tr><td><code>studio_last_run.log</code></td><td>Todo lo de la última vez que se ejecutó Studio; la ejecución anterior es <code>studio_last_run.prev.log</code> (<a href="#troubleshooting">Apéndice C</a>).</td></tr>
+    <tr><td><code>last_jobs.json</code></td><td>Lo último que hizo cada etapa, para los botones <span class="btn">Importar de …</span>.</td></tr>
+    <tr><td><code>dependency/grain_by_theme.json</code></td><td>El grano de película, ajustado para cada tema.</td></tr>
+    <tr><td><code>studio/</code></td><td>Los archivos del propio programa. <code>studio/shell.py</code> contiene los temas extra (<a href="part5.html#themes">Parte 5</a>).</td></tr>
+    <tr><td><code>THIRD_PARTY_NOTICES.md</code></td><td>Las licencias del código incluido con Studio.</td></tr>
+  </table>
+
+  <h3>En tu proyecto</h3>
+  <p>Las carpetas están en la <a href="part1.html#project">Parte 1</a>. Cada etapa nombra sus archivos según el clip y añade una terminación:</p>
+  <table class="keys">
+    <tr><td><b>DepthCrafter</b></td><td><code>&lt;clip&gt;_depth.mp4</code>: el mapa de profundidad. Mientras trabaja por segmentos, los trozos son <code>&lt;clip&gt;_depth_1of4.npz</code> y así sucesivamente.</td></tr>
+    <tr><td><b>Splatting</b></td><td>En <code>hires</code> y <code>lowres</code>: <code>&lt;clip&gt;_&lt;width&gt;_splatted4</code> contiene cuatro imágenes en un fotograma (el original, la profundidad, los huecos y el ojo desplazado); <code>_splatted2</code> contiene dos (los huecos y el ojo desplazado), con <b>Solo salida doble</b>. Una <code>D</code> tras el número significa doble ojo, una <code>F</code> un clip invertido. Con DNxHR activado, el archivo a tamaño completo es un <code>.mov</code>; con el contenedor en MKV, los archivos son <code>.mkv</code>.</td></tr>
+    <tr><td><b>Inpainting</b></td><td>Termina en <code>_inpainted_sbs</code> (los dos ojos lado a lado), <code>_inpainted_right_eye</code> (de un splat de dos imágenes) o <code>_inpainted_dual_sbs</code> (doble ojo).</td></tr>
+    <tr><td><b>Unión</b></td><td>Termina en el formato que elegiste: <code>_merged_full_sbs</code>, <code>_merged_half_sbs</code>, <code>_merged_full_sbsx</code> (visión cruzada), <code>_merged_right_eye</code> o <code>_merged_anaglyph</code>.</td></tr>
+    <tr><td><code>.studio_project.json</code></td><td>En la carpeta del proyecto (en una serie, en la de cada episodio): las carpetas de las etapas que elegiste en las <b>carpetas del proyecto</b> (<a href="part1.html#project-folders">Parte 1</a>), para que viajen con él. Se crea la primera vez que cambias una.</td></tr>
+  </table>
+
+  <h3>Junto a tus clips</h3>
+  <table class="keys">
+    <tr><td><code>.fssidecar</code></td><td>Los ajustes propios de un clip (<a href="part2.html#splat-sidecars">Parte 2, 8f</a>): <code>&lt;clip&gt;_depth.fssidecar</code> junto al mapa de profundidad, o <code>&lt;clip&gt;.fssidecar</code> junto al clip original.</td></tr>
+    <tr><td><code>&lt;clip&gt;_submask.mp4</code></td><td>La máscara del texto detectado en el clip, junto al clip original (<a href="part2.html#detect-text">Parte 2, 8e</a>). Nunca se trata como un clip.</td></tr>
+    <tr><td><code>.partial</code></td><td>Un archivo que aún se está escribiendo. Si se detiene un trabajo, se descarta, así que un archivo a medias nunca parece terminado.</td></tr>
+    <tr><td><code>finished/</code></td><td>Clips que una etapa ya ha usado (<a href="part1.html#project">Parte 1</a>).</td></tr>
+    <tr><td><code>edit_history/</code></td><td>Lo que sustituyó una edición: los mapas que cambió el render del Editor de profundidad, junto a los mapas, y el original de un clip que cambió <b>Borrar del clip</b>, con su máscara de borrado, junto al clip (<a href="part3.html#rendering">Parte 3</a>).</td></tr>
+  </table>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="troubleshooting">
+  <h2><span class="num">C</span> Solución de problemas y archivos de registro <a class="anchor" href="#troubleshooting">#</a></h2>
+
+  <p>Cada etapa tiene su propia tabla "Cuando algo no va bien" en la <a href="part2.html">Parte 2</a>, y la del Editor de profundidad está al final de la <a href="part3.html">Parte 3</a>. Este apéndice trata de Studio en conjunto, y de dónde mirar cuando algo va mal.</p>
+
+  <h3>Dónde mirar</h3>
+  <table class="keys">
+    <tr><td><b>El mensaje</b></td><td>Cuando acaba un lote, un mensaje dice cuántos clips se hicieron y cuántos fallaron, o por qué no se pudo hacer nada.</td></tr>
+    <tr><td><b>La consola</b></td><td><kbd>Ctrl</kbd>+<kbd>`</kbd>. Toda la ejecución, línea a línea, con una pestaña por etapa (<a href="part1.html#tour">Parte 1</a>). Un clip que falló dice aquí por qué.</td></tr>
+    <tr><td><b>Registro de depuración</b></td><td>En el grupo <b>Ayuda</b> de cada etapa en los Ajustes. La consola muestra entonces mucho más detalle. Actívalo, repite el problema, y las líneas extra suelen mostrar dónde falló.</td></tr>
+    <tr><td><b>El archivo de registro</b></td><td><code>studio_last_run.log</code>, en tu carpeta de Studio, tiene todo lo de la última vez que se ejecutó. La ejecución anterior se guarda como <code>studio_last_run.prev.log</code>.</td></tr>
+  </table>
+
+  <h3>Problemas habituales</h3>
+  <table class="keys">
+    <tr><td><b>Studio no arranca</b></td><td>Una ventana dice qué ha fallado y ofrece abrir el registro. Si dice que no se puede usar la tarjeta gráfica, actualiza el controlador de NVIDIA (versión 580 o posterior, <a href="part1.html#install">Parte 1</a>).</td></tr>
+    <tr><td><b>"No se pudo iniciar Studio"</b></td><td>Probablemente otro Studio sigue en marcha y retiene el archivo de registro. Si no ves su ventana, busca <b>StereoCrafter Studio</b> o <b>python</b> en el Administrador de tareas y finalízalo, y vuelve a iniciar Studio.</td></tr>
+    <tr><td><b>La lista de capítulos está vacía</b></td><td>La carpeta del proyecto no está dispuesta como Studio espera: comprueba los nombres de las carpetas de las etapas, y que las de los capítulos empiecen por <code>Chapter</code> y un número (<a href="part1.html#project">Parte 1</a>). Pasa el ratón por el póster del proyecto para ver qué carpetas encontró Studio, y corrígelas en las <a href="part1.html#project-folders">carpetas del proyecto</a>.</td></tr>
+    <tr><td><b>Una etapa muestra las carpetas de otro proyecto</b></td><td>La casilla lleva entonces una etiqueta ámbar <b>Desde</b> con el nombre del otro proyecto. Haz clic en ella para devolver la etapa a las carpetas del proyecto abierto, o elige un capítulo en su lista. Si aun así acaba en las carpetas equivocadas, revísalas en las <a href="part1.html#project-folders">carpetas del proyecto</a> (<a href="part1.html#foreign-folder">Parte 1</a>).</td></tr>
+    <tr><td><b>Una lista de capítulos dice "Elige un capítulo"</b></td><td>Esa etapa aún no tiene capítulo ni carpetas en este proyecto, así que <span class="btn">Iniciar</span> espera. Elige un capítulo, o pon tú sus carpetas (<a href="part1.html#switch-project">Parte 1</a>).</td></tr>
+    <tr><td><b>Una etapa dice que no hay clips</b></td><td>Puede que ya estén todos en su carpeta <code>finished</code>. <b>Restaurar terminados</b>, en el grupo Archivo de la etapa, los trae de vuelta.</td></tr>
+    <tr><td><b>Una etapa dice que faltan sus archivos de modelo</b></td><td>Los pesos no están donde los busca la etapa: revisa la carpeta <code>weights</code> (<a href="part1.html#install">Parte 1</a>, y para Corte de escenas la <a href="part2.html">Parte 2</a>).</td></tr>
+    <tr><td><b>"Driver does not support the required nvenc API version"</b></td><td>Tu copia de ffmpeg es más nueva de lo que admite tu controlador de NVIDIA para codificar vídeo (el mensaje dice cuál necesita). Actualiza el controlador, o usa una versión anterior de ffmpeg, y comprueba con <code>ffmpeg -version</code> cuál encuentra primero Windows. Mientras tanto funciona, más despacio, elegir el codificador de CPU en las opciones de codificación.</td></tr>
+    <tr><td><b>Sin memoria</b></td><td><a href="#cards">Apéndice A</a>, y la tabla de la propia etapa en la Parte 2.</td></tr>
+    <tr><td><b>Todo va lento</b></td><td>Mira el indicador de VRAM: puede que otro programa esté usando la tarjeta gráfica. Un ordenador que se queda sin memoria del sistema también se arrastra.</td></tr>
+    <tr><td><b>Otra etapa no empieza</b></td><td>Solo se ejecuta un trabajo cada vez (<a href="part4.html#gpu">Parte 4</a>). Espéralo, o detenlo.</td></tr>
+    <tr><td><b>Los vídeos no se codifican</b></td><td>FFmpeg debe estar instalado y en tu PATH (<a href="part1.html#install">Parte 1</a>).</td></tr>
+  </table>
+
+  <h3>Pedir ayuda</h3>
+  <p>Envía esto, y el problema suele encontrarse rápido:</p>
+  <ol>
+    <li>El archivo de registro, <code>studio_last_run.log</code> (o <code>.prev.log</code> si has vuelto a iniciar Studio desde entonces).</li>
+    <li>Qué hiciste, y qué esperabas que pasara.</li>
+    <li>Tu tarjeta gráfica y cuánta memoria tiene.</li>
+    <li>Si es una sola etapa, las líneas de la consola de su pestaña, con el registro de depuración activado. Selecciona las líneas y pulsa <kbd>Ctrl</kbd>+<kbd>C</kbd>, o usa el botón de copiar para toda la pestaña.</li>
+  </ol>
+  <div class="careful"><b>Antes de enviarlo</b><span>Los registros contienen los nombres de tus carpetas, como el título de tu película. Si eso te importa, mira antes el archivo.</span></div>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="views">
+  <h2><span class="num">D</span> Vistas previas <a class="anchor" href="#views">#</a></h2>
+
+  <p>Las vistas previas de Splatting y Unión pueden mostrar el mismo fotograma de muchas maneras. Eliges dos, <span class="set">Frente</span> y <span class="set">Atrás</span>, y haces clic en la imagen para pasar de una a otra. Ninguna cambia lo que se guarda: son formas de mirar el fotograma.</p>
+
+  <h3>Juzgar el 3D</h3>
+  <table class="keys">
+    <tr><td><b>Anaglifo Dubois</b></td><td>3D rojo/cian con el menor fantasma y el mejor color que puede dar un anaglifo. Ponte gafas rojo/cian. Suele ser la de delante, y es la mejor para el día a día en una pantalla normal.</td></tr>
+    <tr><td><b>Anaglifo optimizado</b></td><td>3D rojo/cian que conserva más color, con algo más de fantasma. Para gafas o pantallas en las que Dubois se ve demasiado oscuro.</td></tr>
+    <tr><td><b>Anaglifo 3D</b></td><td>La mezcla rojo/cian simple: el ojo izquierdo en gris, el derecho en color. Mucha profundidad, poco color. Buena para comprobar solo la profundidad.</td></tr>
+    <tr><td><b>ColorCode (ámbar/azul)</b> y <b>(azul/ámbar)</b></td><td>3D para gafas ColorCode ámbar/azul. Las dos ponen el ámbar en ojos distintos; elige la que corresponda a tus gafas.</td></tr>
+    <tr><td><b>Lado a lado</b></td><td>Los dos ojos uno junto al otro a tamaño completo, izquierdo y luego derecho, así que la imagen es el doble de ancha. Para un televisor o monitor 3D (ver <span class="btn">Vista completa</span>), o con visión libre paralela. <kbd>X</kbd> intercambia los ojos.</td></tr>
+    <tr><td><b>Lado a lado (cruzado)</b></td><td>Lo mismo con los ojos intercambiados, para la visión libre cruzada.</td></tr>
+    <tr><td><b>Wigglegrama</b></td><td>La imagen alterna los dos ojos, así que la profundidad se ve como movimiento, sin gafas. <span class="set">Vel. vaivén</span> fija la rapidez. Se queda quieta mientras hay un trabajo.</td></tr>
+    <tr><td><b>3D sin gafas</b></td><td>3D de verdad en un monitor 3D sin gafas, cada ojo a resolución completa. Lee la sección de abajo antes de fiarte de ella.</td></tr>
+    <tr><td><b>Meta Quest</b></td><td>3D de verdad en un visor Meta Quest, en una pantalla de cine del tamaño que quieras, de un monitor a una sala, cada ojo a resolución completa (<a href="#views-quest">abajo</a>).</td></tr>
+  </table>
+
+  <h3>Mirar las piezas (Splatting)</h3>
+  <table class="keys">
+    <tr><td><b>Resultado splat</b></td><td>El ojo derecho nuevo solo, como lo hace Splatting. Los vacíos negros son los huecos: sitios que el ojo izquierdo nunca vio, y que Inpainting rellena después. Suele ser la de detrás. <span class="set">Resaltar huecos</span> los pinta.</td></tr>
+    <tr><td><b>Resultado splat (Lo)</b></td><td>Lo mismo a baja resolución, la copia con la que trabaja Inpainting.</td></tr>
+    <tr><td><b>Máscara de oclusión</b> y <b>(baja)</b></td><td>Solo los huecos, en blanco: exactamente lo que tendrá que rellenar Inpainting.</td></tr>
+    <tr><td><b>Original (ojo izq.)</b></td><td>El fotograma original, sin tocar. Es el ojo izquierdo del resultado.</td></tr>
+    <tr><td><b>Mapa de profundidad</b> y <b>Mapa profundidad (color)</b></td><td>El mapa de profundidad como lo lee Splatting, tras sus ajustes de profundidad. La versión en color deja ver mejor los escalones pequeños y el ruido. Ambas muestran los valores mínimo y máximo.</td></tr>
+    <tr><td><b>Zona de impulso</b></td><td>Dónde actúa el impulso pop-out, y con cuánta fuerza. El naranja es impulso en uso; el cian muestra lo que se impulsaría mientras su cantidad es 0. Una imagen toda oscura significa que el umbral está por encima de todo lo que hay en el clip.</td></tr>
+    <tr><td><b>Mesh Warp</b></td><td>Otra manera de hacer el ojo derecho: la imagen puesta sobre una malla 3D con la forma de la profundidad, filmada por dos cámaras virtuales. Se estira en vez de dejar huecos. Para comparar; sus ajustes están en los de splatting y salida.</td></tr>
+    <tr><td><b>SBS + malla</b></td><td>Los dos ojos lado a lado encima de la malla, para comparar ambas maneras.</td></tr>
+  </table>
+
+  <h3>Mirar las piezas (Unión)</h3>
+  <table class="keys">
+    <tr><td><b>Imagen fusionada</b></td><td>El ojo derecho terminado: el del splat con los rellenos fundidos en sus huecos. Suele ser la de detrás.</td></tr>
+    <tr><td><b>Deformada (fondo der.)</b></td><td>El ojo derecho del splat antes de rellenar, con todos sus huecos.</td></tr>
+    <tr><td><b>Ojo derecho completado</b></td><td>El resultado de Inpainting solo.</td></tr>
+    <tr><td><b>Máscara procesada</b></td><td>Dónde van los rellenos, tras los ajustes de máscara de Unión. <span class="set">Resaltar máscara en la vista</span> la dibuja sobre la imagen.</td></tr>
+    <tr><td><b>Original (ojo izq.)</b></td><td>El fotograma original.</td></tr>
+    <tr><td><b>Mapa de profundidad</b></td><td>La profundidad, cuando el clip splat la lleva (la disposición de cuatro paneles).</td></tr>
+    <tr><td><b>Mesh Warp</b></td><td>Como en Splatting, para comparar.</td></tr>
+  </table>
+  <p>Unión tiene también los anaglifos, los ojos lado a lado, el wigglegram, 3D sin gafas y Meta Quest, hechos con el ojo izquierdo original y el derecho fundido.</p>
+
+  <h3>Superposiciones</h3>
+  <p><span class="set">Cruz</span> (con <span class="set">Blanco</span> y <span class="set">Múltiple</span>) marca el centro de la pantalla, en las vistas de anaglifo y 3D sin gafas, para ayudar a fijar la convergencia: lo que se alinea con ella está a la profundidad de la pantalla. <span class="set">Resaltar huecos</span> (Splatting) y <span class="set">Resaltar máscara en la vista</span> (Unión) pintan los huecos o la máscara en las vistas que muestran el ojo derecho.</p>
+
+  <h3 id="views-glasses">3D sin gafas</h3>
+  <p>En un monitor 3D sin gafas basado en la plataforma SR de Leia (el Odyssey 3D de Samsung, por ejemplo), esta vista muestra la vista previa en 3D de verdad, sin gafas. Solo la imagen pasa a 3D; el resto de la ventana sigue igual. Cada ojo va al monitor a resolución completa, no comprimido en media imagen. También está en la vista completa, y en la vista 3D del Editor de profundidad.</p>
+  <p>Funciona de otra manera que las demás vistas, así que conviene saber algunas cosas.</p>
+  <ul>
+    <li><b>Necesita el monitor, y la ventana en él.</b> Sin un monitor compatible conectado, o si su programa SR no está en marcha, la vista sale en gris en la lista, y su sugerencia lo dice. Con el monitor conectado pero la ventana de Studio en otra pantalla, también: lleva la ventana al monitor 3D. La vista completa también tiene que abrirse en él.</li>
+    <li><b>La lente 3D es de todo el monitor.</b> Estos monitores activan una capa de lentes en toda la pantalla. Mientras se muestra la vista, todo lo demás en ese monitor (los controles de Studio, otras ventanas) se ve a través de la lente y puede verse dentado. La lente se apaga al elegir otra vista o salir de la página.</li>
+    <li><b>La cámara sigue tus ojos, solo mientras está en vivo.</b> La cámara del monitor mantiene alineado el 3D cuando te mueves. Studio solo la usa mientras se muestra la vista y no hay ningún trabajo. Elige otra vista, o sal de la página, y la cámara se apaga un segundo después.</li>
+    <li><b>Durante un trabajo se queda quieta.</b> Mientras una etapa ejecuta un trabajo, nada en la vista previa puede redibujarse, así que el 3D se congela en su último fotograma y la cámara se apaga. La imagen congelada está alineada con donde estabas en ese momento; si te mueves puede verse doble hasta que acabe. Después vuelve a estar en vivo. Si la imagen cambia o la ventana se mueve durante un trabajo, hasta entonces se muestra la imagen normal.</li>
+    <li><b>Importa dónde te sientas.</b> Siéntate más o menos centrado, a una distancia normal. Muy a un lado, muy cerca o moviéndote rápido, los ojos pueden verse dobles o intercambiarse un momento mientras el seguimiento te alcanza.</li>
+    <li><b>Qué significa aquí resolución completa.</b> Studio envía cada ojo al tamaño completo del clip. Es el monitor el que reparte sus píxeles entre tus dos ojos, así que lo que ve cada uno es menos nítido que el mismo monitor en 2D: así funcionan estos monitores. Para mirar de cerca los píxeles, pon la escala de la vista previa al 100%. El ajuste y el zoom cambian el tamaño de la imagen, como en 2D.</li>
+    <li><b>Algunas cosas siguen en 2D.</b> Las listas desplegables, sugerencias, diálogos y notificaciones sobre la imagen se ven con normalidad: el 3D tiene un agujero ahí. Al girar la tarjeta se ve un momento la imagen normal.</li>
+    <li><b>Muestra lo que se guardará.</b> Los bordes y la salida del marco están en ella, como en el resultado. El intercambio de ojos con <kbd>X</kbd> no se aplica (pondría la profundidad del revés en el monitor). Los huecos y la máscara resaltados se dibujan solo en el ojo derecho, así que los ve un ojo y brillan de forma inestable: es lo esperado.</li>
+    <li><b>Algo más lenta que un anaglifo.</b> De la tarjeta gráfica salen dos ojos completos en vez de una imagen mezclada, así que los deslizadores se actualizan algo más despacio que en Dubois. Al arrancar, Studio tarda unos segundos en encontrar el monitor; hasta entonces la vista sale en gris.</li>
+  </ul>
+  <div class="note"><b>Para comprobar, no para etalonar</b><span>3D sin gafas es lo más parecido a ver el resultado, pero juzga el color y el detalle fino en 2D, y comprueba los archivos finales en la pantalla para la que están hechos.</span></div>
+
+  <h3 id="views-quest">Meta Quest</h3>
+  <p>En un visor Meta Quest esta vista muestra la vista previa en una pantalla de cine que flota ante ti, cada ojo a resolución completa. La pantalla puede ser pequeña como un monitor en tu mesa o grande como la de un cine, para que veas cómo queda el mismo 3D al tamaño en que se verá. Está en Splatting y Unión.</p>
+  <ul>
+    <li><b>Lo que necesita.</b> El visor conectado al PC por Quest Link (un cable USB), Air Link o Virtual Desktop, con el runtime OpenXR de esa aplicación activo (en la aplicación Meta Horizon Link: Settings &gt; General &gt; OpenXR Runtime). Sin un runtime la vista sale en gris, y su sugerencia dice qué falta. Studio no inicia nada hasta que eliges la vista.</li>
+    <li><b>Ponértelo.</b> Elige la vista y la vista previa dice <i>Ponte el visor</i>. Cuando lo haces, la pantalla aparece ante ti, y sobre Studio se abre una ventana con los <b>controles del visor</b>.</li>
+    <li><b>La ventana de controles del visor</b> es la misma ventana de controles de la vista previa a pantalla completa: el clip, la reproducción y el deslizador de fotogramas, las vistas y los controles de la propia página (sus ajustes, efectos especiales y la lista de clips en Splatting; las dos columnas de ajustes en Unión). Son los controles reales de la página, llevados a la ventana mientras usas el visor y devueltos cuando se cierra. En el visor la ventana flota bajo la pantalla en un panel de cristal oscuro y transparente, siempre con el texto en blanco, sea cual sea el tema de Studio. Usa el ratón como siempre; ves su flecha en el panel. Mientras llevas el visor, el ratón se queda dentro de la ventana para que no se vaya a una pantalla que no ves. <kbd>Esc</kbd> lo suelta hasta que te quites el visor y te lo vuelvas a poner.</li>
+    <li><b>Los mandos</b> mueven y cambian de tamaño la pantalla y el panel; los controles de Studio siguen siendo cosa del ratón. Apunta a la pantalla o al panel y su borde se ilumina en azul. <b>Grip</b> lleva lo que señalas (la pantalla si no señalas nada). <b>Los dos grips</b> en lo mismo, y separa o junta las manos para cambiar su tamaño. La <b>palanca</b> apuntando al panel cambia la forma de la ventana de controles (izquierda/derecha: más estrecha/más ancha, arriba/abajo: más baja/más alta) y sus controles se recolocan; apuntando a otra parte acerca o aleja la pantalla (arriba/abajo) y la hace mayor o menor (izquierda/derecha). Sujeta el panel con <b>Grip</b> y la misma palanca actúa sobre el propio panel: a la izquierda lo hace más pequeño, a la derecha más grande, hacia delante lo aleja y hacia atrás lo acerca. <b>A</b> o <b>X</b> devuelve la pantalla y el panel ante ti, igual que <span class="set">Recentrar</span>.</li>
+    <li><b>Convergencia apuntando</b> (Splatting). Apunta a algo de la imagen, un punto muestra dónde, y aprieta el <b>gatillo</b>: la convergencia se mueve para que esa parte quede en la pantalla, como hace <span class="btn">Elegir convergencia</span> con un clic. Desactiva la convergencia automática.</li>
+    <li><b>Tamaños de pantalla.</b> <span class="set">Monitor</span> es un monitor de 27 pulgadas a 70 cm, <span class="set">TV</span> un televisor de 65 pulgadas a 2,5 m y <span class="set">Cine</span> una pantalla de cine de 12 m a 15 m. El tamaño en que lo dejes se conserva para la próxima vez.</li>
+    <li><b>Fondo.</b> Haz clic en una imagen al pie de la ventana para elegir qué te rodea. <span class="set">Azul medianoche</span>, <span class="set">Marea violeta</span>, <span class="set">Brillo de brasas</span>, <span class="set">Deriva turquesa</span> y <span class="set">Cinta de seda</span> son estelas de luz oscuras a tu alrededor, más tenues detrás de la pantalla. <span class="set">Negro</span> deja la pantalla a oscuras, como en un cine.</li>
+    <li><b>Passthrough</b>, la última imagen, muestra tu habitación alrededor de la pantalla con las cámaras del visor, para que veas tu mesa y tu teclado. Por Quest Link, esto necesita <b>Developer Runtime Features</b> y <b>Passthrough over Meta Quest Link</b> activados en la aplicación Meta Horizon Link (Settings &gt; Beta); sin ellos la ventana lo dice y el entorno sigue negro.</li>
+    <li><b>Para terminar.</b> <span class="btn">Terminar vista VR</span>, al pie de la ventana de controles y sobre la vista previa con el visor quitado, cierra la sesión, libera la memoria gráfica que usaba y devuelve la vista previa a la vista que tenía. Elegir otra vista también la termina, al cabo de uno o dos segundos.</li>
+    <li><b>Durante un trabajo</b> la sesión del visor termina en el acto (nada puede ralentizar un trabajo) y la vista previa dice que está en pausa. Vuelve cuando acaba el trabajo: ponte otra vez el visor.</li>
+  </ul>
+
+  <h4 id="views-quest-divergence">La indicación de divergencia</h4>
+  <p>Bajo los controles la ventana muestra el tamaño de la pantalla y a qué distancia está, y el mayor <b>paralaje positivo</b> (profundidad tras la pantalla) que tus ojos pueden seguir en ella. Un punto muy por detrás de la pantalla se dibuja con sus dos imágenes separadas, la derecha más a la derecha; cuanto más atrás, más separadas. Cuando <i>en la pantalla</i> están más separadas que tus ojos (tu <b>IPD</b>, unos 63 mm), los ojos tienen que girar hacia fuera para fundirlas, algo que nunca hacen en la vida real. Eso es la <b>divergencia</b>: cansa, y luego la imagen se parte en dos.</p>
+  <p>El límite es tu IPD como parte del ancho de la pantalla, así que se reduce al crecer la pantalla: alrededor del 10% del ancho en un monitor de 27 pulgadas, el 4,4% en un televisor de 65 pulgadas, y solo el 0,5% en una pantalla de cine de 12 m. El mismo clip que resulta cómodo en un televisor puede partirse en una pantalla grande. El límite se da en porcentaje y en píxeles del fotograma, con cuántos milímetros mide un píxel en la pantalla. El visor mide tu IPD (se ajusta con la separación de las lentes); hasta entonces se suponen 63 mm, y lo dice.</p>
+  <p>En Splatting una segunda línea compara este clip con el límite. Lo más lejos que puede ir el 3D tras la pantalla es donde el mapa es negro, a convergencia &times; disparidad (fuerza de profundidad) &divide; 10 por ciento del ancho (convergencia 0,5 y disparidad 30 dan 1,5%), en el fotograma mostrado cuando llevan fotogramas clave. Es <b>cómodo</b> (verde) hasta el 80% del límite, <b>justo</b> (ámbar) hasta el límite, y más allá los ojos <b>divergen</b> (rojo). Para acercar el fondo, baja la disparidad (fuerza de profundidad), o la convergencia para adelantar toda la escena; o haz una versión aparte para pantallas grandes. Es el peor caso: si el mapa del clip nunca llega a negro, su fondo está más cerca.</p>
+  <div class="note"><b>Juzga al tamaño en que se verá</b><span>Antes de juzgar la profundidad, pon la pantalla donde se verá la película (un televisor para casa, el cine para una sala). La pantalla del visor se dibuja a un tamaño y distancia reales, así que el paralaje se ve como se verá allí.</span></div>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="glossary">
+  <h2><span class="num">E</span> Glosario <a class="anchor" href="#glossary">#</a></h2>
+
+  <table class="keys">
+    <tr><td><b>Lote</b></td><td>Una etapa que recorre una carpeta de clips, uno tras otro. También: cuántos fotogramas van a la vez a la tarjeta gráfica.</td></tr>
+    <tr><td><b>Capítulo</b></td><td>Una parte de la película con carpeta propia dentro de la de cada etapa (<a href="part1.html#project">Parte 1</a>).</td></tr>
+    <tr><td><b>Bloque</b></td><td>Una serie de fotogramas procesados juntos. Inpainting rellena un clip bloque a bloque.</td></tr>
+    <tr><td><b>Clip</b></td><td>Un plano de la película, en un archivo propio. Los hace Corte de escenas.</td></tr>
+    <tr><td><b>Convergencia</b></td><td>La profundidad que queda justo en la pantalla. Lo más cercano sale de ella; lo más lejano queda detrás.</td></tr>
+    <tr><td><b>CRF</b></td><td>El ajuste de calidad de un codificador de vídeo. Más bajo es mejor calidad y archivos más grandes.</td></tr>
+    <tr><td><b>Mapa de profundidad</b></td><td>Un vídeo en blanco y negro donde el brillo es la distancia: blanco es cerca, negro es lejos. Los hace DepthCrafter.</td></tr>
+    <tr><td><b>Disparidad</b></td><td>Cuánto se separan las imágenes de los dos ojos: la fuerza del 3D.</td></tr>
+    <tr><td><b>Divergencia</b></td><td>Los ojos girando hacia fuera para fundir un punto dibujado en la pantalla más separado de lo que están los ojos. Cansa y parte la imagen; cuanto mayor es la pantalla, antes ocurre (<a href="#views-quest-divergence">Apéndice D</a>).</td></tr>
+    <tr><td><b>DNxHR</b></td><td>Un formato de vídeo para edición que conserva la imagen sin pérdidas visibles. Archivos muy grandes.</td></tr>
+    <tr><td><b>Dos ojos</b></td><td>Construir los dos ojos a partir de tu vídeo, con el desplazamiento repartido entre ellos, en vez de dejar el original como ojo izquierdo.</td></tr>
+    <tr><td><b>Carpeta finished</b></td><td>Donde una etapa lleva un clip una vez usado, para que al reiniciar siga con los que quedan (<a href="part1.html#project">Parte 1</a>).</td></tr>
+    <tr><td><b>Hueco</b></td><td>Un vacío en la imagen desplazada donde el otro ojo ve algo que la cámara original no vio. Inpainting rellena los huecos.</td></tr>
+    <tr><td><b>Pasos de inferencia</b></td><td>Cuántas pasadas da un modelo de IA sobre cada trozo. Más es más lento y, hasta cierto punto, mejor.</td></tr>
+    <tr><td><b>Inpainting</b></td><td>Rellenar los huecos con imagen que encaje con lo que los rodea.</td></tr>
+    <tr><td><b>Clave</b></td><td>El valor de un ajuste en un fotograma del clip. Tras una clave estática el valor se mantiene; hacia una dinámica viaja desde la clave anterior, según la forma puesta en el <b>modelador</b> (una rampa, una aceleración, un LFO o tu propia curva).</td></tr>
+    <tr><td><b>Máscara</b></td><td>Una imagen en blanco y negro que marca una zona: blanco es dentro, negro es fuera.</td></tr>
+    <tr><td><b>Descarga (offload)</b></td><td>Mantener parte de un modelo de IA en la memoria del ordenador en vez de en la de la tarjeta gráfica, para que quepa en una tarjeta menor. Más lento.</td></tr>
+    <tr><td><b>Reponer</b></td><td>Poner de nuevo en el 3D terminado, en Unión, un objeto que quitó el borrado, a una profundidad propia.</td></tr>
+    <tr><td><b>Carpeta del proyecto</b></td><td>Una carpeta por película o serie, con una carpeta para cada etapa dentro (<a href="part1.html#project">Parte 1</a>).</td></tr>
+    <tr><td><b>Lluvia</b></td><td>La sección de lluvia de Splatting: la lluvia separada de la escena y repuesta a profundidades propias (<a href="part2.html#splat-particles">Parte 2</a>).</td></tr>
+    <tr><td><b>ROSE</b></td><td>El modelo de vídeo de IA que usa el borrado del Editor de profundidad para quitar de un clip un objeto, con su sombra o reflejo.</td></tr>
+    <tr><td><b>SBS</b></td><td>Side-by-side: las imágenes del ojo izquierdo y derecho una junto a otra en un fotograma. <b>Full SBS</b> mantiene cada una a todo su ancho; <b>Half SBS</b> comprime las dos en el ancho de un fotograma.</td></tr>
+    <tr><td><b>Seed</b></td><td>El punto de partida del azar de un modelo de IA. La misma semilla con los mismos ajustes da otra vez el mismo resultado.</td></tr>
+    <tr><td><b>Modelador</b></td><td>Donde fijas cómo llegan los valores a una clave dinámica: lineal, una aceleración, un LFO o puntos propios.</td></tr>
+    <tr><td><b>Segmentar</b></td><td>Un trozo de un clip largo que DepthCrafter procesa por separado y luego une (<a href="part2.html#dc-segments">Parte 2</a>).</td></tr>
+    <tr><td><b>Sidecar</b></td><td>Un pequeño archivo <code>.fssidecar</code> junto a un clip, con los ajustes propios de ese clip (<a href="part2.html#splat-sidecars">Parte 2</a>).</td></tr>
+    <tr><td><b>Splatting</b></td><td>Desplazar cada píxel según su profundidad para hacer la imagen del otro ojo.</td></tr>
+    <tr><td><b>VRAM</b></td><td>La memoria propia de la tarjeta gráfica. Casi todos los límites de Studio vienen de ella.</td></tr>
+    <tr><td><b>Pesos</b></td><td>Los archivos de un modelo de IA: lo que ha aprendido. Se descargan aparte y van en la carpeta <code>weights</code>.</td></tr>
+  </table>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="credits">
+  <h2><span class="num">F</span> Créditos <a class="anchor" href="#credits">#</a></h2>
+
+  <p>Studio se apoya en el trabajo de muchas personas. Gracias a todas.</p>
+
+  <h3>La investigación</h3>
+  <ul>
+    <li><b>StereoCrafter</b>: Sijie Zhao, Wenbo Hu, Xiaodong Cun, Yong Zhang, Xiaoyu Li, Zhe Kong, Xiangjun Gao, Muyao Niu y Ying Shan, Tencent AI Lab y ARC Lab, Tencent PCG. <a href="https://stereocrafter.github.io/">stereocrafter.github.io</a></li>
+    <li><b>DepthCrafter</b>, Tencent: los mapas de profundidad. <a href="https://github.com/Tencent/DepthCrafter">github.com/Tencent/DepthCrafter</a></li>
+    <li><b>Stable Video Diffusion</b>, Stability AI: el modelo sobre el que está hecho Inpainting V1.</li>
+    <li><b>Wan 2.1 VACE</b>: el modelo sobre el que está hecho Inpainting V2.</li>
+    <li><b>SAM 3</b>, Meta: la selección y el seguimiento de objetos del Editor de profundidad. <a href="https://github.com/facebookresearch/sam3">github.com/facebookresearch/sam3</a></li>
+    <li><b>TransNetV2</b>, <b>AutoShot</b> (<a href="https://github.com/wentaozhu/AutoShot">wentaozhu/AutoShot</a>) y <b>OmniShotCut</b> (<a href="https://github.com/UVA-Computer-Vision-Lab/OmniShotCut">UVA Computer Vision Lab</a>): la detección de planos de Corte de escenas.</li>
+    <li><b>U²-Net</b>: la pequeña red tras la convergencia automática de Splatting.</li>
+    <li><b>CLIP ViT-B/32</b> (<a href="https://github.com/mlfoundations/open_clip">open_clip</a>, pesos LAION-400M), con la regla Auto 3D Strength de Rowan3D, de iw3: el Auto 3D de Splatting.</li>
+    <li><b>AllTracker</b>, Adam W. Harley y otros: la copia de otros fotogramas en Rellenar bordes. <a href="https://github.com/aharley/alltracker">github.com/aharley/alltracker</a></li>
+    <li><b>SEA-RAFT</b>, Princeton Vision &amp; Learning Lab: la copia de otros fotogramas en Rellenar bordes (la otra opción). <a href="https://github.com/princeton-vl/SEA-RAFT">github.com/princeton-vl/SEA-RAFT</a></li>
+    <li><b>ROSE</b>, Kunbyte AI, basado en Wan2.1-Fun de Alibaba PAI: el borrado del Editor de profundidad. <a href="https://github.com/Kunbyte-AI/ROSE">github.com/Kunbyte-AI/ROSE</a></li>
+  </ul>
+
+  <h3>Las herramientas antes de Studio</h3>
+  <ul>
+    <li><b>enoky</b>: el conjunto de programas de StereoCrafter y su instalador (<a href="https://github.com/enoky/StereoCrafter">github.com/enoky/StereoCrafter</a>), y SceneCutGUI (<a href="https://github.com/enoky/SceneCutGUI">github.com/enoky/SceneCutGUI</a>), del que procede Corte de escenas.</li>
+    <li><b>Billynom8</b>: DepthCrafter GUI Seg (<a href="https://github.com/Billynom8/DepthCrafter_GUI_Seg">github.com/Billynom8/DepthCrafter_GUI_Seg</a>).</li>
+  </ul>
+
+  <h3>StereoCrafter Studio</h3>
+  <p>Creado por <b>subtlewubs</b>.</p>
+
+  <h3>Las imágenes de ejemplo</h3>
+  <p>La mayoría de las capturas muestran fotogramas de <b>Tears of Steel</b>, (CC) Blender Foundation | <a href="https://mango.blender.org">mango.blender.org</a>, usados con licencia <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0</a>. La película se cortó en clips breves y se pasó por Studio para estas páginas, así que lo que ves está cambiado: convertido a 3D, con su profundidad editada, y en un clip un hombre borrado.</p>
+
+  <h3>Hecho con</h3>
+  <p>PyTorch, Qt y PySide6, FFmpeg, Hugging Face Diffusers y Transformers, decord, OpenCV, SageAttention y MMGP. Las licencias del código incluido con Studio están en <code>THIRD_PARTY_NOTICES.md</code>, en tu carpeta de Studio.</p>
+</section>
+
+<nav class="foot">
+  <a class="prev" href="part5.html">‹ Parte 5 · Personalizar</a> <a class="next" href="index.html">Contenido ›</a>
+</nav>
+
+</main>
+<a class="to-top" href="#" aria-label="Volver arriba" title="Volver arriba"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<script>(function () {  // the back-to-top button: shown once the page is scrolled down
+  var b = document.querySelector(".to-top");
+  function f() { b.classList.toggle("show", window.scrollY > 400); }
+  addEventListener("scroll", f, { passive: true }); f();
+  b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+})();</script>
+<script>window.MANUAL_TEXT = {"On this page": "En esta página", "Search the manual": "Buscar en el manual", "Nothing found for": "Sin resultados para", "Backdrop": "Fondo", "Dark blue backdrop": "Fondo azul oscuro", "Red backdrop": "Fondo rojo", "Rainbow backdrop": "Fondo arcoíris", "offline copy": "copia sin conexión", "StereoCrafter Studio Manual": "Manual de StereoCrafter Studio", "StereoCrafter Studio · Manual": "StereoCrafter Studio · Manual", "Back to top": "Volver arriba", "Contents": "Contenido", "Appendices": "Apéndices", "Getting started": "Primeros pasos", "The pipeline": "El proceso", "Depth Map Editor": "Editor de profundidad", "Running jobs": "Ejecutar trabajos", "Customising": "Personalizar"};</script>
+<script src="../manual.js"></script>
+<script src="../glass.js"></script>
+<script src="search_index.js"></script>
+<script src="../search.js"></script>
+</body>
+</html>

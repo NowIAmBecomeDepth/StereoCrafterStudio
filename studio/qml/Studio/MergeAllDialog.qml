@@ -83,7 +83,7 @@ Popup {
     }
 
     component Body: Text {
-        color: Theme.fg
+        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         wrapMode: Text.Wrap
@@ -93,8 +93,8 @@ Popup {
     contentItem: ColumnLayout {
         spacing: 14
         Text {
-            text: Theme.headingText(dlg.phase === "missing" ? "Some scenes aren't merged" : "Merge all into one video")
-            color: Theme.fg
+            text: Tr.t(Theme.headingText(dlg.phase === "missing" ? "Some scenes aren't merged" : "Merge all into one video"))
+            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.headingFont
             font.pixelSize: Theme.headingSize
             font.weight: Font.DemiBold
@@ -106,32 +106,32 @@ Popup {
             visible: dlg.phase === "scanning"
             spacing: 12
             Spinner { running: dlg.visible && dlg.phase === "scanning"; Layout.preferredWidth: 22; Layout.preferredHeight: 22 }
-            Body { text: "Looking through every chapter for its scenes and their merged outputs..." }
+            Body { text: Tr.t("Looking through every chapter for its scenes and their merged outputs...") }
         }
 
         // ---- can't
-        Body { visible: dlg.phase === "error"; text: dlg.info.error || "" }
+        Body { visible: dlg.phase === "error"; text: Tr.t(dlg.info.error || "") }
 
         // ---- every scene there
         Body {
             objectName: "mergeAllReady"
             visible: dlg.phase === "ready"
-            text: (dlg.info.plain
+            text: Tr.t((dlg.info.plain
                    ? "No project is open: " + dlg.chaptersText() + " in " + (dlg.info.base || "").replace(/\//g, "\\")
                      + ", in scene-number order."
                      + ((dlg.info.skipped || []).length ? "\nLeft out, one eye only: " + dlg.info.skipped.join(", ") + "." : "")
                    : "Every scene has its merged output: " + dlg.chaptersText() + " of " + (dlg.info.name || "the project") + ".")
                   + "\n\nMerge them all, in order, into " + (dlg.info.layout || "Full SBS") + "?\n"
                   + dlg.outputsText()
-                  + (dlg.info.audio ? "\n\nSound: " + dlg.info.audio.replace(/\//g, "\\") : "\n\nNo soundtrack: pick the movie file in Settings > Encoding Options > Merge All for one.")
+                  + (dlg.info.audio ? "\n\nSound: " + dlg.info.audio.replace(/\//g, "\\") : "\n\nNo soundtrack: pick the movie file in Settings > Encoding Options > Merge All for one."))
         }
 
         // ---- some missing
         Body {
             visible: dlg.phase === "missing"
-            text: dlg.missing.length + " of " + dlg.chaptersText() + " have no merged output. Send each to the stage it "
+            text: Tr.t(dlg.missing.length + " of " + dlg.chaptersText() + " have no merged output. Send each to the stage it "
                   + "still needs, play it to see which scene it is, or merge anyway: each missing scene is black for "
-                  + "its own length, so the sound still lines up."
+                  + "its own length, so the sound still lines up.")
         }
         Flickable {
             id: missList
@@ -155,7 +155,7 @@ Popup {
                 width: missCol.width
                 height: row.implicitHeight + 12
                 radius: 8
-                color: Theme.alpha(Theme.fg, 0.05)
+                color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.05)
                 RowLayout {
                     id: row
                     anchors.fill: parent
@@ -166,15 +166,15 @@ Popup {
                         Layout.fillWidth: true
                         spacing: 1
                         Text {
-                            text: modelData.stem
-                            color: Theme.fg
+                            text: Tr.t(modelData.stem)
+                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
                         }
                         Text {
-                            text: modelData.chapterName + " · needs " + modelData.stageTitle + (modelData.note ? " (" + modelData.note + ")" : "")
-                            color: Theme.fgMuted
+                            text: Tr.t(modelData.chapterName + " · needs " + modelData.stageTitle + (modelData.note ? " (" + modelData.note + ")" : ""))
+                            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                             elide: Text.ElideRight
                             Layout.fillWidth: true

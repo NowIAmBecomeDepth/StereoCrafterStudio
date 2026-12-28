@@ -9,24 +9,39 @@ AbstractButton {
     id: control
     property string iconGlyph: Theme.icon.settings
     property string checkedGlyph: iconGlyph
-    property color tint: Theme.fg
+    property color tint: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
     property color checkedTint: Theme.accent
     property int size: 40
+    property int glyphSize: Math.round(size * 0.42)
     property bool spinOnClick: false
     property bool turnOnHover: false
     property bool popOnToggle: false
+    // under Liquid Glass a round drop of the stage key's glass (KeyGlass) instead of the hover disc: flat at rest,
+    // lifted while held (user, 2026-12-14: Settings and the bell)
+    property bool keyGlass: false
+    readonly property bool glassOn: keyGlass && roundGlass.visible
 
     implicitWidth: size
     implicitHeight: size
     hoverEnabled: true
 
-    background: Rectangle {
-        radius: width / 2
-        color: control.pressed ? Theme.alpha(Theme.fg, 0.16) : Theme.hover
-        scale: control.hovered || control.pressed ? 1 : 0.5
-        opacity: control.hovered || control.pressed ? 1 : 0
-        Behavior on scale { NumberAnimation { duration: Theme.dur(220); easing.type: Easing.OutBack } }
-        Behavior on opacity { NumberAnimation { duration: Theme.dur(160) } }
+    background: Item {
+        Rectangle {
+            anchors.fill: parent
+            visible: !control.glassOn
+            radius: width / 2
+            color: control.pressed ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.16) : Theme.hover
+            scale: control.hovered || control.pressed ? 1 : 0.5
+            opacity: control.hovered || control.pressed ? 1 : 0
+            Behavior on scale { NumberAnimation { duration: Theme.dur(220); easing.type: Easing.OutBack } }
+            Behavior on opacity { NumberAnimation { duration: Theme.dur(160) } }
+        }
+        KeyGlass {
+            id: roundGlass
+            objectName: "iconButtonGlass"
+            active: control.keyGlass
+            held: control.pressed
+        }
     }
 
     contentItem: Item {
@@ -34,7 +49,7 @@ AbstractButton {
             id: glyph
             anchors.centerIn: parent
             glyph: control.checked ? control.checkedGlyph : control.iconGlyph
-            size: Math.round(control.size * 0.42)
+            size: control.glyphSize
             color: control.checked ? control.checkedTint : control.tint
             Behavior on color { ColorAnimation { duration: Theme.dur(200) } }
             rotation: control.turnOnHover && control.hovered ? 90 : 0

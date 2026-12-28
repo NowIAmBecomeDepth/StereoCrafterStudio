@@ -116,8 +116,10 @@ page = stage.property("pages").property(1).toQObject()
 pickers = [o for o in page.findChildren(QObject) if o.objectName() == "folderPicker"]
 check("Splatting's folder fields use Studio's picker (no Windows folder dialog)", len(pickers) >= 3, str(len(pickers)))
 btn = [c for c in walk(page, []) if c.objectName() == "browseSource"]
-check("Input Source Clips has one Browse button", len(btn) == 1 and btn[0].property("text") == "Browse")
-QMetaObject.invokeMethod(btn[0], "clicked"); pump(0.8)
+# a path box since 2026-12-03 (user: the drop zones, always there): a click on it is its browse()
+check("Input Source Clips has one path box to browse from", len(btn) == 1 and btn[0].property("label") == "Input Source Clips"
+      and btn[0].metaObject().indexOfSignal("browse()") >= 0)
+QMetaObject.invokeMethod(btn[0], "browse"); pump(0.8)
 picker = [p for p in pickers if p.property("opened")]
 check("Browse opens the picker on the field's folder", len(picker) == 1
       and os.path.normcase(picker[0].property("path")) == os.path.normcase(str(src)), picker[0].property("path") if picker else "")
@@ -159,7 +161,7 @@ check("...the preview pane shows it", bool(prev) and "clip_c0_02.mp4" in str(pre
 QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, centre(selb)); pump(0.5)
 val = str(st.value("input_source_clips"))
 check("Select Clip puts just that clip in the field and closes", val.endswith("Chapter 0/clip_c0_02.mp4") and pk.property("opened") is False, val)
-QMetaObject.invokeMethod(btn[0], "clicked"); pump(0.8)
+QMetaObject.invokeMethod(btn[0], "browse"); pump(0.8)
 check("reopened on that clip: its folder, the clip highlighted", same(pk.property("path"), src)
       and str(pk.property("sel")).endswith("clip_c0_02.mp4"))
 
@@ -248,7 +250,7 @@ check("...a clip: its folder, the clip highlighted", same(pk.property("path"), s
 dclick(rowfor("pickerClip", "clip_c0_03.mp4"))
 val = str(st.value("input_source_clips"))
 check("a double-click on a clip picks it and closes", val.endswith("Chapter 0/clip_c0_03.mp4") and pk.property("opened") is False, val)
-QMetaObject.invokeMethod(btn[0], "clicked"); pump(0.8)
+QMetaObject.invokeMethod(btn[0], "browse"); pump(0.8)
 
 # right-click: New Folder, named in place (user, 2026-10-05)
 body = rows("pickerList")[0]
@@ -256,7 +258,17 @@ below = body.mapToScene(QPointF(body.width() / 2, body.height() - 20))
 QTest.mouseClick(win, Qt.RightButton, Qt.NoModifier, QPoint(int(below.x()), int(below.y()))); pump(0.5)
 menu0 = [o for o in pk.findChildren(QObject) if o.objectName() == "pickerNewMenu"][0]
 check("right-click on the empty part offers New Folder", menu0.property("opened") is True)
-QMetaObject.invokeMethod(menu0, "close"); pump(0.3)
+# the menu's New Folder, clicked: the name box has the keys at once -- typing replaces "New folder" (user, 2026-12-09)
+nf = [o for o in menu0.findChildren(QObject) if "MenuItem" in o.metaObject().className() and o.property("text") == "New Folder"][0]
+QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, centre(nf)); pump(0.6)
+box = [c for c in walk(pk.property("contentItem"), []) if c.objectName() == "pickerNewName" and c.isVisible()]
+check("...its New Folder: the name selected and focused once the menu has closed", len(box) == 1 and menu0.property("opened") is False
+      and box[0].property("activeFocus") is True and box[0].property("selectedText") == "New folder",
+      (len(box), box and box[0].property("activeFocus"), box and box[0].property("selectedText")))
+for ch in "Takes": QTest.keyClick(win, ch)
+pump(0.3)
+check("...typing straight away renames it", bool(box) and box[0].property("text") == "Takes", box and box[0].property("text"))
+QTest.keyClick(win, Qt.Key_Escape); pump(0.4)
 QTest.mouseClick(win, Qt.RightButton, Qt.NoModifier, centre(rows("pickerClip")[-1])); pump(0.5)
 imenu = [o for o in pk.findChildren(QObject) if o.objectName() == "pickerItemMenu"][0]
 texts = [str(o.property("text")) for o in imenu.findChildren(QObject) if "MenuItem" in o.metaObject().className()]

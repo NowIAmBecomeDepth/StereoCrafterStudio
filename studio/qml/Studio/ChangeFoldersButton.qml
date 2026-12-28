@@ -20,9 +20,11 @@ AccentButton {
 
     text: open ? "Hide Folders" : "Change Folders"
     kind: "outline"
+    iconGlyph: iconOnly ? (open ? Theme.icon.up : Theme.icon.folder) : ""
+    glassFace: true             // raised glass under Liquid Glass (user, 2026-12-05)
 
     HoverTip {
-        tip: (btn.manual
+        tip: (btn.iconOnly ? btn.text + ". " : "") + (btn.manual
               ? (btn.open ? "Put the folder fields away to save room. The paths stay as they are; "
                             + "Change Folders shows them again."
                           : "Show the folder fields again, to check them or pick different folders.")

@@ -117,12 +117,13 @@ class RunLayoutTest(unittest.TestCase):
         left = self.run_clip(os.path.join(self.tmp, "left_128_splatted2.mp4"))
         right = self.run_clip(os.path.join(self.tmp, "right_128_splatted2.mp4"))
 
-        self.assertEqual(sorted(got), ["shot_128_splatted2D_inpainting_results_anaglyph.mp4",
-                                       "shot_128_splatted2D_inpainting_results_sbs.mp4"])
-        sbs = got["shot_128_splatted2D_inpainting_results_sbs.mp4"]
+        # named as V1's with ".v2" (user, 2026-11-25): a dual-eye splat's both eyes are V1's _inpainted_dual_sbs
+        self.assertEqual(sorted(got), ["shot_128_inpainted_anaglyph.v2.mp4",
+                                       "shot_128_inpainted_dual_sbs.v2.mp4"])
+        sbs = got["shot_128_inpainted_dual_sbs.v2.mp4"]
         self.assertEqual(sbs.shape, (FRAMES, EYE_H, EYE_W * 2, 3))
-        np.testing.assert_array_equal(sbs[:, :, :EYE_W], left["left_128_splatted2_inpainting_results_right_eye.mp4"])
-        np.testing.assert_array_equal(sbs[:, :, EYE_W:], right["right_128_splatted2_inpainting_results_right_eye.mp4"])
+        np.testing.assert_array_equal(sbs[:, :, :EYE_W], left["left_128_inpainted_right_eye.v2.mp4"])
+        np.testing.assert_array_equal(sbs[:, :, EYE_W:], right["right_128_inpainted_right_eye.v2.mp4"])
         # the eyes' checkpoints went with the finished clip
         d = os.path.join(self.out, R.RESUME_DIR)
         self.assertEqual([f for f in os.listdir(d) if ".v2chunk_" in f] if os.path.isdir(d) else [], [])

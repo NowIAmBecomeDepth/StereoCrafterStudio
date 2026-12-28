@@ -162,9 +162,24 @@ def attr_for(key: str) -> str:
     return _ATTR_EXCEPTIONS.get(key, key + "_var")
 
 
+#: whole-number settings Start reads with int(): a slider on the page writes "25.0" (user, 2026-12-14: V1's card,
+#: as V2's 2026-12-11), so a whole float's text loses its ".0"
+WHOLE = ("num_inference_steps", "tile_num", "frames_chunk", "frame_overlap", "process_length", "output_crf")
+#: the most tiles a side the page offers (user, 2026-12-13, V2's; V1's card 2026-12-14): a higher saved value loads as this
+TILE_MAX = 3
+
+
 def coerce(key: str, value: Any) -> Any:
     """`value` as the type v1 held the key in. Strings stay strings."""
     default = DEFAULTS.get(key)
+    if key in WHOLE and value is not None and not isinstance(value, bool):
+        text = str(int(value)) if isinstance(value, float) and value.is_integer() else str(value).strip()
+        whole, dot, frac = text.partition(".")
+        if dot and frac and not frac.strip("0") and whole.lstrip("-").isdigit():
+            text = whole
+        if key == "tile_num" and text.isdigit() and int(text) > TILE_MAX:
+            text = str(TILE_MAX)
+        return text
     if isinstance(default, bool):
         if isinstance(value, str):
             return value.strip().lower() in ("1", "true", "yes", "on")

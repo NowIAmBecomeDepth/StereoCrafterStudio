@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -39,8 +40,8 @@ class SyncTest(unittest.TestCase):
 
         Fails when inpainting_gui_v2.py has changed since engine.py was
         generated: re-run studio.tools.gen_inpainting_v2_engine."""
-        fresh = gen.build().replace("\n", "\r\n").encode("utf-8")
-        self.assertEqual(fresh, gen.TARGET.read_bytes(),
+        fresh = gen.build().encode("utf-8")
+        self.assertEqual(fresh, gen.TARGET.read_bytes().replace(b"\r\n", b"\n"),
                          "engine.py is stale; re-run: python -m studio.tools.gen_inpainting_v2_engine")
 
     def test_no_tk_in_engine(self):
@@ -72,6 +73,14 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(s["window_geometry"], "620x540+1+2")   # passed through untouched
         self.assertNotIn("stray", s)
         self.assertEqual(s["tile_overlap"], "64")          # default for a missing key
+
+    def test_tiles_stop_at_3x3(self):
+        """4 x 4 is gone from the page (user, 2026-12-13): a saved 4 loads as 3, 1-3 as they are."""
+        self.assertEqual(S.TILE_MAX, 3)
+        self.assertEqual(S.normalise({"tile_num": "4"})["tile_num"], "3")
+        self.assertEqual(S.normalise({"tile_num": 4.0})["tile_num"], "3")
+        for n in ("1", "2", "3"):
+            self.assertEqual(S.normalise({"tile_num": n})["tile_num"], n)
 
     @unittest.skipUnless(studio.tests.PROTOTYPE, studio.tests.NO_PROTOTYPE)
     def test_offload_modes_are_v1s(self):
@@ -177,6 +186,11 @@ class RunnerTest(unittest.TestCase):
                 raise E.InferenceCancelled()
 
         E.load_models, E.run_inpaint = fake_load, fake_run
+        # the Fewer-Steps LoRA counts as downloaded whatever the models folder holds (a fresh checkout has none, and
+        # V2 then falls back to 15 steps): the runs are fakes, nothing reads the file; test_missing_lora_* turn it off
+        import core.common.wan_lora as WL
+        self._lora = (WL, WL.available)
+        WL.available = lambda: True
         self.hooks = _Hooks()
         self.values = dict(S.DEFAULTS, input_folder=str(self.inp), output_folder=str(self.out),
                            offload_mode="Group offload", inference_steps="4", seed="3")
@@ -185,6 +199,7 @@ class RunnerTest(unittest.TestCase):
     def tearDown(self):
         E = self.E
         E.PRE_TRAINED_PATH, E.TRANSFORMER_PATH, E.load_models, E.run_inpaint = self._saved
+        self._lora[0].available = self._lora[1]
 
     def _finish(self):
         t = self.runner.worker_thread
@@ -209,6 +224,15 @@ class RunnerTest(unittest.TestCase):
         time.sleep(1.2)
         self.assertTrue((self.inp / "finished" / "a_splatted2.mp4").exists())
         self.assertTrue(self.runner.holds_gpu())              # v1 keeps the engine between batches
+
+    def test_missing_lora_runs_euler_at_15_steps(self):
+        """The LoRA on but not downloaded: the run goes on without it, Euler at 15 steps, nothing folded in."""
+        self._lora[0].available = lambda: False
+        self.runner.start_processing()
+        self._finish()
+        kw = self.calls[0][1]
+        self.assertEqual((kw["inference_steps"], kw["sampler"]), (15, "euler"))
+        self.assertEqual(self.load_kw[0].get("distill_strength"), 0.0)
 
     def test_torch_compile_reaches_the_load(self):
         """Torch Compile on the page (user, 2026-10-11) goes to load_models; turning it
@@ -315,6 +339,37 @@ class RunnerTest(unittest.TestCase):
         self.assertTrue(self.status().startswith("Stopped after"), self.status())
         self.assertEqual(len(self.calls), 1)
         self.assertFalse((self.inp / "finished").exists())
+
+    def test_stop_while_the_models_load(self):
+        """Stop during the load ends it at the next step (user, 2026-12-14: "v2 keeps running multiple setup steps
+        after i try to force stop" -- the LoRA folds and MMGP's quantize ran on for minutes). Fails on the old engine:
+        every step ran, then the batch found the stop."""
+        E = self.E
+        steps, first = [], threading.Event()
+        names = ["Loading tokenizer...", "Loading text encoder...", "Loading VAE...", "Loading transformer...",
+                 "Folding in the Fewer-Steps LoRA...", "MMGP setup (int8 quantize + pinning, ~30 s)..."]
+
+        def slow_load(pre, xf, **kw):
+            cb = kw["progress_cb"]
+            for i, name in enumerate(names):
+                cb("load_models", min(i, 4), 4, name)
+                steps.append(name)
+                if i == 0:
+                    first.set()
+                    deadline = time.time() + 5
+                    while not self.runner.stop_event.is_set() and time.time() < deadline:
+                        time.sleep(0.01)
+            return self.engine
+
+        E.load_models = slow_load
+        self.runner.start_processing()
+        self.assertTrue(first.wait(5))
+        self.runner.stop_processing()
+        self._finish()
+        self.assertEqual(steps, names[:1], "the load ran on after Stop")
+        self.assertEqual(self.calls, [], "a clip ran after Stop")
+        self.assertTrue(self.status().startswith("Stopped"), self.status())
+        self.assertIsNone(self.runner.engine)
 
     def test_progress_through_queue(self):
         self.values["move_to_finished"] = False
@@ -530,6 +585,22 @@ class PolishTest(unittest.TestCase):
         self.assertEqual((store["frames_chunk"], rejected), ("81", ["frames_chunk"]))
         Ctl._on_value_changed(fake, "frames_chunk", "97")
         self.assertEqual(fake._last_good["frames_chunk"], "97")
+
+    def test_a_slider_saves_whole_numbers(self):
+        # SliderRow writes a string setting as v1's str(float), "81.0"; V2's Start reads every
+        # NUMERIC field with int() and refused it (user, 2026-12-11: "saves 81 not 81.0")
+        from types import SimpleNamespace
+        from studio.stages.inpainting_v2.controller import InpaintingV2Controller as Ctl
+        store = {}
+        fake = SimpleNamespace(_map=SimpleNamespace(insert=lambda k, v: store.__setitem__(k, v)),
+                               _last_good={}, _save_timer=SimpleNamespace(start=lambda: None))
+        for key, moved in (("frames_chunk", "81.0"), ("frames_overlap", "10.0"), ("tile_overlap", "96.0")):
+            store[key] = moved                                # the map holds what the slider wrote
+            Ctl._on_value_changed(fake, key, moved)
+            self.assertEqual(store[key], moved[:-2])
+        v = S.normalise({"frames_chunk": "81.0", "frames_overlap": "10.0", "tile_overlap": "96.00", "seed": "7"})
+        self.assertEqual((v["frames_chunk"], v["frames_overlap"], v["tile_overlap"], v["seed"]), ("81", "10", "96", "7"))
+        self.assertEqual(S.coerce("frames_chunk", "1.5"), "1.5")     # not whole: left for Start to refuse
 
 
 if __name__ == "__main__":

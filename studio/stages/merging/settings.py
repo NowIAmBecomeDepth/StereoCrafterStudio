@@ -89,6 +89,10 @@ BOOLS: Dict[str, bool] = {
     # under Split L/R, off by default (user, 2026-12-04; on 2026-11-25..12-04)
     "split_lr_copy_left": False,
     "enable_color_transfer": True,
+    # each fill to the picture beside it (2026-11-21); Inpainting V2's clips only, its box shown
+    # only when one is in the list (user, 2026-11-25). Off by default (user, 2026-11-27): it left shadows/halos
+    # beside subjects on maypetegrieve00075459 and the M@S test clips that the plain merge doesn't
+    "local_color_match": False,
     "grain_enable": False,
     "grain_automatch": False,
     "nvenc_lookahead_enabled": False,
@@ -240,6 +244,7 @@ def current_settings(values: Dict[str, Any]) -> Dict[str, Any]:
         "split_lr_copy_left": v.get("split_lr_copy_left", False),
         "output_format": v["output_format"], "batch_chunk_size": max(1, int(v["batch_chunk_size"])),
         "enable_color_transfer": v["enable_color_transfer"], "preview_size": v["preview_size"],
+        "local_color_match": v.get("local_color_match", False),
         "preview_source": v["preview_source"], "preview_brightness": float(v["preview_brightness"] or 1.0),
         "codec": v["codec"], "encoding_encoder": v["encoding_encoder"], "encoding_quality": v["encoding_quality"],
         "encoding_tune": v["encoding_tune"], "bit_depth": v["bit_depth"], "pix_fmt": v["pix_fmt"],

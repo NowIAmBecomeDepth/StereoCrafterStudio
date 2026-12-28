@@ -25,10 +25,42 @@ Item {
                                && !!Window.window && Window.window.visibility !== Window.Minimized
                                && Window.window.visibility !== Window.Hidden
 
-    onOnChanged: update()
+    // the pair gone for a moment while still wanted (user, 2026-12-06: "why does glasses free 3d keep dipping in and
+    // out"): a clip load shows no pair (or no picture) for a second or two, and that frame comes BEFORE the
+    // preview says it is loading -- the view let go, the 2D picture showed (and past sr_display's 1 s grace the
+    // session closed: lens and camera off and on again). Now the last pair stays where it was for HOLD_MS, longer
+    // while a load runs; the next pair takes its place. Not wanted any more (another source, the card turned,
+    // Full Preview, the page left) or the display gone: let go at once, as before.
+    readonly property int holdMs: 3000
+    readonly property bool pvLoading: !!pv && !!pv.loading
+    Timer {
+        id: holdTimer
+        interval: root.holdMs
+        onTriggered: {
+            if (root.on) return
+            if (root.pvLoading && root.wanted) { restart(); return }
+            if (root.hasHub) Glasses3D.releaseFrom(root.stage, root.Window.window)
+        }
+    }
+    onOnChanged: {
+        // DIAGNOSTIC (2026-12-06, temporary): which condition turned the view off
+        if (!on && hasHub && wanted && Glasses3D.note) {
+            const w = Window.window
+            Glasses3D.note(stage, !Glasses3D.available ? "display not available"
+                : !pv ? "no preview" : !pv.stereo3d ? "the frame shown isn't a 3D pair (stereo3d off)"
+                : !picture ? "no picture" : !picture.visible ? "picture hidden" : picture.width <= 0 ? "picture 0 wide"
+                : !area ? "no area" : !w ? "no window" : "window minimised/hidden (" + w.visibility + ")")
+        }
+        update()
+    }
     // Keep Eye Tracking On: tracking is held while any view wants the source (sr_display.py)
     property string wantKey: ""
-    onWantedChanged: if (hasHub && wantKey) Glasses3D.want(wantKey, wanted)
+    onWantedChanged: {
+        if (hasHub && wantKey) Glasses3D.want(wantKey, wanted)
+        // DIAGNOSTIC (2026-12-06, temporary)
+        if (hasHub && !wanted && Glasses3D.note)
+            Glasses3D.note(stage, "not wanted (page left, source changed, card flipped or Full Preview open)")
+    }
     Component.onCompleted: {
         if (!hasHub) return
         Glasses3D.calm = Theme.calm
@@ -71,12 +103,18 @@ Item {
 
     function update() {
         if (!hasHub) return
-        if (!on) { Glasses3D.releaseFrom(stage, Window.window); return }
+        if (!on) {
+            if (wanted && Glasses3D.available) { if (!holdTimer.running) holdTimer.start(); return }
+            holdTimer.stop()
+            Glasses3D.releaseFrom(stage, Window.window)
+            return
+        }
+        holdTimer.stop()
         const a = area.mapToItem(null, 0, 0, area.width, area.height)
         const p = picture.mapToItem(null, 0, 0, picture.width, picture.height)
         const x0 = Math.max(a.x, p.x), y0 = Math.max(a.y, p.y)
         const x1 = Math.min(a.x + a.width, p.x + p.width), y1 = Math.min(a.y + a.height, p.y + p.height)
-        if (x1 - x0 < 8 || y1 - y0 < 8) { Glasses3D.releaseFrom(stage, Window.window); return }
+        if (x1 - x0 < 8 || y1 - y0 < 8) { if (!holdTimer.running) holdTimer.start(); return }
         Glasses3D.place(stage, Window.window, Qt.rect(x0, y0, x1 - x0, y1 - y0),
                         [(x0 - p.x) / p.width, (y0 - p.y) / p.height, (x1 - p.x) / p.width, (y1 - p.y) / p.height],
                         holes(x0, y0, x1, y1))

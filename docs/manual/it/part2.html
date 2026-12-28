@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La pipeline · Manuale di StereoCrafter Studio</title>
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+
+<div class="caption">
+  <img src="../../../assets/StereoCrafter.ico" alt="">
+  <span>StereoCrafter Studio · Manuale</span> <span class="where">Parte 2 di 5</span>
+</div>
+
+<nav class="tabs">
+  <a href="index.html">Indice</a> <a href="part1.html"><span class="n">1.</span>Per iniziare</a> <a href="part2.html" class="current"><span class="n">2.</span>La pipeline</a> <a href="part3.html"><span class="n">3.</span>Editor profondità</a> <a href="part4.html"><span class="n">4.</span>Eseguire i lavori</a> <a href="part5.html"><span class="n">5.</span>Personalizzare</a> <a href="appendices.html">Appendici</a>
+</nav>
+
+<main class="page">
+
+<header class="hero">
+  <div class="kicker">Parte 2</div>
+  <h1>La pipeline</h1>
+  <p>Ogni fase a turno: a cosa serve, cosa entra e cosa esce, le sue impostazioni pannello per pannello e cosa fare quando qualcosa non va.</p>
+</header>
+
+<!-- ======================================================================== -->
+<section class="section" id="scenecut">
+  <h2><span class="num">6</span> Taglio scene <a class="anchor" href="#scenecut">#</a></h2>
+
+  <p><b>Taglio scene</b> divide un film intero in clip brevi, una per ogni inquadratura, pronte per DepthCrafter. Lo trovi nella scheda <span class="btn">Extra</span>, alla voce <span class="btn">Taglio scene</span>.</p>
+
+  <div class="careful"><b>Obbligatorio: una clip per inquadratura</b><span>Prima di DepthCrafter il film deve essere tagliato in inquadrature separate. Facoltativo è lo strumento: Taglio scene, o qualsiasi altro che divida un video in una clip per inquadratura, come il rilevamento dei tagli di DaVinci Resolve. Taglio scene è incluso così puoi farlo senza uscire da Studio.</span></div>
+
+  <h3>Perché ogni inquadratura vuole la sua clip</h3>
+  <p>DepthCrafter è un modello <i>temporale</i>: lavora su una serie di fotogrammi alla volta e tiene coerente la profondità della stessa scena da un fotogramma all'altro, così le cose non tremolano avanti e indietro. È proprio questo che si rompe a un taglio. Con più inquadrature in una clip, cerca di tenere coerenti tra loro scene senza alcun legame, e la mappa di profondità perde presto qualità.</p>
+  <p>Ne guadagnano anche le fasi successive: anche l'Inpainting percorre la clip a pezzi, e un riempimento in cui a metà cambia improvvisamente scena si nota.</p>
+
+  <h3>Prima di cominciare: i file dei modelli</h3>
+  <p>Taglio scene trova i tagli con un'IA. Due dei suoi <b>rilevatori</b>, AutoShot (quello predefinito) e TransNetV2, sono già in Studio. Gli altri hanno bisogno del loro modello nella cartella <code>weights/SceneCut</code> dentro la cartella di Studio:</p>
+  <table class="keys">
+    <tr><td><code>OmniShotCut_ckpt.pth</code></td><td>OmniShotCut</td></tr>
+    <tr><td><code>DINOv3/</code> (tutta la cartella)</td><td>Verifica dei tagli con DINOv3 (facoltativa)</td></tr>
+  </table>
+  <p>Servono solo quelli che userai. Se manca un file, Taglio scene ti dice quale invece di bloccarsi.</p>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/09_scenecut.webp" alt="La pagina Taglio scene">
+      <span class="marker" style="left:2%;top:15.6%">1</span>
+      <span class="marker" style="left:2%;top:30%">2</span>
+      <span class="marker" style="left:2%;top:50.5%">3</span>
+      <span class="marker" style="left:2%;top:66.3%">4</span>
+      <span class="marker" style="left:1.5%;top:82.8%">5</span>
+    </div></div>
+    <figcaption>Taglio scene, impostato per dividere un film in capitoli di clip.</figcaption>
+  </figure>
+
+  <h3><span class="num">1</span> &nbsp;Ingresso e uscita</h3>
+  <ul>
+    <li><span class="set">File video</span>: il film da tagliare. Clicca la casella per sceglierlo, o trascinaci sopra il file.</li>
+    <li><span class="set">Cartella di uscita</span>: dove vanno le clip. Con una cartella di progetto impostata (Parte 1, sezione 4) è già compilata con la tua cartella Source, e la divisione in capitoli è accesa. Taglio scene prende sempre il film intero, quindi non ha un elenco di capitoli. Cambia la cartella e Studio terrà la tua per quel progetto.</li>
+    <li><span class="set">Dividi in capitoli</span> (acceso fin dall'inizio) mette le clip in una cartella per capitolo, com'è disposto il progetto. Usa i marcatori dei capitoli dentro il file del film, che le copie da Blu-ray o DVD di solito hanno. Una cartella <code>Chapter N</code> già esistente viene riusata; una che manca viene creata con il nome del marcatore. Un'inquadratura che attraversa l'inizio di un capitolo viene tagliata lì.</li>
+  </ul>
+
+  <h3><span class="num">2</span> &nbsp;Configurazione del rilevamento</h3>
+  <p><span class="set">Rilevatore</span> sceglie l'IA che trova i tagli:</p>
+  <ul>
+    <li><b>AutoShot</b>: buono per tutto. Prova prima questo.</li>
+    <li><b>TransNetV2</b>: un secondo parere per lo stesso tipo di materiale.</li>
+    <li><b>OmniShotCut</b>: migliore per cartoni, anime, giochi e registrazioni dello schermo. Riconosce anche dissolvenze e dissolvenze incrociate.</li>
+  </ul>
+  <p>Le impostazioni accanto cambiano con il rilevatore. Per AutoShot e TransNetV2:</p>
+  <ul>
+    <li><span class="set">dispositivo</span>: lascia <b>auto</b>, che usa la scheda grafica.</li>
+    <li><span class="set">soglia</span>: quanto deve essere sicura l'IA per considerare qualcosa un taglio. Più basso trova più tagli, anche alcuni falsi; più alto ne trova meno.</li>
+    <li><span class="set">durata min. scena</span>: la durata minima di una clip, in fotogrammi. Ciò che è più corto si unisce alla clip vicina, così un flash non diventa una clip a sé.</li>
+  </ul>
+  <p>OmniShotCut ha le sue: la modalità <b>clean_shot</b> tiene solo i tagli netti e unisce le dissolvenze all'inquadratura precedente (parti da questa); una <b>confidence</b> sopra 0 scarta i tagli dubbi (alzala a piccoli passi, per esempio 0,3).</p>
+  <p><b>Uscita FFmpeg</b> stabilisce come si salvano le clip. Sono sempre video a 10 bit di alta qualità, creati sulla scheda grafica. <span class="set">Preset</span> bilancia velocità e qualità (p7 è il migliore ed è quello predefinito) e <span class="set">Livello CQ</span> imposta la qualità (più basso è migliore e più pesante; 16 è già alto).</p>
+
+  <h3><span class="num">3</span> &nbsp;Rifiniture e verifica</h3>
+  <ul>
+    <li><span class="set">Allinea i tagli al fotogramma esatto</span>: lascialo acceso. Porta ogni taglio sul fotogramma esatto, così nessuna clip comincia con un fotogramma dell'inquadratura precedente.</li>
+    <li><span class="set">Verifica i tagli con l'IA DINOv3</span>: una seconda IA, più lenta, ricontrolla ogni taglio e scarta i falsi allarmi dovuti a flash, movimenti veloci e fotogrammi quasi neri. Accendila se trovi tagli dove non cambia niente. <span class="set">Finestra di verifica</span> e <span class="set">Sensibilità ai lampi</span> la regolano; i valori predefiniti vanno bene per quasi tutti i film.</li>
+  </ul>
+
+  <h3><span class="num">4</span> &nbsp;Azioni in uscita</h3>
+  <ul>
+    <li><span class="set">Dividi il video in scene</span>: <b>quella che conta</b>, accesa fin dall'inizio. Scrive ogni inquadratura come clip a sé, ed è su queste che lavora DepthCrafter.</li>
+    <li><span class="set">Ritaglio auto</span> (con la divisione del video in scene; acceso fin dall'inizio): ritaglia ogni inquadratura sulla sua immagine, per i film che cambiano formato: una sequenza IMAX a 1.90:1 in un film a 2.39:1, un flashback in 4:3 in una serie in 16:9. Prima legge le bande nere di tutto il film, trova le poche misure usate davvero e dà a ogni inquadratura quella giusta, quindi una scena scura non viene mai tagliata nell'immagine. Il ritaglio avviene sulla scheda grafica durante la decodifica, quindi non costa quasi tempo. Le fasi successive gestiscono i formati misti: accendi <span class="set">Auto</span> accanto alla dimensione in DepthCrafter e <span class="set">Dimensione auto per la clip caricata</span> in Splatting perché ogni clip lavori alla dimensione del suo formato; il formato di ogni clip si vede in Prossimi lavori.</li>
+    <li><span class="set">Esporta elenco scene in CSV / HTML</span>: un elenco di tutte le inquadrature con inizio e fine, come foglio di calcolo o pagina web.</li>
+    <li><span class="set">Esporta in file .sc</span>: i tagli come elenco leggibile da DaVinci Resolve, così compaiono nella sua timeline. <span class="set">Scarto SC</span> li sposta di qualche fotogramma se la tua timeline parte da un altro punto.</li>
+    <li><span class="set">Salva miniature delle scene</span>: qualche immagine fissa di ogni inquadratura, per vedere cosa contiene senza aprirla. <span class="set">Immagini</span> è quante, <span class="set">Margine</span> a quanti fotogrammi da ciascuna estremità vengono prese.</li>
+  </ul>
+
+  <h3><span class="num">5</span> &nbsp;Esecuzione</h3>
+  <p>Premi <span class="btn">Avvia elaborazione</span>. La barra mostra a che punto è; <span class="btn">Interrompi</span> lo ferma. Un film intero richiede tempo, soprattutto per scrivere le clip. <span class="btn">Apri console</span>, a destra del titolo Esecuzione, mostra il lavoro mentre procede, con la barra di avanzamento, nella scheda Extra della console.</p>
+  <p>Quando ha finito, vai a <span class="btn">1. Mappa di profondità</span> e premi <span class="btn">Importa</span> (da Taglio scene): l'ingresso si compila con le nuove clip (in un progetto, anche l'uscita).</p>
+
+  <h3>Se usi un altro strumento</h3>
+  <p>Se preferisci tagliare il film altrove, alcune cose mantengono le clip al meglio:</p>
+  <ul>
+    <li><b>Una clip per inquadratura</b>, tagliata sul fotogramma esatto.</li>
+    <li><b>Tieni alta la qualità.</b> Ogni fase successiva si basa su queste clip, quindi esporta ad alta qualità, meglio se a 10 bit.</li>
+    <li><b>Salvale nella cartella Source del capitolo</b>, per esempio <code>DM Source Clips/Chapter 1 - Opening</code>.</li>
+  </ul>
+
+  <h3>Quando i tagli non sono giusti</h3>
+  <table class="keys">
+    <tr><td><b>Mancano dei tagli</b></td><td>Abbassa un po' la <span class="set">soglia</span>, o prova un altro rilevatore. Con animazione o giochi, prova <b>OmniShotCut</b>.</td></tr>
+    <tr><td><b>Tagli dove non cambia niente</b></td><td>Alza la <span class="set">soglia</span>, o accendi <span class="set">Verifica i tagli con l'IA DINOv3</span>. Di solito la causa sono flash e luci stroboscopiche.</td></tr>
+    <tr><td><b>Tante clip minuscole</b></td><td>Alza <span class="set">durata min. scena</span>, così i pezzi molto corti si uniscono a quelli vicini.</td></tr>
+    <tr><td><b>Nessuna cartella dei capitoli</b></td><td><span class="set">Dividi in capitoli</span> ha bisogno dei marcatori dei capitoli nel file del film. Se il tuo non ne ha, lascialo spento e sistema tu le clip nelle cartelle dei capitoli.</td></tr>
+  </table>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="depthcrafter">
+  <h2><span class="num">7</span> Mappa di profondità: DepthCrafter <a class="anchor" href="#depthcrafter">#</a></h2>
+
+  <p><b>Mappa di profondità</b> è la prima fase. Ha una scheda per modello: <b>DepthCrafter</b>, descritto qui, e <a href="#h3">H3</a>, <a href="#vda">VDA</a> (Video Depth Anything) e <a href="#dvd">DVD</a>, descritti alla fine di questa sezione, più <a href="#blend">Blend</a>, che mescola due delle loro mappe. <b>DepthCrafter</b> guarda ogni clip e ne crea la <b>mappa di profondità</b>: un video in bianco e nero della stessa inquadratura dove <b>il bianco è vicino e il nero è lontano</b>. Tutto quello che segue costruisce il 3D da questa mappa, quindi una buona mappa conta più di ogni altra cosa nella pipeline.</p>
+
+  <table class="keys">
+    <tr><td><b>Legge</b></td><td>Le tue clip, una per inquadratura, dalla cartella Source del capitolo.</td></tr>
+    <tr><td><b>Scrive</b></td><td>Una mappa di profondità per clip nella cartella DepthMaps del capitolo, con il nome della clip più <code>_depth</code>: <code>chase_001.mp4</code> dà <code>chase_001_depth.mp4</code>.</td></tr>
+    <tr><td><b>Poi</b></td><td>Ogni clip finita si sposta in <code>finished</code> dentro la cartella Source (Parte 1, sezione 4), dove la prende lo Splatting. Una clip non riuscita va invece in <code>failed</code>, così vedi quali vanno riguardate. Togli la spunta a <span class="set">Riprendi</span> per lasciare le clip dove sono; allora in Splatting le clip sorgenti vanno indicate nella cartella Source stessa.</td></tr>
+  </table>
+
+  <div class="tip"><b>Avvio rapido</b><span>Scegli il capitolo, imposta <span class="set">Dimensione</span> su una misura larga <b>768</b> nel formato del tuo film, poi premi <span class="btn">Avvia</span>. Le altre impostazioni partono già su buoni valori.</span></div>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/10_dc_page.webp" alt="La pagina DepthCrafter">
+      <span class="marker" style="left:7%;top:16.1%">1</span>
+      <span class="marker" style="left:7.6%;top:24%">2</span>
+      <span class="marker" style="left:8.4%;top:65.6%">3</span>
+      <span class="marker" style="left:8.4%;top:71.3%">4</span>
+      <span class="marker" style="left:71.4%;top:24.5%">5</span>
+      <span class="marker" style="left:8.5%;top:80%">6</span>
+    </div></div>
+    <figcaption>DepthCrafter con il capitolo 3 scelto. Le impostazioni sono un'unica scheda (<b>2</b>), con <b>3</b> Intervallo profondità e <b>4</b> Segmenti e uscite extra come cassetti al suo interno. <b>1</b> Cartelle, <b>5</b> Prossimi lavori e <b>6</b> Avanzamento sono dov'erano.</figcaption>
+  </figure>
+
+  <h3><span class="num">1</span> &nbsp;Cartelle</h3>
+  <p>Con un capitolo scelto, le cartelle sono compilate per te e ripiegate; <span class="btn">Cambia cartelle</span> le mostra. Mostrarle o nasconderle nella scheda di un modello vale per tutte le schede della fase. Con <b>Percorsi manuali</b> le imposti tu: clicca una <a href="part1.html#folder-boxes">casella di cartella</a>, o trascinaci sopra una cartella. Come ingresso va bene anche una sola clip, e una cartella di fotogrammi numerati conta come un video.</p>
+  <p>Dopo che Taglio scene ha diviso un film, qui compare <span class="btn">Importa</span> (da Taglio scene). Con un progetto aperto compila tutta la fase, cartella di uscita compresa, da un capitolo di quel progetto; il suo suggerimento elenca cosa compila. Senza progetto compila l'ingresso dall'ultimo lavoro di Taglio scene. Le schede VDA e DVD hanno lo stesso pulsante.</p>
+
+  <h3><span class="num">2</span> &nbsp;La scheda delle impostazioni</h3>
+  <ul>
+    <li><span class="set">Dimensione</span>: la dimensione a cui si lavorano le clip. Studio non ha preset pronti: li crei tu nelle Impostazioni (sotto), una colonna per ogni proporzione, ognuna con quanto si discosta dal formato vero, per esempio <i>640×448 (7,1% più larga)</i>. Finché non lo fai, il menu dice dove crearli. Premi il pulsante accanto e scegline una; una colonna con più di tre misure scorre. <b>Parti da una larghezza di 768</b> (vedi la nota sotto). Compila le caselle <b>larghezza × altezza</b>; se le scrivi tu, entrambe devono essere multipli di 64. Con una clip caricata, il menu mostra solo le misure per il suo formato, con la scelta automatica segnata.</li>
+    <li><span class="set">Auto</span>, accanto alla dimensione (spento finché non lo accendi): caricando una clip compila larghezza e altezza con la misura scelta per il suo formato, cioè <b>768</b> di larghezza e l'altezza (multipla di 64) più vicina al formato della clip, a meno che tu non ne abbia scelta un'altra per quel formato nelle Impostazioni (sotto). La misura scelta è segnata <i>auto</i> nel menu, e puoi sempre cambiarla. In una cartella con formati misti, le clip con il formato di quella caricata lavorano a quella misura, e ogni altra alla misura scelta per il suo.</li>
+    <li><span class="set">Passi di inferenza</span>: quante passate fa l'IA su ogni finestra. Vedi la nota sotto.</li>
+    <li><span class="set">Scala guida</span>: lascialo a <b>1</b>. È un controllo avanzato, e la Modalità principiante lo nasconde.</li>
+    <li><span class="set">Seed</span>: il punto di partenza dell'IA. Stesso seed e stesse impostazioni ridanno la stessa mappa; <b>-1</b> ne sceglie uno nuovo ogni volta.</li>
+    <li><span class="set">Offload su CPU</span>: risparmia memoria grafica tenendo parti dell'IA nella memoria normale finché non servono. <b>model</b> va bene per quasi tutte le schede. Se la memoria non basta, prova <b>sequential</b> (più lento); con molta memoria, <b>none</b> è il più veloce.</li>
+    <li><span class="set">TensorRT</span> (spento finché non lo accendi): fa girare DepthCrafter con NVIDIA TensorRT, circa il doppio più veloce nel complesso, con una profondità un filo meno esatta (circa due livelli a 10 bit in media). Serve NVIDIA TensorRT, da installare in Impostazioni &gt; Studio &gt; Modelli (se manca, accendendolo ci arrivi). La prima esecuzione con una nuova dimensione, finestra o scheda grafica crea i motori: qualche minuto, poi restano in <code>trt_engines</code> e si riusano, anche dopo un riavvio. Non con CPU Offload <b>sequential</b>. Se la creazione non riesce, il lavoro prosegue nel modo normale e la console dice perché.</li>
+  </ul>
+  <figure class="shot" style="max-width:560px">
+    <div class="frame"><div class="canvas"><img src="../shots/11_dc_presets_crop.webp" alt="Le scelte dei preset di risoluzione"></div></div>
+    <figcaption>Il menu dei preset con una clip in 2.39:1: solo le misure del suo formato, con la scelta automatica segnata <i>auto</i>. Le misure che spunti in <b>Impostazioni &gt; DepthCrafter &gt; Risoluzioni personalizzate</b> si aggiungono, una colonna per formato.</figcaption>
+  </figure>
+  <div class="careful"><b>Parti da 768</b><span>Quasi tutte le scene vanno benissimo a <b>768</b> di larghezza, che coglie comunque dettagli fini come particelle, neve e scintille. Qui più grande non è meglio: una misura troppo alta può <b>esagerare la separazione</b> tra le cose e metterle alla <b>profondità sbagliata</b>. Sali a 960 o 1152 solo quando una scena ha bisogno di più dettaglio di quanto ne dia 768, e controlla il risultato. Le misure più grandi richiedono anche più memoria e più tempo.</span></div>
+
+  <div class="note"><b>Passi di inferenza</b><span><b>5</b> è un buon punto di partenza per le prove: il risultato arriva presto. Per le esecuzioni vere si consiglia <b>da 10 a 15</b>. <b>25</b> è il massimo del modello. Salire può a volte migliorare la qualità, ma troppi passi possono introdurre artefatti propri. Lo stesso vale per l'Inpainting.</span></div>
+
+  <ul>
+    <li><span class="set">Finestra</span>: quanti fotogrammi guarda insieme l'IA. Il cursore va di cinque in cinque; la casella accanto accetta qualsiasi numero (anche quella della sovrapposizione). È questo che rende DepthCrafter un modello <i>temporale</i>: dentro una finestra la profondità resta stabile da un fotogramma all'altro. Finestre più grandi sono più stabili ma richiedono più memoria; di solito da 60 a 120, e Studio parte da 60.</li>
+    <li><span class="set">Sovrapposizione</span>: quanti fotogrammi ogni finestra condivide con la successiva, perché la profondità sfumi dove si incontrano invece di saltare. Studio parte da 45; di più sfuma meglio e richiede più tempo. Deve essere minore della finestra.</li>
+    <li><span class="set">Salva checkpoint</span>: salva il lavoro lento dell'IA su ogni clip appena è finito, prima di scrivere il video della profondità. Se dopo qualcosa va storto, o rifai la clip con le stesse impostazioni, Studio propone di riprendere da lì invece di rifare la parte lenta. Acceso fin dall'inizio: costa un po' di spazio su disco mentre la clip lavora.</li>
+    <li><span class="set">FPS desiderati</span> e <span class="set">Max fotogrammi</span>: lascia entrambi a <b>-1</b> (la frequenza della clip, tutti i fotogrammi). Qualsiasi altro valore crea una mappa che non corrisponde fotogramma per fotogramma alla clip. La Modalità principiante li nasconde e tiene la frequenza a -1.</li>
+    <li><span class="set">Formato di uscita</span>: <b>main10_mp4</b> (predefinito) è un video a 10 bit, così le superfici lisce non mostrano bande. <b>main10_lossless_mp4</b> conserva esattamente ogni livello di profondità, in un file molto più grande; il CRF non gli si applica. I formati a sequenza di immagini salvano un'immagine per fotogramma e occupano molto più spazio.</li>
+    <li><span class="set">CRF encoder</span> e il preset accanto: qualità e dimensione del file. Lasciali su <b>auto</b> e <b>veryslow</b>; salvare è rapido rispetto al calcolo della profondità.</li>
+    <li><span class="set">Riprendi</span>: le clip finite si spostano in <code>finished</code>, così un'esecuzione fermata riprende con le altre.</li>
+  </ul>
+
+  <h3><span class="num">3</span> &nbsp;Intervallo di profondità</h3>
+  <p>Un cassetto nella scheda: cliccalo per aprirlo.</p>
+  <ul>
+    <li><span class="set">Stabilizza scala profondità</span>: ogni finestra si calcola per conto suo, quindi in una clip lunga l'intera scena può scivolare lentamente avanti e indietro, come se respirasse. Questo la pareggia rispetto a un fotogramma di riferimento. Accendilo per clip più lunghe di una finestra; su quelle corte non serve.</li>
+    <li><span class="set">Normalizza uscita a percentili</span>: un solo puntino chiaro o scuro può schiacciare la profondità di tutto il resto. Questo ignora i pixel più estremi quando fissa l'intervallo, per un contrasto migliore. Il suo interruttore <span class="set">Tetto auto</span> è per le clip dove qualcosa arriva per un attimo vicinissimo alla camera (una persona che passa davanti all'obiettivo): l'intervallo si ricava allora dai fotogrammi con la scena normale, il passante diventa bianco pieno e la scena conserva tutta la sua profondità invece di essere schiacciata nel buio. Una clip senza un momento simile resta uguale.</li>
+  </ul>
+
+  <h3><span class="num">4</span> &nbsp;Segmenti e uscite extra</h3>
+  <p>Il secondo cassetto:</p>
+  <ul>
+    <li><span class="set">Elabora a segmenti (poca VRAM)</span>: per clip molto lunghe o schede grafiche piccole. Vedi <a href="#dc-segments">sotto</a>.</li>
+    <li><span class="set">Salva JSON sidecar per l'uscita finale</span>: un piccolo file accanto a ogni mappa con le impostazioni usate. Non cambia la mappa.</li>
+    <li><span class="set">Attiva uscita secondaria</span>: crea una seconda mappa per ogni clip, con l'intervallo fissato in modo più rigido, così ciò che entra o esce dall'inquadratura non sposta il resto della profondità. È un extra per sperimentare; quasi tutti lo lasciano spento.</li>
+  </ul>
+
+  <h3><span class="num">5</span> &nbsp;Prossimi lavori</h3>
+  <p>A destra delle impostazioni: le clip della cartella di ingresso che <span class="btn">Avvia</span> elaborerà, ognuna con la sua barra mentre gira il gruppo. Spunta delle clip e premi <span class="btn">Elabora selezionate</span> per fare solo quelle, o fai clic destro su una per <b>Elabora subito questa clip</b>, <b>Sposta tra i finiti</b> o <b>Riproduci clip sorgente</b> (vedi <a href="part4.html">Prossimi lavori</a>).</p>
+  <p><b>Render in Full SBS 2D (senza profondità)</b>, anch'esso nel clic destro, è per una clip a cui non serve profondità, come i titoli di coda o un cartello. Salta tutta la pipeline: la clip viene scritta subito come Full SBS finito con la stessa immagine nei due occhi, con il nome che Unione dà alle sue clip (<code>credits_1920_merged_full_sbs.mp4</code>) e le Impostazioni di codifica di Unione. Prima chiede dove mandarla, con la cartella di uscita di Unione già compilata: scrivine un'altra o premi <span class="btn">Sfoglia...</span>, poi <span class="btn">Render</span>. Una volta scritta, la clip va in <code>finished</code> ed esce dall'elenco, quindi Splatting, Inpainting e Unione non la vedono mai. <span class="btn">Annulla</span> la ferma senza lasciare niente.</p>
+
+  <h3><span class="num">6</span> &nbsp;Avanzamento</h3>
+  <ul>
+    <li><b>Prima di partire</b> mostra una <b>Stima VRAM</b> per le tue impostazioni, <b>CI STA</b>, <b>AL LIMITE</b> o <b>NON CI STA</b> su questa scheda, con una barra di ciò che la occupa (passa il mouse su un pezzo per vedere quale), e circa quanto ci vorrà per tutte le clip dell'elenco. Clicca una clip per il suo tempo. Dice <b>(stima)</b> finché Studio non ha cronometrato sul tuo PC un'esecuzione con impostazioni simili.</li>
+    <li><b>Mentre una clip lavora</b>, l'anello mostra la finestra attuale, con accanto il tempo di ogni passo, e la barra l'avanzamento della clip, con nome, dimensione e tempo rimasto. La riga <b>CONSIGLIO</b> dà ogni tanto un suggerimento.</li>
+    <li><span class="btn">Avvia</span> elabora tutte le clip in ingresso.</li>
+    <li><span class="btn">Annulla</span> chiede come fermarsi: <b>subito</b>, perdendo la clip in corso, o <b>dopo questo segmento</b>, conservando quanto è finito perché la prossima esecuzione riprenda.</li>
+    <li>L'icona della cartella (<b>Apri cartella di uscita</b>) apre la cartella delle mappe, anche durante il lavoro, e quella accanto la console.</li>
+    <li>Il menu <span class="btn">…</span> contiene <span class="btn">Esegui fino a Unione</span> (anche nelle schede VDA e DVD): ogni clip in <b>Prossimi lavori</b> passa per questa fase, Splatting, Inpainting e Unione, una fase dopo l'altra. Ognuna usa le impostazioni della sua pagina, quindi prima controllale; Inpainting esegue la scheda aperta per ultima, V1 o V2. Le fasi seguono il capitolo di questa pagina. Senza un capitolo, imposta prima la cartella di uscita in ogni pagina. Si elaborano solo queste clip; una clip non riuscita viene saltata, e in Unione anche una di cui non si trova l'originale. Mentre lavora, il menu ha invece <span class="btn">Ferma dopo questa fase</span>.</li>
+  </ul>
+
+  <h3 id="queue-next">Mettere in coda la fase successiva</h3>
+  <p>Mentre una fase lavora, apri la pagina di quella dopo: il suo <span class="btn">Avvia</span> ora dice <span class="btn">Accoda dopo DepthCrafter</span> (o il nome della fase in corso). Cliccalo, e quella fase parte da sola quando la precedente ha finito: mappe di profondità, poi Splatting, poi Inpainting (V1 o V2), poi Unione. Puoi mettere in coda anche le fasi dopo una già in coda.</p>
+  <ul>
+    <li>Elabora solo le clip del lavoro precedente, nel capitolo di quel lavoro, e non altre che erano già lì in attesa. Se hai scelto a mano le cartelle della pagina, resta su quelle.</li>
+    <li>Usa le impostazioni che la sua pagina ha in quel momento, quindi mentre aspetti puoi ancora cambiarle.</li>
+    <li>Clicca <span class="btn">In coda dopo …</span> per toglierla dalla coda, insieme a tutto ciò che è in coda dopo di lei.</li>
+    <li>Se fermi il lavoro in corso, o non riesce, le fasi in coda non partono e un messaggio lo dice. Una clip non riuscita tra le altre non le blocca.</li>
+    <li>La coda non si conserva quando chiudi Studio.</li>
+  </ul>
+
+  <h3 id="dc-segments">Elabora a segmenti</h3>
+  <p>Di norma una clip si lavora in un pezzo solo. Con <span class="set">Elabora a segmenti</span> acceso, una clip lunga viene divisa in pezzi, ognuno riceve la sua mappa di profondità, e i pezzi vengono riuniti. Usalo per clip molto lunghe, o quando la memoria della scheda grafica non basta.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/12_dc_segments.webp" alt="DepthCrafter con Elabora a segmenti acceso">
+      <span class="marker" style="left:8.4%;top:50.7%">1</span>
+      <span class="marker" style="left:88%;top:88%">2</span>
+    </div></div>
+    <figcaption><b>1</b> Come si uniscono i pezzi, nel cassetto <b>Segmenti e uscite extra</b>. <b>2</b> Gli strumenti dei segmenti, nel menu <span class="btn">…</span>.</figcaption>
+  </figure>
+  <ul>
+    <li><span class="set">Metodo di allineamento</span>: come si fanno combaciare i pezzi vicini dove si sovrappongono. <b>Spostamento e scala</b> adatta ogni pezzo al precedente; <b>Fusione lineare</b> sfuma dall'uno all'altro. Se la profondità salta dove i pezzi si uniscono, prova l'altro.</li>
+    <li><span class="set">Normalizzazione</span>, <span class="set">Dithering</span> e <span class="set">Regola gamma</span> rifiniscono la mappa unita: ignorano i puntini estremi, nascondono le bande e avvicinano o allontanano il centro della scena.</li>
+    <li><span class="set">Tieni NPZ intermedi</span> conserva la profondità grezza di ogni pezzo dopo l'unione, così puoi riunirli più tardi con opzioni diverse.</li>
+    <li><span class="set">Suffisso uscita</span>: lascialo <code>_depth</code>. Splatting cerca quel nome.</li>
+    <li>Il menu <span class="btn">…</span> dell'Avanzamento con Elabora a segmenti acceso: <span class="btn">Riunisci segmenti...</span> riunisce i pezzi di una clip finita con le opzioni attuali, senza rifare il calcolo lento della profondità (servono i file NPZ conservati). <span class="btn">Crea immagini dei segmenti...</span> salva una copia visibile di ogni pezzo, per controllarne uno che sembra sbagliato.</li>
+  </ul>
+
+  <h3>Nelle Impostazioni</h3>
+  <p>Con la scheda DepthCrafter aperta, le <b>Impostazioni</b> elencano le sue opzioni in più:</p>
+  <ul>
+    <li><b>Carica impostazioni / Salva impostazioni con nome</b>, per tenere un gruppo di impostazioni per un certo tipo di materiale, e <b>Ripristina predefiniti</b>.</li>
+    <li><b>Ripristina file di ingresso finiti / non riusciti</b> riporta le clip fuori da <code>finished</code> o <code>failed</code>, così puoi rielaborarle.</li>
+    <li><b>Usa SageAttention 2 (RTX serie 30 e successive)</b> rende più veloce l'IA; quando per una scheda RTX 20 è installato SageAttention 1 (Impostazioni &gt; Studio &gt; Modelli) la scritta diventa <b>Usa SageAttention 1 (RTX serie 20)</b>. <b>Usa solo modelli locali</b> salta il controllo online dei file dei modelli all'inizio, una volta che li hai.</li>
+    <li><b>Attiva log di debug</b> aggiunge dettagli alla console, per risolvere problemi.</li>
+  </ul>
+  <p><b>Risoluzioni personalizzate</b>, sotto quelle opzioni, crea le tue misure per il menu. Scegli una <b>Formato d'immagine</b>, poi apri <b>Dimensioni</b> e spunta quelle che vuoi. Ogni misura è un multiplo di 64, come serve a DepthCrafter, da 256 di larghezza fino a circa 1080p; per ogni larghezza ci sono le altezze appena sotto e appena sopra il formato vero, ognuna con lo scarto (<i>esatta</i>, <i>7,1% più larga</i>, <i>6,2% più alta</i>). Per una misura precisa tua, scrivila in <b>Aggiungi una dimensione</b> (larghezza × altezza, entrambe multiple di 64) e premi <span class="btn">Aggiungi</span>: viene spuntata ed elencata con le altre. Spunta misure per quanti formati vuoi, poi <span class="btn">Salva preset</span>: compaiono subito nel menu, una colonna per formato. Togli la spunta a una misura e salva per rimuoverla; <span class="btn">Togli tutti i preset</span> (cliccalo due volte) svuota il menu.</p>
+  <p>La stessa finestra contiene le <b>Scelte di Dimensione auto</b>: per ogni proporzione, la misura che <span class="set">Auto</span> usa per una clip di quel formato. Ognuna mostra il valore predefinito (768 di larghezza) finché non ne scegli un'altra.</p>
+
+  <h3>Quando qualcosa non va</h3>
+  <table class="keys">
+    <tr><td><b>Memoria esaurita</b></td><td>Scegli un preset più piccolo, abbassa <span class="set">Finestra</span>, imposta <span class="set">Offload su CPU</span> su <b>sequential</b>, o accendi <span class="set">Elabora a segmenti</span>. Chiudi gli altri programmi che usano la scheda grafica.</td></tr>
+    <tr><td><b>La profondità respira lentamente</b></td><td>Accendi <span class="set">Stabilizza scala profondità</span>.</td></tr>
+    <tr><td><b>La profondità salta a metà clip</b></td><td>Alza <span class="set">Sovrapposizione</span>, così le finestre sfumano su più fotogrammi.</td></tr>
+    <tr><td><b>Sembra tutto piatto</b></td><td>Accendi <span class="set">Normalizza uscita a percentili</span>: probabilmente pochi pixel estremi schiacciano l'intervallo.</td></tr>
+    <tr><td><b>Bande sulle superfici lisce</b></td><td>Usa <b>main10_mp4</b> come formato di uscita.</td></tr>
+    <tr><td><b>Poco dettaglio</b></td><td>Controlla che <span class="set">Passi di inferenza</span> sia tra 10 e 15, non al 5 delle prove rapide. Solo se la scena ne ha ancora bisogno, prova il preset successivo (960, poi 1152).</td></tr>
+    <tr><td><b>Separazione esagerata, o cose alla profondità sbagliata</b></td><td>Il preset è probabilmente troppo alto per la scena. Torna a quello largo 768.</td></tr>
+    <tr><td><b>La profondità mescola due scene</b></td><td>Nella clip c'è un taglio. Dividila in una clip per inquadratura (sezione 6).</td></tr>
+  </table>
+  <div class="note"><b>Buono a sapersi</b><span>Mentre DepthCrafter lavora, Studio tiene liberi circa 3 GB della scheda grafica, così Windows e la finestra di Studio restano reattivi.</span></div>
+
+  <h3 id="vda">Video Depth Anything (la scheda VDA)</h3>
+  <p>La pagina Mappa di profondità ha una scheda per ogni motore lungo il bordo sinistro. La seconda, <b>VDA</b> (Video Depth Anything), crea le mappe con un modello diverso e molto più veloce: secondi per clip invece di minuti. Le sue mappe sono nitide ai bordi e stabili nel tempo, e vanno dove vanno quelle di DepthCrafter, con lo stesso nome, quindi Splatting le legge allo stesso modo. Prova prima questa; tieni DepthCrafter per le inquadrature che sbaglia.</p>
+  <p>Ha i suoi <span class="set">Cartella/file di ingresso</span> e <span class="set">Cartella di uscita</span> (un capitolo li compila come fa con quelli di DepthCrafter), i suoi Prossimi lavori e il suo <span class="set">Riprendi</span>. Le cartelle di sequenze di immagini sono solo per DepthCrafter: questa scheda accetta video.</p>
+  <table class="keys">
+    <tr><td><b>Modello</b></td><td>Nella sezione Video Depth Anything. <b>Piccolo</b> è il più rapido, <b>Grande</b> il più dettagliato, <b>Base</b> una via di mezzo. Ognuno si scarica a parte: <span class="btn">Scarica pesi</span> compare nella scheda quando manca quello scelto, oppure usa Impostazioni &gt; Studio &gt; Modelli. Small è libero per ogni uso; Base e Large sono <b>solo per uso non commerciale</b> (la loro licenza, CC-BY-NC-4.0).</td></tr>
+    <tr><td><b>Pesi</b></td><td>Da dove vengono i file dei modelli: la cartella dei modelli di Studio, o una che hai già. Se usi iw3, i suoi file di Video Depth Anything sono già sul PC: premi il pulsante della cartella e scegli la cartella di iw3, e Studio trova al suo interno la cartella <code>checkpoints</code>, senza scaricare niente. La riga indica allora quella e le misure che ha (<i>iw3 &middot; Large</i>); una misura che non c'è viene dalla cartella di Studio. La riga si vede solo finché la misura scelta non si trova; poi si ripiega, e <b>File &gt; Cartella pesi VDA...</b> cambia la cartella, o <b>Usa solo la cartella dei modelli di Studio</b> torna indietro.</td></tr>
+    <tr><td><b>Dim. ingresso</b></td><td>Il lato corto dell'immagine che il modello guarda, un multiplo di 14: scrivilo, o scegli dall'elenco sul pulsante accanto alla casella (una misura scritta sale al multiplo di 14 successivo). È addestrato a 518. Più alto conserva dettagli più fini e richiede più tempo e memoria. La mappa si scrive circa a questa misura; Splatting la adatta alla propria.</td></tr>
+    <tr><td><b>Modo</b></td><td><b>Online</b> percorre la clip in finestre sovrapposte di 32 fotogrammi, ognuna unita alla precedente, quindi richiede la stessa memoria per quanto lunga sia la clip. <b>Offline</b> è il metodo di riferimento del modello e tiene in memoria la clip intera: per clip corte.</td></tr>
+    <tr><td><b>Mezza precisione (FP16)</b></td><td>Circa il doppio più veloce; le mappe sembrano uguali.</td></tr>
+    <tr><td><b>Normalizza</b></td><td><b>Tutta la clip</b> distribuisce una volta sola la profondità della clip, dal più vicino al più lontano, su tutto l'intervallo dal nero al bianco, come fa DepthCrafter, quindi una cosa mantiene la sua profondità comunque cambi il resto. <b>EMA</b> lascia che l'intervallo segua un'inquadratura lunga la cui profondità cambia davvero, ammorbidito da <span class="set">Decad.</span> e guardando avanti di <span class="set">Margine</span> fotogrammi.</td></tr>
+  </table>
+  <p>Mentre lavora, la riga sotto la barra mostra i fotogrammi fatti nel passaggio di profondità, poi nella codifica, con la velocità in fotogrammi al secondo e il tempo rimasto per quel passaggio.</p>
+  <p><b>Sostituire una mappa di DepthCrafter.</b> Se nella cartella di uscita c'è già una mappa DepthCrafter della clip, si sposta in una cartella <code>DepthCrafter</code> al suo interno, e quella nuova prende il suo posto, quindi Splatting mostra subito la nuova profondità, con un'etichetta <b>VDA</b> sulla clip nel suo elenco. Non si perde niente: con <span class="set">Multi-mappa</span> di Splatting acceso, quella cartella è una delle mappe offerte. Un'altra esecuzione di Video Depth Anything sulla stessa clip sostituisce semplicemente la propria mappa precedente.</p>
+  <p>In Splatting, fai clic destro su una clip in Prossimi lavori e scegli <b>Riesegui con Video Depth Anything</b>: questa scheda si apre con quella clip in ingresso e la cartella della sua mappa in uscita. Premi <span class="btn">Avvia</span>.</p>
+  <p>Mentre lavora, la scheda <b>Mappa di profondità</b> della console mostra l'avanzamento di ogni clip come barra: il passaggio di profondità, poi la codifica, con fotogrammi fatti, velocità e tempo rimasto.</p>
+  <div class="note"><b>Buono a sapersi</b><span>Large a 518 richiede circa 12 GB di memoria grafica con una clip 1920&times;800. Poca memoria? Scegli un modello più piccolo o una dimensione di ingresso più bassa.</span></div>
+  <h3 id="h3">H3 (la scheda H3)</h3>
+  <p>La seconda scheda, <b>H3</b>, crea le mappe di profondità con <b>H3Depth</b> di Rowan, basato su <b>MiniMax H3</b>, un grande modello video. Le sue mappe conservano i dettagli fini come capelli, cavi e scintille, e restano stabili nelle clip lunghe. È anche il più lento dei modelli di profondità e il download più grande. Mappa di profondità e Inpainting si aprono sulla scheda usata per ultima.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/49_h3_page.webp" alt="La pagina di H3, configurata"></div></div>
+    <figcaption>La scheda H3 con un capitolo scelto. Avanzamento mostra all'incirca quanto richiederanno le clip.</figcaption>
+  </figure>
+  <p><b>Configurarlo, una volta sola.</b> Premi <span class="btn">Configura H3</span> nella scheda, poi di nuovo sulla sua riga nella finestra Modelli. Studio mostra cosa chiede la licenza di H3 prima di scaricare qualsiasi cosa, e aspetta che tu spunti che ti copre o che hai il permesso di MiniMax. Poi crea per H3 un ambiente tutto suo e scarica i modelli (27,5 GB, più alcuni GB di pacchetti), tutto in <code>H3Depth</code> nella tua cartella dei modelli. Puoi fermarti e riprendere più tardi. Serve una scheda NVIDIA da almeno 8 GB e molta RAM: H3 carica il modello a pezzi da lì.</p>
+  <figure class="shot" style="max-width:560px">
+    <div class="frame"><div class="canvas"><img src="../shots/50_h3_licence.webp" alt="Il riquadro prima della configurazione di H3"></div></div>
+    <figcaption>Prima della configurazione: chi ha creato H3Depth, la licenza in breve e la casella da spuntare.</figcaption>
+  </figure>
+  <div class="note"><b>La licenza</b><span>H3Depth è distribuito con la MiniMax H3 Community License. Non copre l'Unione Europea, il Regno Unito, la Corea del Sud né gli Stati Uniti: lì serve prima il permesso di MiniMax, su <a href="https://platform.minimax.io/h3-license">platform.minimax.io/h3-license</a>. Lo stesso vale per le mappe di profondità che crea. Non usare né l'uno né le altre per addestrare altri modelli di IA. Il menu File della scheda apre la licenza e la pagina per segnalare gli abusi.</span></div>
+  <p>Funziona come le schede VDA e DVD: le stesse cartelle, Prossimi lavori e <span class="set">Riprendi</span>; solo video. Le mappe vanno dove vanno quelle di DepthCrafter, con lo stesso nome.</p>
+  <table class="keys">
+    <tr><td><b>Dett. moto</b></td><td>Con quanta finezza H3 guarda il movimento. <b>Normale</b> prende 4 fotogrammi insieme, quindi scintille o pioggia possono uscire sfocate o sparire; <b>Fine</b> richiede circa 1,9 volte il tempo, <b>Finissimo</b> circa 3,4 volte. <b>Auto</b> (predefinito) sceglie in base al movimento, momento per momento; <span class="set">Sensibilità</span> regola quanto facilmente sceglie i più fini.</td></tr>
+    <tr><td><b>Dimensione</b></td><td>Il lato lungo dell'immagine a cui lavora H3, multiplo di 32. 1280 è il valore predefinito; 1024 è ancora nitido e più rapido, 512 è veloce. La mappa è scritta a questa dimensione; Splatting la porta alla sua.</td></tr>
+    <tr><td><b>Upscale 2x</b></td><td>Un secondo passaggio che raddoppia la dimensione della mappa, usando l'immagine della clip per i bordi. Una mappa fatta senza si può ingrandire dopo: clic destro sulla clip e scegli <b>Ingrandisci la mappa a 2x</b>.</td></tr>
+    <tr><td><b>Finestra</b></td><td>Quanti fotogrammi H3 vede insieme; 124 è il valore predefinito. Una clip che sta in una sola finestra non ha giunzioni. Più lunga richiede più memoria grafica.</td></tr>
+    <tr><td><b>Sovrapposizione</b></td><td>I fotogrammi che ogni finestra riprende dalla precedente. Di più tiene la profondità più stabile dove le finestre si incontrano, ed è più lento.</td></tr>
+    <tr><td><b>Passaggio</b></td><td>Quanto gradualmente entra la profondità propria di una finestra dopo una giunzione. 0 è una giunzione netta; 5 è il valore predefinito.</td></tr>
+    <tr><td><b>Spark-Attn</b></td><td>Profondità più veloce: H3 confronta per intero ogni parte del video solo con quelle che contano di più per lei. Vicino e lontano possono spostarsi di pochissimo. Disattivato in partenza.</td></tr>
+    <tr><td><b>Normalizza</b>, <b>Formato di uscita</b></td><td>Come nella scheda <a href="#dvd">DVD</a>.</td></tr>
+  </table>
+  <p>Prima di un lavoro, Avanzamento mostra all'incirca quanto richiederà l'elenco, o la clip che clicchi. Dice <b>approssimativa</b> finché una clip non è finita con quelle impostazioni sul tuo PC. Durante il lavoro, la barra si muove una volta per finestra.</p>
+  <p>Una mappa di altro tipo già presente nella cartella di uscita passa in una sua cartella lì dentro, e la nuova mappa riceve l'etichetta <b>H3</b> nell'elenco di Splatting. In Splatting, clic destro su una clip e scegli <b>Riesegui con H3</b> per rifare qui la sua mappa.</p>
+  <div class="note"><b>Se la profondità salta o qualcosa sparisce</b><span>H3 percorre una clip lunga una finestra alla volta, e ogni finestra segue la profondità della precedente. Qualcosa di molto vicino all'obiettivo può confonderlo: l'inquadratura dietro si scurisce, poi torna di colpo una finestra dopo. Taglia la clip dove la cosa vicina esce di scena ed elabora quella parte da sola.</span></div>
+  <h3 id="dvd">DVD (la scheda DVD)</h3>
+  <p>La scheda <b>DVD</b> (Deterministic Video Depth) crea le mappe di profondità con un altro modello: Wan 2.1, un modello video trasformato in stimatore di profondità. Guarda insieme una finestra di fotogrammi e ne dà la profondità in un solo passaggio, senza campionamento casuale, quindi la stessa clip con le stesse impostazioni dà sempre la stessa mappa. Le mappe hanno bordi nitidi e profondità stabile. È più lento di VDA e più veloce di DepthCrafter: circa 1,6 fotogrammi al secondo con una clip 1920&times;800 alla dimensione predefinita.</p>
+  <p>Funziona come la scheda VDA: i suoi <span class="set">Cartella/file di ingresso</span> e <span class="set">Cartella di uscita</span>, Prossimi lavori e <span class="set">Riprendi</span>; solo video. Le mappe vanno dove vanno quelle di DepthCrafter, con lo stesso nome.</p>
+  <table class="keys">
+    <tr><td><b>Modello</b></td><td>DVD v1.1, un unico file da 4,5 GB: <span class="btn">Scarica pesi</span> compare nella scheda finché manca, oppure usa Impostazioni &gt; Studio &gt; Modelli. I pesi sono <b>solo per uso non commerciale</b> (la loro licenza, CC-BY-NC-4.0).</td></tr>
+    <tr><td><b>Dim. ingresso</b></td><td>Il lato corto dell'immagine che il modello guarda, un multiplo di 16: scrivilo, o scegli dall'elenco sul pulsante accanto alla casella. È addestrato a 480. Più alto conserva dettagli più fini e richiede più tempo e memoria. La mappa si scrive a questa misura; Splatting la adatta alla propria. Non si usa mentre <span class="set">Riduzione anticipata</span> è acceso.</td></tr>
+    <tr><td><b>Largh.</b></td><td>La larghezza dell'immagine che il modello guarda, un multiplo di 16; 640 di norma. Con <span class="set">Riduzione anticipata</span> spento cambia solo le clip più strette di 4:3: l'immagine viene resa larga almeno così.</td></tr>
+    <tr><td><b>Riduzione anticipata</b></td><td>Acceso: l'immagine è larga <span class="set">Largh.</span> e alta quanto dà il formato della clip, quindi una clip 1920&times;800 lavora a 640&times;272 invece che a 1152&times;480. Molto più veloce e con molta meno memoria, ma la mappa ha meno dettaglio. Spento di norma.</td></tr>
+    <tr><td><b>Finestra</b></td><td>Quanti fotogrammi vede insieme il modello: da 9 a 81, l'elenco sul pulsante a passi di 9. Finestre più lunghe tengono più stabile la profondità lungo la clip. 81 è il valore predefinito del modello.</td></tr>
+    <tr><td><b>Sovrapposizione</b></td><td>I fotogrammi che ogni finestra condivide con la precedente. La profondità di ognuna viene adattata su questi fotogrammi e sfumata, così le giunzioni non si vedono. Di più è più stabile e più lento; 9 è il valore predefinito del modello.</td></tr>
+    <tr><td><b>TensorRT</b></td><td>Fa passare per NVIDIA TensorRT la parte di DVD che trasforma i fotogrammi nella forma del modello e viceversa (quasi tutto il suo tempo): circa 1,6 volte più veloce. La prima clip a una nuova misura aspetta circa 10 minuti mentre TensorRT crea i motori: l'avanzamento dice a quale è arrivato e quanto manca per tutti. Restano e si riusano. La profondità esce leggerissimamente diversa dal modo normale (circa un livello su mille). Serve NVIDIA TensorRT, installato una volta da Impostazioni &gt; Studio &gt; Modelli. Spento di norma.</td></tr>
+    <tr><td><b>LightVAE Pro</b></td><td>Ritrasforma il risultato di DVD in profondità con LightVAE Pro invece del decoder del modello: quel passo è circa 2,6 volte più veloce, una clip intera circa un quarto più rapida, con meno memoria grafica. Con acceso anche TensorRT, questo fa la prima metà e LightVAE Pro la seconda. La profondità esce più diversa che con TensorRT: appena sulle zone piatte, di più lungo i contorni e nei dettagli fini come i rami spogli, quindi guardala in 3D prima di usarla per i lavori finali. Serve LightVAE da Impostazioni &gt; Studio &gt; Modelli. Spento di norma.</td></tr>
+    <tr><td><b>Normalizza</b></td><td>Come nella scheda VDA: <b>Tutta la clip</b> o <b>EMA</b>.</td></tr>
+    <tr><td><b>Formato di uscita</b></td><td>Come si salva la mappa. <b>H.265 10 bit lossless</b> (predefinito) conserva esattamente ogni livello di profondità, come le mappe di DepthCrafter. <b>H.265 10 bit</b> è quasi uguale a una frazione della dimensione. <b>H.265 8 bit</b> e <b>H.264 8 bit</b> hanno 256 livelli di profondità, per altri strumenti e lettori (H.264 si riproduce quasi ovunque); le zone piatte possono mostrare gradini dopo lo splatting. <b>PNG 16 bit</b> e <b>PNG 8 bit</b> salvano un'immagine in scala di grigi per fotogramma (nero lontano, bianco vicino) in una cartella <code>&lt;clip&gt;_depth</code>. Splatting legge i video, non i PNG.</td></tr>
+  </table>
+  <p><b>Sostituire un'altra mappa.</b> Una mappa DepthCrafter o VDA della clip già nella cartella di uscita si sposta in una cartella <code>DepthCrafter</code> o <code>VDA</code> al suo interno, e quella nuova prende il suo posto, con un'etichetta <b>DVD</b> sulla clip nell'elenco di Splatting. Un'altra esecuzione di DVD sulla stessa clip sostituisce la propria mappa precedente, e una di VDA su una mappa DVD sposta quest'ultima in una cartella <code>DVD</code>.</p>
+  <p>In Splatting, fai clic destro su una clip in Prossimi lavori e scegli <b>Riesegui con DVD</b>: questa scheda si apre con quella clip in ingresso e la cartella della sua mappa in uscita. Premi <span class="btn">Avvia</span>. La scheda <b>Mappa di profondità</b> della console mostra l'avanzamento di ogni clip.</p>
+  <div class="note"><b>Buono a sapersi</b><span>Su una scheda con 12 GB di memoria o meno, DVD sposta una parte di sé nella memoria del computer finché non serve, così ci sta; costa una frazione di secondo per finestra. Se un fotogramma è ancora troppo grande per la scheda, DVD lo codifica e decodifica a riquadri sovrapposti, sfumati dove si incontrano, e lo dice nel log: un po' più lento, e le giunzioni non si vedono. Una scheda da 12 GB lavora intera la dimensione di ingresso 480, con o senza TensorRT. Una da 8 GB lavora 480 a riquadri, con o senza TensorRT, e anche 720; a 720 lascia TensorRT spento su una scheda da 8 GB, perché è quasi piena.</span></div>
+  <h3 id="blend">Blend (l'ultima scheda)</h3>
+  <p>Quando una clip ha sia una mappa DepthCrafter sia una VDA, la scheda <b>Fusione</b> le mescola in una sola. Non c'è un modello di mezzo: si fa pixel per pixel sulle due mappe, quindi bastano secondi. Un uso comune è la profondità generale stabile di DepthCrafter con i bordi più nitidi di VDA. Imposta <span class="set">Altra mappa</span> su <b>DVD</b> per mescolare invece la mappa di DepthCrafter con quella di DVD; allora tutto ciò che segue vale per DVD dove dice VDA.</p>
+  <p>Punta <span class="set">Cartella mappe di profondità</span> alla cartella delle mappe di Splatting (o premi <span class="btn">Come Splatting</span>). La scheda elenca ogni clip che lì ha entrambe le mappe: quella che Splatting legge, e l'altra nella cartella <code>DepthCrafter</code> o <code>VDA</code> dove l'ha spostata l'esecuzione di VDA. La mescola va dove Splatting legge la mappa della clip, e la mappa sostituita va nella sua cartella, quindi Splatting mostra subito la mescola e non si perde niente. Una mescola successiva sostituisce la precedente. In un progetto, l'elenco dei capitoli accanto a <span class="btn">Come Splatting</span> compila la cartella con le mappe di quel capitolo, e Blend segue il progetto come le altre fasi.</p>
+  <table class="keys">
+    <tr><td><b>Modo</b></td><td><b>Mix</b> fa la media delle due mappe, secondo <span class="set">Mix</span> (0 è tutto DepthCrafter, 1 tutto VDA). <b>Struttura + dettagli</b> tiene la profondità generale della mappa <span class="set">Base</span> e aggiunge il dettaglio fine dell'altra: bordi e forme piccole. <span class="set">Dim. dettagli</span> stabilisce quanto può essere grande un dettaglio, <span class="set">Dettagli</span> con quanta forza viene aggiunto.</td></tr>
+    <tr><td><b>Base</b></td><td>I due modelli scalano la profondità in modo diverso, quindi l'altra mappa viene prima adattata a quella base. In Mescola resta l'intervallo di profondità della mappa base; in Struttura + dettaglio la sua profondità generale.</td></tr>
+    <tr><td><b>Mix per profondità</b></td><td>Solo per Mescola. Invece di un solo valore, <span class="set">Mix vicino</span> per ciò che è vicino e <span class="set">Mix lontano</span> per ciò che è lontano, con passaggio a <span class="set">Divisione</span> (la profondità della mappa base, 1 il più vicino) su <span class="set">Morbidezza</span>. Per esempio i bordi più nitidi di VDA sulle persone in primo piano e lo sfondo più stabile di DepthCrafter.</td></tr>
+    <tr><td><b>Tieni bordi</b></td><td>Solo per Struttura + dettaglio. Tiene fuori dal dettaglio i grandi salti di profondità, come un contorno sullo sfondo, così non lasciano un alone accanto. 0 è la semplice sfocatura.</td></tr>
+    <tr><td><b>Limite dettagli %</b>, <b>Soglia rumore %</b></td><td>Solo per Struttura + dettaglio. Il limite attenua il dettaglio più grande di quella quota dell'intervallo, così la trama dei colori o il tremolio non sembrano un forte rilievo; la soglia minima scarta le ondulazioni più piccole della sua quota. 0 spegne ognuno.</td></tr>
+    <tr><td><b>Fascia bordi px</b></td><td>Prende l'altra mappa in una striscia lungo i bordi del fotogramma, che sfuma su quel numero di pixel. I puntini di DepthCrafter stanno lungo il bordo sinistro e quello superiore, e una striscia di 20-40 px li nasconde. <span class="set">Bordi fascia</span> sceglie sinistra e sopra, solo sinistra, o tutti e quattro. 0 è spento.</td></tr>
+    <tr><td><b>Levigatura</b></td><td>Solo per Struttura + dettaglio. Livella il dettaglio dell'altra mappa su quel numero di fotogrammi per lato, così il suo tremolio non passa. Si mediano solo i piccoli cambiamenti da un fotogramma all'altro, quindi un bordo in movimento non lascia scia. 0 è spento.</td></tr>
+    <tr><td><b>Punto di nero</b>, <b>Punto di bianco</b>, <b>Gamma</b></td><td>Livelli della mescola finita: la profondità che diventa la più lontana e la più vicina, e Gamma sopra 1 per avvicinare le profondità medie (sotto 1 per allontanarle).</td></tr>
+    <tr><td><b>Allinea</b></td><td><b>Per clip</b>: un solo adattamento per tutta la clip, stabile. <b>Per fotogramma</b>: si riadatta man mano, ammorbidito su circa mezzo secondo, per inquadrature dove l'intervallo cambia. <b>Off</b>: le mappe così come sono.</td></tr>
+    <tr><td><b>Dimensione uscita</b></td><td>La dimensione della mappa più grande, o di quella di DepthCrafter o di VDA. Splatting la adatta alla propria.</td></tr>
+  </table>
+  <p>L'<b>Anteprima</b> mostra un fotogramma come DepthCrafter | VDA | Blend, con la mappa adattata segnata; scegli la clip e scorri fino al fotogramma. La prima volta che guardi una clip si misura l'adattamento, e serve un attimo; poi ogni fotogramma e ogni impostazione si vede subito. <span class="btn">Fondi tutte</span> mescola tutte le clip elencate, <span class="btn">Fondi questa clip</span> quella nell'anteprima; la scheda Mappa di profondità della console mostra l'avanzamento.</p>
+  <p>Spunta <span class="set">Impostazioni proprie</span> accanto alla clip nell'anteprima per darle impostazioni sue: il pannello dice allora <b>Blend: solo &lt;clip&gt;</b> e cambia solo quella, mentre le altre tengono quelle comuni. L'elenco le segna <i>(impostazioni proprie)</i>, e togliendo la spunta la clip torna alle impostazioni comuni. Stanno in <code>blend_clips.json</code> nella cartella delle mappe. L'altra mappa è sempre comune.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="splatting">
+  <h2><span class="num">8</span> Splatting <a class="anchor" href="#splatting">#</a></h2>
+
+  <p>Lo <b>Splatting</b> trasforma ogni clip e la sua mappa di profondità nella vista del secondo occhio. Ogni pixel si sposta di lato secondo quanto è vicino: le cose vicine si muovono molto, quelle lontane quasi per niente. <b>È qui che si fa il grosso del lavoro sull'effetto 3D</b>: quanto è profondo il 3D, dove sta lo schermo, quanto sono puliti i bordi, e gli effetti speciali.</p>
+
+  <table class="keys">
+    <tr><td><b>Legge</b></td><td>Le clip finite da DepthCrafter (nella cartella <code>finished</code> di Source) e le loro mappe dalla cartella DepthMaps. Ogni mappa deve avere il nome della sua clip più <code>_depth</code>.</td></tr>
+    <tr><td><b>Scrive</b></td><td>Nella cartella Splats del capitolo: un risultato a piena dimensione in <code>hires</code> e una copia più piccola in <code>lowres</code> per l'Inpainting. In entrambi restano <b>buchi</b> dove lo spostamento ha scoperto qualcosa che la camera non ha mai visto; poi li riempie l'Inpainting.</td></tr>
+    <tr><td><b>Per clip</b></td><td>Le impostazioni scelte per una clip si possono salvare con lei in un piccolo file <b>sidecar</b> (<a href="#splat-sidecars">8f</a>), così ogni clip può avere il suo 3D.</td></tr>
+  </table>
+
+  <div class="tip"><b>Avvio rapido</b><span>Scegli il capitolo e clicca l'anteprima per caricare la prima clip. Metti gli occhiali rosso/ciano (l'anteprima mostra un anaglifo), imposta la <span class="set">Disparità</span> per quanto deve sembrare profondo e la <span class="set">Convergenza</span> per dove sta lo schermo, premi <span class="btn">Crea sidecar</span> e passa alla clip successiva. Quando ogni clip è a posto, premi <span class="btn">Avvia</span>.</span></div>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/13_splat_page.webp" alt="La pagina Splatting con una clip nell&#x27;anteprima">
+      <span class="marker" style="left:0.9%;top:8.7%">1</span>
+      <span class="marker" style="left:18.6%;top:16.1%">2</span>
+      <span class="marker" style="left:0.9%;top:16.1%">3</span>
+      <span class="marker" style="left:0.9%;top:31.1%">4</span>
+      <span class="marker" style="left:18.7%;top:76.3%">5</span>
+      <span class="marker" style="left:50.5%;top:76.3%">6</span>
+      <span class="marker" style="left:82.3%;top:16.1%">7</span>
+      <span class="marker" style="left:82.3%;top:33.4%">8</span>
+      <span class="marker" style="left:26.2%;top:92.8%">9</span>
+    </div></div>
+    <figcaption><b>1</b> Cartelle · <b>2</b> l'anteprima · <b>3</b> Risoluzione di lavoro · <b>4</b> Splatting e uscita · <b>5</b> Preparazione della mappa di profondità (Allineamento bordi) · <b>6</b> Proiezione stereo · <b>7</b> Effetti speciali · <b>8</b> Prossimi lavori · <b>9</b> Avanzamento, che mostra la clip.</figcaption>
+  </figure>
+
+  <!-- ---------------------------------------------------------------------- -->
+  <h3 id="splat-folders">8a &nbsp;Cartelle ed elenco delle clip</h3>
+  <p>Con un capitolo scelto, le cartelle si compilano da sole. Sotto le caselle ci sono <span class="btn">Opzioni di codifica…</span> (come si salvano i risultati, <a href="#splat-output">8g</a>), i pulsanti <b>8 bit / 10 bit</b> che lo impostano con un clic, e <span class="set">Multi-mappa</span> (<a href="#splat-sidecars">8f</a>).</p>
+  <p>Il pulsante di importazione prende il nome dalla scheda che ha creato le mappe per ultima: <span class="btn">Importa da DepthCrafter</span>, <b>DVD</b>, <b>VDA</b> o <b>Editor profondità</b>. Con un progetto aperto compila ogni cartella della fase, uscita compresa, da un capitolo di quel progetto; senza, prende le cartelle di quell'ultimo lavoro.</p>
+  <p><b>Prossimi lavori</b> elenca le clip del capitolo. Una clip già passata per lo splatting mostra il suo splat, buchi compresi, al posto della sorgente. Clicca una clip per caricarla nell'anteprima; clic destro per <b>Splat subito di questa clip</b>, <b>Riesegui in DepthCrafter</b>, <b>Riesegui con <a href="#vda">Video Depth Anything</a></b>, <b>Riesegui con <a href="#dvd">DVD</a></b> o <b>Riesegui con <a href="#h3">H3</a></b> (vedi <a href="part4.html">Prossimi lavori</a>).</p>
+  <figure class="shot" style="max-width:420px">
+    <div class="frame"><div class="canvas"><img src="../shots/16_splat_queue.webp" alt="Prossimi lavori"></div></div>
+    <figcaption>Ogni clip mostra un'immagine, la durata e due barre che si riempiono man mano che si creano i risultati a piena dimensione (H) e ridotti (L).</figcaption>
+  </figure>
+  <ul>
+    <li>Le <b>caselle di spunta</b> scelgono le clip; quella sopra l'elenco le spunta tutte, o le toglie. Le icone accanto agiscono sulle clip spuntate: il fulmine (<span class="btn">Elabora selezionate</span>) converte solo quelle; la cartella (<span class="btn">Sposta tra i finiti</span>) le sposta in <code>finished</code> senza convertirle, per quelle che hai deciso di non usare.</li>
+    <li><b>Piccole etichette</b> su una clip mostrano cosa ha di impostato: un sidecar, la spinta pop-out, i fotogrammi chiave, l'uscita dalla cornice, la pioggia (tre trattini azzurri), una mappa corretta nell'Editor profondità (una matita), una mappa creata da <a href="#vda">Video Depth Anything</a> (<b>VDA</b>), da <a href="#dvd">DVD</a> (<b>DVD</b>) o da <a href="#h3">H3</a> (<b>H3</b>), una maschera di testo salvata (una <b>T</b>), o un oggetto tolto con Cancella dalla clip (un cerchio viola barrato, che compare anche nell'elenco di Unione, dove Rimetti lo riporta). Quella del sidecar sta accanto alle barre, le altre su una riga sotto il nome, quindi una riga che ne ha è un po' più alta. Una legenda sotto l'elenco le spiega.</li>
+    <li><span class="btn">Avvia</span> converte tutte le clip dell'elenco; <span class="btn">Singola</span>, nel menu <span class="btn">…</span>, solo quella nell'anteprima. Per convertirne alcune, spuntale e premi <span class="btn">Elabora selezionate</span>. <span class="btn">Crea sidecar</span> / <span class="btn">Aggiorna sidecar</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) sta subito a sinistra di Avvia.</li>
+    <li>L'<b>Avanzamento</b> è una riga: l'anello è il gruppo, la barra la clip, con il tempo rimasto. Con più di una clip dice anche quanto manca all'intero gruppo e quando dovrebbe finire: <i>Gruppo 10 min · 12:25</i>.</li>
+    <li><span class="set">Riprendi</span> (in Proiezione stereo): le clip finite si spostano in <code>finished</code>, così se fermi e riavvii, il gruppo riprende con le altre. Lascialo acceso.</li>
+  </ul>
+
+  <!-- ---------------------------------------------------------------------- -->
+  <h3 id="splat-preview">8b &nbsp;L'anteprima</h3>
+  <p>L'anteprima mostra un fotogramma della clip esattamente come verrà convertito, e si aggiorna mentre cambi le impostazioni. È disegnata a 10 bit e letta come il video finito, quindi le sfumature corrispondono al risultato. Ha due viste, <span class="set">Fronte</span> e <span class="set">Indietro</span>: <b>clicca l'immagine per passare dall'una all'altra</b>, o afferra il bordo sinistro o destro e trascinalo per girarla a mano (se lasci prima della metà torna indietro). Tutte le viste, cosa mostrano e a cosa servono: <a href="appendices.html#views">Appendice D</a>.</p>
+  <ul>
+    <li><b>Anaglifo Dubois</b> (la vista davanti consueta) è un 3D rosso/ciano: metti gli occhiali rosso/ciano per giudicare la profondità su qualsiasi schermo. Tra le altre scelte ci sono il semplice affiancato, gli occhi incrociati, un <b>Wigglegram</b> che oscilla tra i due occhi, la mappa di profondità e <b>Risultato splat</b>: il nuovo occhio da solo (la vista dietro consueta).</li>
+    <li><b>3D senza occhiali</b> richiede un monitor 3D senza occhiali con la piattaforma SR di Leia (per esempio l'Odyssey 3D di Samsung), con la finestra di Studio su quello; se manca, la voce è in grigio e il suggerimento dice cosa serve (le avvertenze: <a href="appendices.html#views-glasses">Appendice D</a>). Solo l'immagine diventa 3D, con ogni occhio a piena risoluzione; il resto della finestra resta com'è. Il 3D segue i tuoi occhi quando non gira niente. Durante un lavoro mantiene l'ultimo fotogramma e la fotocamera che segue gli occhi resta spenta. Se scegli un'altra vista, fotocamera e lente 3D si spengono. Spunta <span class="set">Continua a seguire</span> (accanto alla vista, quando è scelto 3D senza occhiali) per tenere accesa la fotocamera tra una clip e l'altra ed entrando e uscendo dall'anteprima completa, così il 3D non deve ritrovarti ogni volta. Si spegne comunque da sola quando parte un lavoro, in un'altra scheda o vista, e quando Studio si chiude; dopo un lavoro torna insieme all'immagine 3D dal vivo.</li>
+    <li><b>Meta Quest</b> mostra l'anteprima in un visore Meta Quest, su uno schermo da cinema che puoi ingrandire da un monitor a una sala, ogni occhio a piena risoluzione. Collega il visore con Quest Link (cavo), Air Link o Virtual Desktop, scegli la vista e indossa il visore quando l'anteprima lo chiede. Sopra Studio si apre allora una finestra <b>Controlli del visore</b> con i controlli della pagina (le impostazioni, gli effetti speciali e l'elenco delle clip), che nel visore fluttua su un pannello di vetro davanti a te, con una scelta di sfondi scuri a 360° intorno: usala con il mouse come al solito; i controller spostano e ridimensionano soltanto il pannello e lo schermo. Sotto i controlli, l'<b>indicatore di divergenza</b> dice quanto oltre lo schermo possono seguire i tuoi occhi a quella dimensione, e se lo sfondo della clip ci rientra. Tutto il resto: <a href="appendices.html#views-quest">Appendice D</a>.</li>
+    <li><b>Controlli su un secondo monitor</b>: nell'anteprima completa, <span class="btn">Apri controlli</span> accanto alla X sposta i controlli della pagina in una finestra a parte: le impostazioni, gli effetti speciali e l'elenco delle clip, con il cursore dei fotogrammi, la riproduzione e le viste Davanti / Dietro in alto, e in Splatting anche <span class="set">Mirino</span> con Bianco e Multiplo, e <span class="btn">Aggiorna sidecar</span> sotto Proiezione stereo. Si apre su un monitor dove l'anteprima non c'è, se esiste, e puoi trascinarla su qualsiasi altro; la prossima volta si riapre lì. Tutto funziona come nella pagina, tasti compresi, e <b>Scegli convergenza</b> si sceglie sull'immagine a schermo intero (un pulsante laterale del mouse assegnato a questo lo fa con un clic, con o senza questa finestra). <kbd>Esc</kbd> al suo interno rimette a posto i controlli e lascia l'immagine a schermo intero; <kbd>F11</kbd> chiude entrambe. Unione ha lo stesso pulsante.</li>
+    <li><b>Anteprima completa</b>: l'icona a schermo intero nell'angolo in alto a destra dell'anteprima (o <kbd>F11</kbd>) la mostra a tutto schermo, per guardarla su una TV o un monitor 3D. La prima volta si apre sullo schermo dove sta Studio; spostala su un altro con <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> e da lì in poi si aprirà su quello. Con <b>3D senza occhiali</b> rivolto verso di te, è la sua immagine a essere in 3D finché è aperta; quando la chiudi, il 3D torna a quella della pagina. <kbd>Esc</kbd> o <kbd>F11</kbd> la chiude, come la <b>X</b> nell'angolo in alto a destra. La X e un <b>cursore dei fotogrammi</b> in basso compaiono per un attimo all'apertura e di nuovo ogni volta che muovi il mouse (anche in 3D senza occhiali, sopra l'immagine 3D); i tasti di riproduzione funzionano come nella pagina. In Splatting, sotto il cursore fluttuano le manopole <b>Convergenza</b>, <b>Disparità (Forza profondità)</b> e <b>Gamma</b>, così regoli il 3D mentre guardi. Sono le manopole della pagina: i fotogrammi chiave agiscono allo stesso modo.</li>
+    <li>Per spostarti ci sono il cursore dei fotogrammi, <span class="btn">‹ Prec</span> / <span class="btn">Succ ›</span> (clip), riproduzione e avanti veloce. Tasti: <kbd>←</kbd> <kbd>→</kbd> un fotogramma (<kbd>Shift</kbd> per 10), <kbd>↑</kbd> <kbd>↓</kbd> la clip precedente o successiva, <kbd>Space</kbd> riproduci.</li>
+    <li>Doppio clic per ingrandire un punto, e ancora per rivedere tutto il fotogramma; ingrandisce anche la rotellina, e così un pizzico sul touchpad (o <kbd>Ctrl</kbd>+rotellina), tanto quanto si muovono le dita. Un pizzico fuori dall'anteprima cambia invece la scala dell'interfaccia. Due dita di lato sull'anteprima scorrono i fotogrammi, come il cursore. Per spostare un'immagine ingrandita senza premere il touchpad, attiva in Windows <b>Tocca due volte e trascina per selezionare più elementi</b> (Impostazioni &gt; Bluetooth e dispositivi &gt; Touchpad &gt; Tocchi), poi tocca due volte e scorri. <span class="set">Scala anteprima</span> imposta la dimensione: <b>Adatta</b> (la prima scelta, quella con cui Studio parte) riempie lo spazio dell'anteprima e lo tiene pieno quando cambiano finestra o clip, fino al 250%; scegli una percentuale, o ingrandisci con la rotellina o il doppio clic, per fissare una dimensione (un doppio clic su un'immagine ingrandita torna ad Adatta). <span class="set">Luminosità</span> schiarisce le scene scure (doppio clic o clic destro per tornare a 1.0), e <span class="set">Mirino</span> segna il centro dello schermo, utile per la convergenza. In 3D senza occhiali è disegnato in entrambi gli occhi, quindi sta alla profondità dello schermo. Niente di tutto questo cambia i file salvati.</li>
+  </ul>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/14_splat_holes.webp" alt="Risultato splat con i buchi evidenziati"></div></div>
+    <figcaption><b>Risultato splat</b> con <span class="set">Evidenzia fori</span> acceso (e il 3D aumentato per farli vedere). Le bande colorate accanto ai tre sono i buchi: punti che il secondo occhio vede e la camera non ha mai visto. L'Inpainting li dipinge.</figcaption>
+  </figure>
+
+  <!-- ---------------------------------------------------------------------- -->
+  <h3 id="splat-depth">8c &nbsp;L'aspetto 3D</h3>
+  <p><b>Proiezione stereo</b> imposta il 3D vero e proprio:</p>
+  <ul>
+    <li><span class="set">Disparità</span> (Forza profondità): quanto è forte il 3D. Più alta dà più profondità, ma anche buchi più grandi da riempire, e valori molto alti affaticano gli occhi. Il pulsante <span class="btn">≈</span> accanto alle manopole misura quanto diventa forte davvero lungo la clip.</li>
+    <li><span class="set">Convergenza</span>: dove sta lo schermo nella scena. <b>1.0</b> mette tutto dietro lo schermo, come guardando da una finestra; valori più bassi portano le cose verso di te, e <b>0.0</b> fa uscire tutto. <b>0.8</b> è un buon inizio. <span class="btn">Scegli convergenza</span> (o <kbd>C</kbd>) la imposta indicando: clicca la parte dell'immagine che vuoi sullo schermo e la convergenza ci va. Con i fotogrammi chiave, sceglila di nuovo dove l'inquadratura cambia, per una convergenza che segue l'azione.</li>
+    <li><span class="set">Gamma</span>: rimodella le distanze medie. Sopra 1.0 le avvicina, sotto 1.0 le allontana.</li>
+    <li><span class="set">Pop-out</span>: più uscita per ciò che sta davanti allo schermo, lasciando il resto della scena dov'è. Tutto ciò che è sullo schermo o dietro resta esattamente fermo, i soggetti appena davanti si muovono appena, e le cose più vicine ricevono l'extra per intero. È distribuito su tutta la parte anteriore della scena, quindi piega i contorni molto meno della spinta pop-out a parità di uscita. Arriva a <b>60</b>, nelle stesse unità della disparità. Si salva con la clip e accetta fotogrammi chiave.</li>
+    <li><span class="set">Largh. bordo</span> e <span class="set">Bil. bordo</span> (visibili con <span class="set">Impostazioni bordi</span>): bordi neri ai lati del fotogramma, così ciò che esce non viene tagliato dal bordo dello schermo. L'impostazione <span class="set">Bordo</span> in Impostazioni di splatting e uscita può calcolarli per te (<b>Auto base</b>, <b>Auto avanz.</b>).</li>
+    <li><span class="set">Due occhi</span> costruisce entrambi gli occhi dal tuo video e divide lo spostamento tra loro, così ognuno ha buchi più piccoli. <span class="set">Gira</span> specchia una clip dove le cose vanno da sinistra a destra; Unione la rigira alla fine.</li>
+  </ul>
+  <p><b>Preparazione della mappa di profondità</b> (Allineamento bordi) sistema la mappa di profondità prima di costruire il 3D, così i suoi bordi coincidono con quelli degli oggetti e i contorni non tremolano:</p>
+  <ul>
+    <li><span class="set">Dilata X / Y</span> (Espandi X / Y) allarga nella mappa i contorni degli oggetti vicini, così il loro bordo 3D copre l'oggetto intero (sotto 0 li restringe).</li>
+    <li><span class="set">Sfoca X / Y</span> ammorbidisce i bordi di profondità, levigando contorni frastagliati o tremolanti. Troppo li rende molli.</li>
+    <li><span class="set">Dilata sx</span> (Espandi sinistra), <span class="set">Sfoca sx</span> e <span class="set">Mix sfoc. sx</span> fanno lo stesso solo per i bordi rivolti a sinistra. Dilata sinistra sotto 0 restringe i bordi sinistri, quindi dopo un Dilata X puoi ritirare il lato sinistro e tenere il destro.</li>
+  </ul>
+
+  <!-- ---------------------------------------------------------------------- -->
+  <h3 id="splat-fx">8d &nbsp;Effetti speciali e fotogrammi chiave</h3>
+  <figure class="shot" style="max-width:360px;float:right;margin:4px 0 12px 20px">
+    <div class="frame"><div class="canvas"><img src="../shots/15_splat_fx.webp" alt="Effetti speciali, tutti e tre aperti"></div></div>
+    <figcaption>Effetti speciali: spinta pop-out, fotogramma chiave e uscita dalla cornice aperti.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Spinta pop-out</b>: usa prima la manopola <span class="set">Pop-out</span> di Proiezione stereo (8c), per un miglioramento pulito degli elementi in primo piano. La spinta è pensata per lavorare insieme a quella manopola e creare un'uscita "dritta in faccia" quando da sola non basta. Spinge più fuori dallo schermo solo ciò che è più vicino di una profondità stabilita, e rischia di più di deformare i bordi degli oggetti. <span class="set">Forza</span> (fino a 60, nelle stesse unità della disparità) la accende; <span class="set">Soglia</span> stabilisce quanto vicino deve essere qualcosa, e <span class="set">Curva</span> con quanta rapidità cresce.</li>
+    <li><b>Chiave</b> fa cambiare le impostazioni a metà clip. Regola tutto in un fotogramma e premi <span class="btn">Aggiungi chiave statica</span> (i valori restano da lì fino al fotogramma chiave successivo) o <span class="btn">Aggiungi chiave dinamica</span> (i valori scivolano verso questi da quello precedente); vai avanti e ripeti. Prima del primo fotogramma chiave la clip mantiene le sue impostazioni, quindi uno a metà cambia le cose solo da lì in poi. Quando una clip ha fotogrammi chiave, le manopole mostrano i valori al fotogramma in cui sei, anche durante la riproduzione. Girare una manopola su un fotogramma chiave cambia quello. Girarla dopo il primo, su un fotogramma che non ne ha, ne aggiunge lì uno dinamico, con la tua modifica e le altre manopole com'erano mostrate (prima del primo cambia l'impostazione della clip); <span class="btn">Cancella attuale</span> lo toglie. <br>Il <b>modellatore</b> sotto i pulsanti dei fotogrammi chiave stabilisce <i>come</i> i valori scivolano in un fotogramma chiave dinamico. Porta l'indicatore nel tratto che finisce lì, poi scegli una <span class="set">Forma</span>: <b>Lineare</b> (una rampa costante, come prima), <b>Accelera</b>, <b>Rallenta</b> o <b>Accelera e rallenta</b>; un LFO, cioè <b>Sinusoide</b>, <b>Triangolo</b>, <b>Quadra</b>, <b>Dente di sega</b> o <b>Casuale</b>, che oscilla avanti e indietro tra gli aspetti dei due fotogrammi chiave per <span class="set">Cicli</span> oscillazioni prima di arrivare; o <b>Personalizzato</b>. Nel grafico il basso è il fotogramma chiave precedente, l'alto questo, e la linea l'indicatore. Per quella personalizzata, clicca per aggiungere un punto, trascina per spostarlo, clic destro o doppio clic per toglierlo. Passa il mouse su un tratto della linea per la sua maniglia arancione: trascinala su o giù per piegarlo, a sinistra o a destra per spostare la piega; doppio clic per raddrizzarlo. Ogni forma arriva esattamente al fotogramma chiave, e si salva con esso nel sidecar.</li>
+    <li><b>Fuori cornice</b> aggiunge bande nere che gli oggetti vicini possono superare, per un effetto di uscita dalla cornice. <span class="set">Altezza bande</span> imposta le bande (i pulsanti <span class="set">Formato bande</span> corrispondono ai formati comuni), e <span class="set">Soglia uscita</span> quanto vicino deve essere qualcosa per superarle.</li>
+  </ul>
+  <div class="careful" style="clear:both"><b>Una scena alla volta</b><span>Gli effetti speciali sono pensati per una sola inquadratura. Salvali nel sidecar della clip e riporta la forza o la dimensione delle bande a 0 per la clip successiva. Chiudere una sezione la nasconde soltanto; finché agisce, il titolo dice <b>attivo</b>.</span></div>
+
+  <h4 id="splat-particles">Pioggia</h4>
+  <figure class="shot" style="max-width:340px;float:right;margin:4px 0 12px 20px">
+    <div class="frame"><div class="canvas"><img src="../shots/23_splat_particles.webp" alt="La sezione Pioggia, aperta"></div></div>
+    <figcaption>Pioggia, aperta.</figcaption>
+  </figure>
+  <p>DepthCrafter fatica a riconoscere la pioggia, quindi in uno splat normale la pioggia segue la forma di ciò davanti a cui cade: le gocce si spostano con il muro, non davanti. <b>Pioggia</b> toglie la pioggia da ogni fotogramma usando quelli vicini, sposta la scena senza di essa, poi sposta la pioggia da sola, a profondità sue, e la riaggiunge a entrambi gli occhi. (Quasi tutte le altre particelle — neve, scintille, polvere — DepthCrafter le coglie da solo; è attraverso la pioggia che vede.) Passano per la stessa disparità, convergenza, pop-out e spinta pop-out della scena, quindi le gocce più vicine escono come gli oggetti più vicini. Tutto si salva con la clip, e una clip con la pioggia accesa mostra tre trattini azzurri in Prossimi lavori una volta salvato il suo sidecar. La pioggia va regolata scena per scena, quindi la Modalità principiante la nasconde.</p>
+  <figure class="shot pair stack" style="clear:both">
+    <div class="frame"><div class="canvas"><img src="../shots/30_rain_off.webp" alt="Pioggia spenta"></div>
+      <span class="label">Pioggia spenta</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/30_rain_on.webp" alt="Pioggia accesa"></div>
+      <span class="label">Pioggia accesa</span></div>
+    <figcaption>Una strada sotto la pioggia nell'anteprima 3D senza occhiali / anaglifo Dubois (camera fissa, acquazzone, davanti). Con la pioggia spenta i trattini fanno parte dell'immagine e prendono la profondità della strada e dei muri davanti a cui cadono; accesa, si staccano dalla scena e tornano davanti ad essa, su strati propri.</figcaption>
+  </figure>
+  <ul>
+    <li><b>L'interruttore</b> accende o spegne la pioggia per la clip. Accanto c'è la <b>camera</b>: <b>In movimento</b> allinea prima i fotogrammi vicini a ciascuno (qualsiasi inquadratura in cui si muovono camera o persone); <b>Statico</b> è per una camera ferma, più semplice e un po' più pulita.</li>
+    <li><span class="set">Scenario</span>: <b>Acquazzone</b> per trattini nitidi, come un temporale o un acquazzone illuminato; <b>Morbida (fuori fuoco)</b> per una pioggia larga e tenue, nei primi piani o con poca profondità di campo; <b>Foschia (fitta e fine)</b> per un velo fitto di pioggia sottile in una foschia in controluce. Gli ultimi due rendono meglio con la camera in movimento.</li>
+    <li><span class="set">Posizione</span>: dove vanno le gocce in profondità. <b>Davanti</b> le mette su piani che vanno dal centro della scena verso di te, uguali in tutto il fotogramma: pioggia nell'aria tra te e la scena. <b>Sul posto</b> mette ciascuna alla profondità della scena in quel punto, un po' sollevata secondo il suo strato: la pioggia lontana resta con ciò che ha dietro invece di galleggiare davanti.</li>
+    <li><span class="set">Ogni direzione</span>: per la pioggia che non cade in una sola direzione, guardando in su o quando viene verso l'obiettivo. Più lento.</li>
+    <li><span class="set">Escludi cavi e linee</span> (acceso di norma): le cose lunghe, sottili e chiare che attraversano il fotogramma — fili, cavi, corde, il bordo di un marciapiede — restano con la scena.</li>
+    <li><span class="set">Escludi luci</span> (acceso di norma): lampade, finestre illuminate e insegne restano con la scena. Quando la camera si muove, una luce cade un po' spostata nei fotogrammi vicini, e ciò che avanza può passare per una goccia; sopra una luce o subito intorno non si prende pioggia. (La protezione qui non aiuta: protegge solo ciò che ti è vicino.)</li>
+    <li><span class="set">Gocce larghe</span> (spento di norma; per acquazzone e pioggia morbida): prende anche le gocce grandi e sfocate vicine all'obiettivo — trattini morbidi troppo larghi per lo scenario, che altrimenti escono a pezzi — intere, con un bordo morbido, insieme ai trattini sottili.</li>
+    <li><span class="set">Protezione</span>: non prende pioggia dove la scena è vicina, come le persone sotto la pioggia, i cui riflessi in movimento sui vestiti possono sembrare pioggia. 0 è spento.</li>
+    <li><span class="set">Allarga</span>: allarga (+) o restringe (−) i ritagli, in pixel a 1080p. Allargati, comprendono l'alone e le punte, ma mai più luce di quanta ne ha il fotogramma, quindi non restano bordi scuri nella scena; ristretti, i loro bordi restano dipinti sulla scena.</li>
+    <li><span class="set">Profondità</span>: con quanta forza le gocce ricevono una profondità propria. <b>0</b> lascia ciascuna alla profondità della scena in quel punto, come con la pioggia spenta; <b>1</b> è la collocazione completa (davanti: la più vicina sta un'intera profondità di scena davanti alla parte più vicina della scena).</li>
+    <li><span class="set">Quantità</span>: con quanta forza tornano: 1 com'erano, meno per diradarle, di più per farle risaltare.</li>
+    <li><span class="set">Livelli</span>: su quanti piani di profondità sono distribuite (da 1 a 10). La pioggia si divide per lunghezza dei trattini, i più lunghi sul piano più vicino.</li>
+    <li><span class="set">Uscita</span>: pop-out in più solo per la pioggia, nelle stesse unità: le gocce più vicine lo ricevono tutto, gli strati più lontani meno, la scena niente.</li>
+    <li>Il pulsante <span class="btn">≡</span> accanto alla camera apre i controlli degli strati: <span class="set">Ampiezza</span>, la distanza tra gli strati (1 com'era; meno li avvicina al piano più vicino, 0 li mette tutti lì, di più li allontana, fino al doppio); <span class="set">Spaziatura</span>, come si dividono quella distanza (1 uniforme, di più li addensa verso il piano più vicino, di meno verso il più lontano); e <span class="set">Convergenza</span>, il piano dello schermo proprio della pioggia rispetto a quello della scena (0 quello della scena; + la allontana, − la porta fuori, mentre la scena resta dov'è). Con la collocazione sul posto, la distanza stabilisce quanto gli strati si staccano dalla superficie.</li>
+  </ul>
+  <figure class="shot pair wide" style="clear:both">
+    <div class="frame"><div class="canvas"><img src="../shots/31_rain_anydir_off.webp" alt="Ogni direzione spento"></div>
+      <span class="label">Ogni direzione spento</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/31_rain_anydir_on.webp" alt="Ogni direzione acceso"></div>
+      <span class="label">Ogni direzione acceso</span></div>
+    <figcaption>Pioggia che viene verso una camera che la guarda dall'alto: i trattini puntano ovunque, quindi la ricerca normale, per pioggia che cade in una direzione, ne perde la maggior parte. Con <span class="set">Ogni direzione</span> spento restano con la strada, dietro lo schermo; acceso, vengono trovati ed escono davanti ad essa.</figcaption>
+  </figure>
+  <div class="note" style="clear:both"><b>Controllare cosa prende</b><span>L'anteprima mostra esattamente ciò che viene preso: spegni e riaccendi la pioggia per confrontare.</span></div>
+
+  <!-- ---------------------------------------------------------------------- -->
+  <h3 id="splat-fix">8e &nbsp;Sistemare le zone difficili</h3>
+  <ul>
+    <li><span class="btn">Raggio riempimento</span> fa arrivare più lontano, dalla parte dello sfondo, i buchi che scegli, così l'inpainter ridipinge anche il muro accanto. Usalo quando un buco si apre appena dentro un bordo sfocato e il riempimento esce come una striscia scura lì accanto. Aiuta anche Inpainting V2 quando inventa capelli, orecchie o altro vicino a qualcuno. Quattro strumenti: <span class="set">Scegli per profondità</span>, clicca il buco e vengono presi tutti i buchi creati da qualcosa a quella profondità, per tutta la lunghezza e in ogni fotogramma, niente alle altre profondità (<span class="set">Tolleranza prof.</span> stabilisce quanto vicino conta); <span class="set">Riquadro</span>, solo i buchi dentro un riquadro che metti tu (la sua <span class="set">Tolleranza prof.</span>, spenta a 0, esclude i buchi creati da ciò che sta dietro la cosa più vicina nel riquadro); e <span class="set">Blocca</span>, una zona dove l'estensione non può entrare. <span class="set">Segui persona</span> è per i buchi intorno a una persona: cliccala (clic destro su ciò che non è lei), poi premi <span class="btn">Segui persona</span>. SAM 3 la segue per tutta la clip e si estendono solo i suoi buchi. <span class="btn">Nuova persona</span> ne aggiunge un'altra, <span class="btn">Cancella clic</span> ricomincia i clic e <span class="btn">Segui di nuovo</span> rifà il tracciamento dopo una modifica. Serve SAM 3 (<a href="part3.html#sam3">Parte 3</a>). <span class="set">Raggio</span> è di quanti pixel, su 1920 di larghezza. Trascina un riquadro per spostarlo e il suo angolo giallo per ridimensionarlo. Con <span class="set">Fotogrammi chiave</span> acceso, ogni fotogramma chiave tiene i suoi riquadri e le sue scelte, e <span class="set">Scivola</span> li sposta gradualmente da quello precedente. L'anteprima principale mostra l'estensione quando la finestra è chiusa. Immagine e profondità non cambiano. La riceve solo lo splat a bassa risoluzione (quello che legge l'inpainter): se si crea anche quello, lo splat ad alta risoluzione conserva i buchi originali, quindi Unione usa l'inpaint solo lì e l'immagine vera copre la striscia in più, insieme a ciò che l'inpainter ha disegnato al suo bordo. Se fai solo l'alta risoluzione, l'estensione la riceve quella.</li>
+    <li><span class="btn">Rileva testo</span> maschera sottotitoli e scritte impressi nel video, così restano piatti e leggibili invece di deformarsi nel 3D. Vedi sotto.</li>
+    <li><span class="btn">Modifica mappa</span> apre la clip nell'Editor profondità, per correggere a mano la profondità di un oggetto (Parte 3).</li>
+  </ul>
+
+  <h4 id="detect-text">Rilevare il testo</h4>
+  <p>Carica la clip nell'anteprima e premi <span class="btn">Rileva testo</span>. Si apre una finestra sullo stesso fotogramma.</p>
+  <figure class="shot pair wide">
+    <div class="frame"><div class="canvas"><img src="../shots/32_detect_text.webp" alt="L&#x27;immagine"></div>
+      <span class="label">L'immagine</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/32_detect_text_mask.webp" alt="Solo la maschera"></div>
+      <span class="label">Maschera spuntata</span></div>
+    <figcaption>Rilevamento del testo su un titolo: un riquadro disegnato intorno alla scritta e due selezioni che coprono i fotogrammi in cui compare (0–41 e 42–83). Spunta <span class="set">Maschera</span> per vedere solo ciò che resterà piatto: qui le lettere, pulite, e niente della città dietro. Togli la spunta per tornare all'immagine.</figcaption>
+  </figure>
+  <ol>
+    <li><b>Disegna un riquadro</b> dove sta il testo. Si rileva solo il testo al suo interno.</li>
+    <li><b>Regola cosa conta come testo</b> con <span class="set">Nucleo</span> e <span class="set">Bordo</span> (e <span class="set">Rifinisci</span>), guardando la maschera sull'immagine. <span class="btn">Zoom rettang.</span> ingrandisce il riquadro.</li>
+    <li><b>Imposta i fotogrammi.</b> Vai al primo fotogramma con il testo e premi <span class="btn">Imposta inizio</span> (o <kbd>I</kbd>), poi all'ultimo e premi <span class="btn">Imposta fine</span> (o <kbd>O</kbd>). Il cursore va di un fotogramma alla volta e l'intervallo vi è segnato.</li>
+    <li>Premi <span class="btn">Salva</span>. Studio scrive la maschera come video accanto alla clip (<code>&lt;clip&gt;_submask.mp4</code>), e da lì in poi Splatting la usa. Il video della maschera non viene mai trattato come una clip.</li>
+  </ol>
+  <ul>
+    <li><b>Più scritte in una clip?</b> Premi <span class="btn">+ Aggiungi</span> per ognuna. Ogni selezione ha i suoi fotogrammi, il suo riquadro e le sue regolazioni; clicca la sua etichetta per modificarla. <span class="btn">Salva</span> le mette tutte nell'unica maschera.</li>
+    <li><b>Il testo che appare o svanisce gradualmente</b> smette di essere rilevato mentre sfuma. Trova un fotogramma dove è preso bene e premi <span class="btn">Blocca qui</span>: la maschera di quel fotogramma si usa, a piena forza, per tutta la selezione. Cliccalo di nuovo per sbloccarla.</li>
+    <li><b>Tanto testo, come i titoli di testa?</b> Quando l'elenco si allunga, premi <span class="btn">Appiattisci livelli</span>. Salva la maschera con tutte le selezioni fatte finora, poi le mette da parte: restano nella maschera, e le vedi ancora sull'immagine e come segni tenui sul cursore, ma escono dall'elenco. La selezione successiva parte da capo. Puoi farlo quante volte vuoi.</li>
+    <li><span class="btn">Togli</span> elimina la selezione attuale. Quando non ne resta nessuna, <span class="btn">Salva</span> diventa <span class="btn">Togli maschera</span> e toglie la maschera della clip.</li>
+    <li><span class="btn">Azzera tutto</span> (prima chiede) fa ricominciare la clip: si cancellano tutte le selezioni, gli intervalli, i blocchi e le impostazioni.</li>
+  </ul>
+  <p>Quando una clip ha una maschera salvata, in Splatting compaiono altre quattro manopole, accanto a dilatazione e sfocatura. Agiscono solo sul testo e si salvano con la clip:</p>
+  <ul>
+    <li><span class="set">Allarga testo</span> allarga la maschera di quei pixel (sotto 0 la restringe).</li>
+    <li><span class="set">Sfuma testo</span> ne sfuma il bordo, così il testo piatto si fonde con il 3D intorno.</li>
+    <li><span class="set">Pulisci testo</span> toglie dalla mappa di profondità la copia del testo fatta da DepthCrafter, riempiendola con lo sfondo intorno, così i suoi bordi deformati non sporgono dalla maschera. È quanto pulire oltre la maschera, in pixel; <b>0</b> è spento. Parti da <b>8-12</b> e alzalo se si vedono ancora bordi deformati intorno alle lettere.</li>
+    <li><span class="set">Conv. testo</span> stabilisce dove sta il testo in profondità: la sua convergenza, come scarto da quella della clip. A <b>0</b> è piatto sullo schermo. Sopra 0 lo porta dietro lo schermo, sotto 0 lo avvicina a te, come la manopola della convergenza muove la scena. Bastano valori piccoli.</li>
+  </ul>
+
+  <!-- ---------------------------------------------------------------------- -->
+  <h3 id="splat-sidecars">8f &nbsp;Sidecar e mappe multiple</h3>
+  <p>Un <b>sidecar</b> è un piccolo file salvato accanto alla mappa di profondità di una clip (finisce in <code>.fssidecar</code>) con le impostazioni proprie di quella clip: disparità, convergenza, bordi, effetti speciali, fotogrammi chiave. <span class="btn">Crea sidecar</span> accanto ad Avvia (poi <span class="btn">Aggiorna sidecar</span>) salva le impostazioni dell'anteprima per la clip mostrata. Quando il gruppo arriva a quella clip le usa, e così fanno le fasi successive.</p>
+  <p>È così che dai a ogni inquadratura il suo 3D: scorri le clip nell'anteprima, imposta ognuna, salva il suo sidecar, poi convertile tutte con <span class="btn">Avvia</span>.</p>
+  <p><span class="set">Multi-mappa</span> ti permette di tenere più versioni delle mappe in sottocartelle della cartella DepthMaps e di passare dall'una all'altra clip per clip, per confrontarle e scegliere la migliore.</p>
+
+  <!-- ---------------------------------------------------------------------- -->
+  <h3 id="splat-output">8g &nbsp;Uscita</h3>
+  <p><b>Risoluzione di lavoro</b> decide cosa viene creato:</p>
+  <ul>
+    <li><span class="set">Attiva Full-Res</span>: il risultato a piena dimensione, in <code>hires</code>. Inpainting e Unione lo usano per tenere nitida l'immagine finale.</li>
+    <li><span class="set">Attiva Lo-Res</span> (acceso fin dall'inizio, come la piena risoluzione): la copia più piccola su cui lavora l'Inpainting, in <code>lowres</code>, con <span class="set">Largh.</span> e <span class="set">Altezza</span> impostate sotto. Più grande conserva più dettaglio ma rallenta l'Inpainting. Il pulsante dei preset accanto funziona come quello di DepthCrafter, con le tue misure da <b>Impostazioni &gt; Splatting &gt; Risoluzioni personalizzate</b>: lo stesso editor, che propone quattro misure per ogni formato — alte 512, 640, 768 e 960, ognuna con la larghezza più vicina al formato — e accetta qualsiasi misura precisa che scrivi, in multipli di 16, adatti a entrambe le versioni dell'Inpainting. Se scrivi tu larghezza e altezza, tieni entrambi i numeri multipli di 16. È solo la dimensione a cui si crea il riempimento: poi l'Inpainting lo rimette sull'immagine a piena dimensione.</li>
+    <li><span class="set">Dimensione auto per la clip caricata</span> (spento finché non lo spunti): caricando una clip nell'anteprima compila larghezza e altezza della bassa risoluzione con la misura scelta per il suo formato (le scelte automatiche nello stesso editor delle Impostazioni; di norma 768 di altezza). In un gruppo, ogni clip di un altro formato lavora alla misura scelta per il suo, quindi un capitolo che cambia proporzioni ha la dimensione giusta per ogni clip.</li>
+    <li>Entrambe sono accese fin dall'inizio: lasciale così per la pipeline normale (la Modalità principiante lo fa per te). <span class="set">Solo uscita doppia</span>, anch'esso acceso fin dall'inizio, conserva solo ciò che serve all'Inpainting per l'occhio destro, per risparmiare spazio; <span class="set">ffmpeg</span> (acceso anche lui) decodifica le clip con FFmpeg, così i colori corrispondono a quelli di Resolve o VLC (un po' più lento).</li>
+    <li><span class="set">Batch</span>: quanti fotogrammi vanno insieme alla scheda grafica. Di più può essere più veloce ma richiede più memoria. <b>10</b> è un valore sicuro a piena dimensione; su una scheda da 16 GB resta entro circa 20 per la piena dimensione e circa 30 per quella ridotta.</li>
+    <li><span class="set">Modalità VRAM alta</span> (spento finché non lo spunti), per schede da 24-32 GB: un gruppo elabora più clip insieme, ognuna in un lavoro suo, così la scheda resta occupata. <span class="set">Lavori insieme</span> stabilisce quanti, da 2 a 4. Ogni lavoro richiede la memoria di una clip con le tue dimensioni del batch, più circa 1 GB suo. Ne parte uno, e un altro si aggiunge ogni volta che una clip finisce e la scheda ha posto, quindi una scheda troppo piena ne fa girare meno e la console lo dice. La pagina mostra l'avanzamento del gruppo e l'ultima clip avviata; la console le righe di ogni lavoro, con il nome della clip. Una clip singola e un rendering di prova vanno come al solito.</li>
+  </ul>
+  <figure class="shot" style="max-width:560px">
+    <div class="frame"><div class="canvas"><img src="../shots/35_splat_presets.webp" alt="Il menu dei preset della bassa risoluzione, aperto"></div></div>
+    <figcaption>Il pulsante dei preset della bassa risoluzione con una clip in 2.39:1: il menu offre solo le misure per il formato della clip caricata, con la scelta automatica segnata <i>auto</i> (1536×640, 0,4% più larga del formato vero). Sceglierne una compila larghezza e altezza.</figcaption>
+  </figure>
+  <figure class="shot" style="max-width:640px">
+    <div class="frame"><div class="canvas"><img src="../shots/35_settings_presets.webp" alt="Impostazioni, Splatting, Risoluzioni personalizzate"></div></div>
+    <figcaption><b>Impostazioni &gt; Splatting &gt; Risoluzioni personalizzate</b>: scegli una proporzione, spunta le misure che vuoi nel suo menu (o scrivi la tua, in multipli di 16, e premi <span class="btn">Aggiungi</span>), e scegli la <span class="set">Scelta di Dimensione auto</span> per quel formato. Sotto sono elencate tutte le misure spuntate; <span class="btn">Salva preset</span> le conserva.</figcaption>
+  </figure>
+  <p><b>Splatting e uscita</b> contiene le scelte che fai una volta per progetto: <span class="set">Maschera</span> e <span class="set">Warp</span> (come si trovano i buchi e come si sposta l'immagine; <b>SC</b> è lo standard), <span class="set">Converg. auto</span> (calcola la convergenza per te), la modalità <span class="set">Bordo</span>, e le impostazioni della griglia per l'anteprima <b>Mesh Warp</b>. <span class="btn">Opzioni di codifica…</span> stabilisce come si salvano i file; i valori predefiniti sono di alta qualità.</p>
+  <ul>
+    <li><span class="set">3D auto</span> dà a ogni clip di un gruppo la sua <span class="set">Disparità</span> secondo quanto è ravvicinata l'inquadratura: un paesaggio ampio riceve meno 3D, un primo piano di più. Un piccolo modello (CLIP, in <b>Impostazioni &gt; Studio &gt; Modelli</b>) guarda un fotogramma ogni 6 prima del rendering, in un secondo o due. <span class="set">Min</span> è ciò che ricevono le inquadrature più larghe, <span class="set">Max</span> le più strette, e <span class="set">Medio</span> un piano medio (una persona dalla vita in su). Il risultato va nel sidecar della clip, quindi si vede nell'anteprima e in Unione, e rielaborare la clip con gli stessi tre valori lo riusa. Sostituisce una disparità impostata a mano, quindi togli la spunta per tenere la tua. Dà un solo valore per clip: una clip che passa da un campo largo a un primo piano riceve la media. Senza il modello si usa una stima più approssimativa dalla mappa di profondità.</li>
+    <li><span class="set">CRF Full-Res</span> e <span class="set">CRF Lo-Res</span> impostano la qualità di ciascun risultato (più basso è migliore e con file più grandi).</li>
+    <li><span class="set">Attiva DNxHR</span> salva il risultato a piena dimensione in DNxHR (un <code>.mov</code> fatto per il montaggio) invece che in H.264 / H.265, così l'immagine resta visivamente senza perdite passando per Inpainting e Unione. I file sono <b>molto grandi</b>: diversi GB al minuto.</li>
+    <li><span class="set">Contenitore</span>: il tipo di file dei risultati H.264 / H.265, <b>MP4</b> (predefinito) o <b>MKV</b>. Un MKV interrotto da un blocco o da un disco pieno si riproduce comunque fino a dove si è fermato. Inpainting e Unione leggono entrambi, e hanno la stessa scelta nelle loro opzioni di codifica. Con DNxHR acceso i file sono sempre <code>.mov</code>.</li>
+    <li><span class="set">Profilo DNxHR</span>: abbinalo alla sorgente. <b>8 bit</b> (SQ / HQ) va bene per Blu-ray 1080p e copie dal web; <b>10 bit</b> (HQX / 444) è per sorgenti HDR e SDR a 10 bit, come i Blu-ray 4K.</li>
+  </ul>
+
+  <h3>Quando qualcosa non va</h3>
+  <table class="keys">
+    <tr><td><b>La pioggia sembra dipinta sul muro</b></td><td>Accendi la <a href="#splat-particles">Pioggia</a> e scegli lo scenario adatto.</td></tr>
+    <tr><td><b>La pioggia si rileva appena</b></td><td>Prova un altro scenario (morbida per pioggia tenue e sfocata; foschia per un velo fitto), o qualsiasi direzione.</td></tr>
+    <tr><td><b>Le gocce grandi e sfocate escono a pezzi</b></td><td>Accendi <span class="set">Gocce larghe</span>.</td></tr>
+    <tr><td><b>Lampade o finestre illuminate prese per pioggia</b></td><td>Tieni acceso <span class="set">Escludi luci</span>. La protezione non aiuta: protegge solo ciò che è vicino.</td></tr>
+    <tr><td><b>Fili, cavi o vestiti presi per pioggia</b></td><td>Tieni acceso <span class="set">Escludi cavi e linee</span>; alza <span class="set">Protezione</span> per le persone sotto la pioggia.</td></tr>
+    <tr><td><b>La pioggia lontana galleggia davanti a ciò che ha dietro</b></td><td>Imposta <span class="set">Posizione</span> su <b>Sul posto</b>.</td></tr>
+    <tr><td><b>I contorni degli oggetti spinti si piegano</b></td><td>Affidati di più a <span class="set">Pop-out</span> e abbassa la <span class="set">Forza</span> della spinta pop-out.</td></tr>
+    <tr><td><b>La spinta prende cose che non volevi</b></td><td>La sola profondità non distingue due cose alla stessa distanza. Seleziona solo l'oggetto nell'Editor profondità (Parte 3) e avvicinalo.</td></tr>
+    <tr><td><b>Il 3D è scomodo da guardare</b></td><td>Abbassa la <span class="set">Disparità</span>, o alza la <span class="set">Convergenza</span> così esce meno dallo schermo.</td></tr>
+    <tr><td><b>I contorni tremolano o sembrano frastagliati</b></td><td>Alza un po' <span class="set">Sfoca X / Y</span>, o <span class="set">Dilata X</span> così la profondità copre l'oggetto intero.</td></tr>
+    <tr><td><b>Gli oggetti che escono sono tagliati dal bordo del fotogramma</b></td><td>Aggiungi <span class="set">Largh. bordo</span>, o lascia che <span class="set">Bordo</span> lo calcoli (Auto).</td></tr>
+    <tr><td><b>I sottotitoli si deformano</b></td><td><span class="btn">Rileva testo</span> (<a href="#detect-text">8e</a>).</td></tr>
+    <tr><td><b>Bordi deformati intorno al testo mascherato</b></td><td>Alza <span class="set">Pulisci testo</span>, o <span class="set">Allarga testo</span> se la maschera non copre parte delle lettere.</td></tr>
+    <tr><td><b>Una riga grigia lungo il bordo destro di una clip finita</b></td><td>È passata per lo splatting in una versione precedente di Studio, che lasciava vuota l'ultima colonna del fotogramma. Rifai lo splatting della clip, poi l'inpainting e l'unione.</td></tr>
+    <tr><td><b>Un oggetto sta alla profondità sbagliata</b></td><td>Correggi la sua profondità nell'Editor profondità (<span class="btn">Modifica mappa</span>, Parte 3).</td></tr>
+    <tr><td><b>Memoria esaurita, o molto lento</b></td><td>Abbassa i valori di <span class="set">Batch</span>. Un batch troppo grande trabocca nella memoria normale e rallenta moltissimo prima di fallire.</td></tr>
+  </table>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="inpainting">
+  <h2><span class="num">9</span> Inpainting <a class="anchor" href="#inpainting">#</a></h2>
+
+  <p>Lo splatting crea buchi nel fotogramma dove l'immagine è stata spostata. <b>Inpainting</b> usa un'IA generativa per riempirli, per una vista dell'occhio destro molto più pulita. Guarda i fotogrammi intorno a ogni buco, capisce cosa c'era probabilmente dietro l'oggetto e lo dipinge, tenendolo stabile da un fotogramma all'altro.</p>
+
+  <table class="keys">
+    <tr><td><b>Legge</b></td><td>I risultati ridotti dello Splatting dalla cartella <code>lowres</code> del capitolo (l'IA lavora a quella dimensione), e quelli a piena dimensione da <code>hires</code> per fondere i riempimenti nell'immagine intera.</td></tr>
+    <tr><td><b>Scrive</b></td><td>L'occhio destro riempito di ogni clip nella cartella Inpainted del capitolo.</td></tr>
+    <tr><td><b>Poi</b></td><td>I risultati dello Splatting di ogni clip finita si spostano in <code>finished</code>, pronti per l'Unione.</td></tr>
+  </table>
+
+  <div class="tip"><b>Avvio rapido</b><span>Scegli il capitolo (o premi <span class="btn">Importa</span> (da Splatting)) e premi <span class="btn">Avvia</span> (<span class="set">Passi di inferenza</span> parte da 10). L'Inpainting è la fase più lenta, quindi un capitolo intero è un buon lavoro per la notte.</span></div>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/17_inp_page.webp" alt="La pagina Inpainting">
+      <span class="marker" style="left:3%;top:12%">1</span>
+      <span class="marker" style="left:5.6%;top:16.5%">2</span>
+      <span class="marker" style="left:5.8%;top:24.5%">3</span>
+      <span class="marker" style="left:71%;top:25%">4</span>
+      <span class="marker" style="left:6.5%;top:80%">5</span>
+    </div></div>
+    <figcaption><b>1</b> V1 / V2, schede lungo il bordo sinistro · <b>2</b> Cartelle · <b>3</b> Parametri, un'unica scheda con tutto dentro · <b>4</b> Prossimi lavori · <b>5</b> Avanzamento e i pulsanti.</figcaption>
+  </figure>
+
+  <h3><span class="num">1</span> &nbsp;V1 o V2</h3>
+  <p>La pagina ha due motori di inpainting, ognuno con una scheda lungo il bordo sinistro. <b>V1 (SVD)</b> è quello standard, e tutto in questa sezione lo riguarda. <b>V2 (Wan VACE)</b> è più lento, per le scene che V1 non riesce a gestire (<a href="#inp-v2">sotto</a>).</p>
+
+  <h3><span class="num">2</span> &nbsp;Cartelle</h3>
+  <ul>
+    <li><span class="set">Cartella fusione Lo-Res</span>: i risultati <code>lowres</code> dello Splatting, quelli che l'IA riempie.</li>
+    <li><span class="set">Cartella fusione Hi-Res</span>: i risultati <code>hires</code> dello Splatting. I riempimenti si fondono in questi, quindi l'occhio finito conserva tutta la nitidezza.</li>
+    <li><span class="set">Cartella di uscita</span>: dove vanno le clip riempite.</li>
+  </ul>
+  <p>Scegliere un capitolo compila tutte e tre. Lo fa anche <span class="btn">Importa</span> (da Splatting) con un progetto aperto: un capitolo di quel progetto, cartella di uscita compresa. Senza progetto compila i due ingressi dall'ultimo lavoro di Splatting.</p>
+
+  <h3><span class="num">3</span> &nbsp;Parametri</h3>
+  <ul>
+    <li><span class="set">Passi di inferenza</span>: <b>5</b> per una prova veloce, <b>10–15</b> per i lavori veri; <b>25</b> è il limite del modello, e troppi possono aggiungere artefatti propri.</li>
+    <li><span class="set">Direzione</span>: <b>Avanti</b> percorre la clip dall'inizio; <b>Al contrario</b> dalla fine; <b>Entrambe</b> fa l'uno e poi l'altro.</li>
+    <li><span class="set">Fotogr. / blocco</span>: quanti fotogrammi l'IA riempie insieme, da 5 a 40. Il modello è fatto per <b>25</b>; oltre, le panoramiche possono uscire confuse. Abbassalo solo se finisce la memoria.</li>
+    <li><span class="set">Fotogr. sovrapp.</span>: quanti fotogrammi ogni blocco condivide con il precedente, così i riempimenti sfumano dove i blocchi si incontrano. Alzalo (10 è comune) se vedi una giunzione; quei fotogrammi si riempiono due volte, quindi costa tempo.</li>
+    <li><span class="set">Bias ingresso</span>: dove i blocchi si uniscono, quanto affidarsi all'immagine originale invece che ai fotogrammi già riempiti. Più alto inventa meno; più basso tiene i riempimenti più coerenti. 0 = spento; Studio parte da 0.1.</li>
+    <li><span class="set">Scala guida</span>: quanto impegno in più mette l'IA in ogni passo. Lascialo a <b>1.0</b> (la nota sotto spiega perché). Nascosto in Modalità principiante.</li>
+    <li><span class="set">Durata elaboraz.</span> è per le prove: solo i primi fotogrammi di ogni clip, quanti ne indichi; -1 è la clip intera. Per una sola clip, fai clic destro su di essa in Prossimi lavori e scegli <b>Inpainting subito di questa clip</b>.</li>
+    <li><span class="set">Riquadri / asse</span>: divide ogni fotogramma in una griglia e riempie ogni pezzo a parte, così i fotogrammi grandi stanno in memoria. <b>2x2</b> è il valore predefinito, giusto per schede da 16 GB; <b>3x3</b> richiede meno memoria, e <b>Off</b> riempie il fotogramma intero.</li>
+    <li><span class="set">Offload su CPU</span>: tiene parti dell'IA nella memoria normale per risparmiare quella grafica. <b>model</b> va bene per quasi tutte le schede; <b>sequential</b> risparmia di più ma è il più lento; <b>none</b> è il più veloce.</li>
+    <li><span class="set">Torch Compile</span>: all'avvio prepara una versione più veloce del modello. Il primo blocco richiede circa 10 minuti in più, poi il lavoro è circa il 10% più veloce. Conviene per un capitolo lungo da lasciar andare, non per una prova veloce.</li>
+    <li><span class="set">TensorRT</span>, accanto a Torch Compile (non vanno insieme: accenderne uno nasconde l'altro): fa girare il modello con NVIDIA TensorRT, da 1,5 a 2 volte più veloce, a ogni blocco. Serve NVIDIA TensorRT, da Impostazioni &gt; Studio &gt; Modelli. Il primo blocco con una nuova dimensione di fotogramma, riquadro o blocco aspetta qualche minuto mentre si creano i motori; restano e si riusano. PyTorch con SageAttention è un filo più esatto: dentro i buchi, il riempimento di TensorRT si discosta in media di meno di mezzo livello su 255, molto meno di quanto l'occhio possa vedere. Su schede da 8 e 12 GB scarica e ricarica parti di sé man mano, così ci sta.</li>
+    <li><span class="set">Trasferimento colore</span>: adatta i colori dei riempimenti all'immagine originale. Lascialo acceso. Gira sulla scheda grafica in piena precisione, quindi le sfumature lisce non mostrano bande.</li>
+    <li><span class="set">Tieni cache</span>: conserva i fotogrammi riempiti, così una nuova esecuzione può rifare la finitura (trasferimento colore, una nuova clip ad alta risoluzione) senza riempire di nuovo. Occupa spazio su disco.</li>
+    <li><span class="set">Salta fusione Hi-Res</span> (spento): l'uscita è il riempimento a bassa risoluzione, e lo splat a piena dimensione non si legge. Per clip lunghe che esauriscono la memoria normale (RAM) nel passo finale.</li>
+    <li><span class="set">Riprendi</span>: le clip finite si spostano in <code>finished</code>, così un lavoro fermato riprende con le altre. Lascialo acceso.</li>
+    <li>Il cassetto <b>Maschera dei fori</b> modella il contorno dei buchi che l'IA riempie. <span class="set">Kernel dilataz.</span> lo allarga così il riempimento copre proprio il bordo di ogni buco, <span class="set">Kernel sfocat.</span> lo ammorbidisce, <span class="set">Chiusura morf.</span> vi chiude i piccoli vuoti, e <span class="set">Soglia prima</span> / <span class="set">Soglia dopo</span> stabiliscono cosa conta come buco prima e dopo. I valori predefiniti vanno bene per quasi tutte le clip.</li>
+  </ul>
+  <div class="note"><b>Guidance Scale e velocità</b><span>A <b>1.0</b> (predefinito) l'IA riempie ogni passo una volta. Qualsiasi valore sopra 1.0 le fa riempire ogni passo <b>due volte</b> e confrontarli, quindi ogni blocco richiede circa il <b>30–45% in più</b> e più memoria grafica: un capitolo che a 1.0 richiede 2 ore ne richiede sopra circa da 2 ore e 40 a 3. I risultati sono quasi uguali; nelle scene affollate 1.0 può conservare un po' meno dettaglio fine, ma bisogna cercarlo. Lascialo quindi a 1.0 per i capitoli interi, e alzalo appena (da 1.01 a 1.1) solo per un'inquadratura affollata che sembra morbida. Valori molto più alti non sono provati con questo modello e possono aggiungere artefatti.</span></div>
+
+  <h3><span class="num">4</span> &nbsp;Prossimi lavori</h3>
+  <p>A destra delle impostazioni: gli splat a bassa risoluzione che <span class="btn">Avvia</span> elaborerà, ognuno con la sua barra mentre gira il gruppo. Spunta delle clip e premi <span class="btn">Elabora selezionate</span> per fare solo quelle, o fai clic destro su una per <b>Inpainting subito di questa clip</b>, <b>Sposta tra i finiti</b> (lo splat, il suo sidecar e il suo splat ad alta risoluzione), <b>Riproduci splat a bassa risoluzione</b> o <b>Riproduci splat ad alta risoluzione</b>.</p>
+
+  <h3><span class="num">5</span> &nbsp;Avanzamento e arresto</h3>
+  <ul>
+    <li>Prima di partire mostra quanta VRAM richiedono le tue impostazioni e circa quanto ci vorrà per l'elenco, come fa DepthCrafter. Clicca una clip per il suo tempo.</li>
+    <li>Mentre Splatting lavora, <span class="btn">Avvia</span> diventa <span class="btn">Accoda dopo Splatting</span>: vedi <a href="#queue-next">Mettere in coda la fase successiva</a>.</li>
+    <li>L'anello conta i blocchi della clip attuale, con accanto il tempo per passo; la barra mostra la clip.</li>
+    <li><span class="btn">Ferma</span> chiede come: <b>subito</b>, o <b>dopo questo blocco</b>, che conserva i blocchi finiti così il prossimo avvio su quella clip riprende da lì.</li>
+    <li>Mentre gira una cartella di clip, <span class="btn">Ferma dopo la clip</span> lascia finire la clip attuale e si ferma prima della successiva. Cliccalo di nuovo per continuare invece.</li>
+    <li>L'icona della cartella (<b>Apri cartella di uscita</b>) apre i risultati, anche durante il lavoro. Il menu <span class="btn">…</span> contiene <span class="btn">Opzioni di codifica…</span> e <span class="btn">Ripristina finiti...</span>.</li>
+  </ul>
+
+  <div class="careful"><b>Spazio su disco</b><span>Mentre una clip lavora, l'Inpainting salva ogni blocco finito (circa mezzo gigabyte l'uno con una clip larga 1408) così dopo un blocco del programma può riprendere a metà clip. Si eliminano quando la clip finisce, ma una clip lunga può richiedere diversi gigabyte insieme. Tieni molto spazio libero sul disco, o i salvataggi falliscono e non potrai riprendere.</span></div>
+
+  <h3>Opzioni di codifica</h3>
+  <p><b>Opzioni di codifica…</b>, nel menu <span class="btn">…</span> dell'Avanzamento, stabilisce come si salvano i file, allo stesso modo per V1 e V2: <b>10 bit (Main10)</b> scrive HEVC a 10 bit; <b>Attiva DNxHR</b>, spento di norma, scrive file DNxHR .mov per una pipeline tutta in DNxHR; <b>Contenitore</b> sceglie MP4 o MKV per gli altri file. I preset <b>8 bit</b> / <b>10 bit</b> in alto impostano il codec con un clic.</p>
+
+  <h3>Nelle Impostazioni</h3>
+  <ul>
+    <li><b>Usa SageAttention 2 (RTX serie 30 e successive)</b>: un modo più veloce di far girare l'IA (<b>Usa SageAttention 1 (RTX serie 20)</b> quando è installato, Impostazioni &gt; Studio &gt; Modelli).</li>
+    <li>Le impostazioni di V1 e quelle di V2 stanno sotto i propri titoli, <b>Inpainting V1</b> e <b>Inpainting V2</b>. Quelle di Inpainting V2: il suo interruttore SageAttention, <b>Chiudi fori</b>, <b>Contesto stabile</b>, la <b>LoRA a pochi passi</b> (accesa di norma) e la sua <b>forza</b>, <b>LCM</b>, e <b>Carica / Salva impostazioni V2</b>, che tengono le impostazioni di V2 in un file loro.</li>
+    <li><b>Carica / Salva impostazioni</b>, <b>Ripristina predefiniti</b>, <b>Ripristina finiti</b> (riporta le clip fuori da <code>finished</code> per rielaborarle) e <b>Attiva debug</b>.</li>
+  </ul>
+
+  <h3 id="inp-v2">Inpainting V2</h3>
+  <p>Passa a <span class="btn">V2</span> sul bordo sinistro della pagina. Inpainting V2 è ora fino al <b>400% più veloce</b>: ottimizzato con una LoRA (la <b>LoRA a pochi passi</b>) e con i calcoli FP8 / Int8, dà risultati utilizzabili in appena <b>3-5 passi di inferenza</b>. Misurato su una RTX 5060 Ti da 16 GB (streaming MMGP con FP8, la LoRA a 3 passi, 2 riquadri per asse): circa <b>5 secondi per fotogramma</b> a 1184x640 per occhio. Se la LoRA non è ancora scaricata, all'avvio Studio lo dice e può aprire la pagina Modelli per prenderla (1,25 GB).</p>
+  <div class="careful"><b>Non sostituisce del tutto V1</b><span>Non è ancora consigliato come sostituto completo di V1, ma vale la pena provarlo sulle clip dove i risultati di V1 non soddisfano.</span></div>
+  <p><b>Come ottenere un risultato migliore</b> (anche dietro la ⓘ accanto a <b>Parametri</b> nella pagina di V2):</p>
+  <ul>
+    <li>I buchi dello splat non dovrebbero toccare affatto i bordi del soggetto.</li>
+    <li>V2 di solito ha bisogno di una propria corrispondenza colore locale, che Unione accende da sola per le clip di V2 (<span class="set">Adatta colore locale</span> nelle sue opzioni).</li>
+    <li>Con la LoRA a pochi passi si possono usare 3 passi per andare più veloce. Se il riempimento è troppo rumoroso, sali a 5 o 6 passi.</li>
+    <li>Modalità di offload: schede da 8-16 GB, <b>streaming MMGP</b>, con 32 GB di RAM. Provato a 1184x640 per occhio: le schede da 12 GB vanno con i riquadri predefiniti 2x2; quelle da 8 GB hanno bisogno di <b>riquadri 3x3</b>, che V2 sceglie da solo sotto i 12 GB. Quando la scheda è a corto, anche l'ultimo passo (la decodifica dei fotogrammi) lavora a riquadri. Schede da 20-24 GB, <b>FP8 residente</b> (tutto il modello sulla GPU, con il download separato StereoCrafter2-FP8); schede da 32 GB, <b>Nessuna</b> (il modello completo sulla GPU, circa 28 GB).</li>
+  </ul>
+  <p><b>Parametri</b> è un'unica scheda: <span class="set">Passi di inferenza</span>, <span class="set">Direzione</span>, <span class="set">Fotogr. / blocco</span>, <span class="set">Fotogr. sovrapp.</span>, <span class="set">Riquadri / asse</span> (<b>Off</b>, <b>2x2</b> o <b>3x3</b>), <span class="set">Sovrapp. riq.</span>, <span class="set">Modalità offload</span> e <span class="set">Seed</span>, poi gli interruttori. L'Avanzamento mostra quanto richiedono le tue impostazioni su questa scheda grafica, e quanto ci vorrà per l'elenco o per la clip che clicchi. La modalità di offload parte da <b>streaming MMGP</b>, che gira su una scheda da 16 GB. <b>Torch Compile</b> rende più veloci i blocchi dopo il primo, che richiede diversi minuti in più per la compilazione: conviene per un lavoro lungo da lasciar andare. Funziona con le modalità <b>Nessuna</b>, <b>FP8 residente</b> e <b>streaming MMGP</b>; le altre vanno senza. Con lo streaming MMGP, <b>FP8 Math</b> fa i calcoli matriciali del modello in FP8, circa il doppio più veloce sulle RTX 40 e 50: su una RTX 5060 Ti da 16 GB una clip ha richiesto circa il 15% di tempo in meno, e il riempimento è uscito un filo diverso, troppo poco per vederlo. Sulle RTX 20 e 30, che non fanno FP8, c'è invece <b>Int8 Math</b> (spento finché non lo accendi). Non vanno insieme a Torch Compile: spuntarne uno nasconde l'altro. Con <b>LightVAE</b> da <b>Impostazioni &gt; Studio &gt; Modelli</b> (250 MB), V2 trasforma ogni blocco in fotogrammi con LightVAE Pro invece del decoder di Wan: circa 3&times; più veloce con un terzo della memoria grafica e la stessa immagine. (SageAttention per V2 è nelle <b>Impostazioni</b>.) <b>Prossimi lavori</b> accanto alle impostazioni elenca le clip che un avvio elaborerebbe, come per V1: spuntane alcune e premi <span class="btn">Elabora selezionate</span>, o fai clic destro su una per <span class="btn">Inpainting subito di questa clip</span>, <span class="btn">Sposta tra i finiti</span> o, quando è fatta, <span class="btn">Invia a Unione</span>.</p>
+  <p><b>Direzione.</b> <b>Al contrario</b> riempie la clip dall'ultimo fotogramma al primo, per un'inquadratura dove ciò che sta dietro il soggetto si vede meglio verso la fine. Il risultato si riproduce comunque in avanti. Per farlo con una sola clip, fai clic destro su di essa e scegli <b>Inpainting di questa clip al contrario</b>: riceve l'etichetta <b>REV</b>, e lo stesso menu la riporta com'era.</p>
+  <p><b>Giunzioni tra i blocchi.</b> Ogni blocco sfuma nel successivo sui fotogrammi che condividono. Se vedi ancora un cambiamento dove si uniscono, prova <b>Contesto stabile</b> (Impostazioni &gt; Inpainting V2): ogni blocco tratta allora quei fotogrammi come immagine finita e prosegue da lì.</p>
+  <p><b>LoRA Clean Edges.</b> V2 può disegnare un contorno sottile o ciocche di capelli vaganti lungo il bordo di un riempimento. Questa piccola aggiunta, addestrata per Studio, ne toglie la maggior parte. Non ha interruttore: V2 la usa insieme alla LoRA per meno passi ogni volta che il suo file è nella cartella dei modelli. Si scarica in <b>Impostazioni &gt; Studio &gt; Modelli</b> (202 MB); V2 funziona anche senza.</p>
+  <p>Anche le cartelle di V2 hanno un elenco dei capitoli, come quelle di V1: scegli un capitolo e l'ingresso sono i suoi splat <code>lowres</code>, l'uscita la sua cartella Inpainted, e i campi si ripiegano (<span class="btn">Cambia cartelle</span> li mostra). Segue il progetto come le altre fasi (<a href="part1.html#switch-project">Parte 1</a>).</p>
+  <p>Lascia <b>Riquadri / asse</b> a 2x2 su una scheda da 16 GB: da spento, un blocco di 81 fotogrammi esaurisce la memoria. <b>Sovrapp. riq.</b> è 64 di norma: circa il 9% più veloce di 128, senza giunzioni visibili tra i riquadri. <b>Passi di inferenza</b> è 3 di norma: con la LoRA 3 bastano, e non ne servono mai più di 6 (5 o 6 quando il riempimento sembra rumoroso; oltre si aggiunge solo tempo). Senza la LoRA, spenta in Impostazioni &gt; Inpainting V2, V2 fa almeno 15 passi.</p>
+  <p><b>Arresti e blocchi del programma</b>: ogni blocco che V2 finisce viene conservato man mano (in <code>_inpaint_resume</code> nella cartella di uscita), quindi una clip che fermi, o interrotta da un errore, riprende dall'ultimo blocco finito al prossimo avvio ed esce uguale a un'esecuzione senza interruzioni. Si rifà solo la decodifica dei blocchi finiti, qualche secondo l'uno. Se cambi un'impostazione che cambia il risultato (blocco, sovrapposizione, riquadri, passi, seed, prompt, modalità di offload o FP8 Math) la clip ricomincia. Una clip finita elimina i suoi blocchi.</p>
+  <div class="careful"><b>Cosa non può sistemare</b><span>V2 riempie bene i buchi normali, ma non può riparare i pixel che lo splat ha già stirato: una persona vista attraverso sbarre sottili vicine o una recinzione, dove la mappa dà al suo bordo la profondità delle sbarre. Correggi lì la profondità (l'<a href="part3.html">Editor profondità</a>, o meno dilatazione in Splatting). Più passi o una maschera più grande fanno solo inventare a V2 ciò che era nascosto, e sbagliarlo.</span></div>
+  <div class="note"><b>Scaricare i pesi</b><span>Finché non sono sul PC, in cima alla pagina di V2 c'è <span class="btn">Scarica pesi V2</span>: <b>46,6 GB</b> da Hugging Face — il codificatore di testo, il VAE e il tokenizer di Wan 2.1 VACE (11,9 GB) e StereoCrafter2 (34,7 GB), solo i file che V2 usa. Windows li mostra come circa 43,4 GB. Prima chiede, mostrando le dimensioni e lo spazio libero, poi scarica in sottofondo con una barra di avanzamento; <span class="btn">Ferma</span> lo ferma in qualsiasi momento e il download successivo riprende da dove era. Con <b>FP8 residente</b> come modalità di offload, <span class="btn">Scarica modello FP8</span> scarica la sua StereoCrafter2 già quantizzata (altri 17,4 GB).</span></div>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/18_inp_v2.webp" alt="Inpainting V2"></div></div>
+    <figcaption>Inpainting V2, con le impostazioni in un'unica scheda.</figcaption>
+  </figure>
+
+  <h3>Quando qualcosa non va</h3>
+  <table class="keys">
+    <tr><td><b>Una giunzione visibile dove si uniscono i blocchi</b></td><td>Alza <span class="set">Fotogr. sovrapp.</span> (10 è comune).</td></tr>
+    <tr><td><b>Le panoramiche escono confuse</b></td><td>Tieni <span class="set">Fotogr. / blocco</span> a 25 o meno.</td></tr>
+    <tr><td><b>I riempimenti hanno un colore diverso</b></td><td>Accendi <span class="set">Trasferimento colore</span>.</td></tr>
+    <tr><td><b>Righe sottili rimaste al bordo dei riempimenti</b></td><td>Alza un po' <span class="set">Kernel dilataz.</span> (maschera dei buchi).</td></tr>
+    <tr><td><b>Memoria esaurita</b></td><td>Imposta <span class="set">Riquadri / asse</span> su 3x3, <span class="set">Offload su CPU</span> su sequential, o abbassa <span class="set">Fotogr. / blocco</span>. Se è la memoria normale (RAM) a finire al termine di una clip lunga, accendi <span class="set">Salta fusione Hi-Res</span>.</td></tr>
+    <tr><td><b>V2 inventa capelli, orecchie o pezzi di vestito accanto a qualcuno</b></td><td>Dai ai suoi buchi un po' di <a href="#splat-fix">estensione del riempimento</a> in Splatting (<b>Segui persona</b> è il modo più rapido) e rifai l'inpainting.</td></tr>
+    <tr><td><b>Troppo lento</b></td><td>Accendi <b>SageAttention</b>; spunta <b>TensorRT</b> (o, per un lavoro lungo, <b>Torch Compile</b>).</td></tr>
+    <tr><td><b>"Failed to save chunk checkpoint"</b> (V2: "Could not keep chunk checkpoint")</td><td>Il disco è pieno. Libera spazio; il lavoro continua, ma non può riprendere dai blocchi che non ha potuto salvare.</td></tr>
+  </table>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="merging">
+  <h2><span class="num">10</span> Unione <a class="anchor" href="#merging">#</a></h2>
+
+  <p><b>Unione</b> è l'ultima fase. Prende l'occhio destro riempito dall'Inpainting e fonde solo le zone riempite nell'occhio destro a piena dimensione dello Splatting, così tutto ciò che non aveva bisogno di riempimento conserva la piena nitidezza. Poi unisce occhio sinistro e destro nel video 3D finito.</p>
+
+  <table class="keys">
+    <tr><td><b>Legge</b></td><td>Gli occhi destri riempiti dalla cartella Inpainted, le tue clip originali (l'occhio sinistro) dalle cartelle <code>finished</code> di Source, e i risultati a piena dimensione dello Splatting da <code>hires</code>, che portano il contorno dei buchi (la <b>maschera</b>).</td></tr>
+    <tr><td><b>Scrive</b></td><td>Il video 3D finito di ogni clip nella cartella Merged del capitolo.</td></tr>
+    <tr><td><b>Poi</b></td><td>Con <span class="set">Riprendi</span> acceso, gli ingressi di ogni clip si spostano in <code>finished</code>.</td></tr>
+  </table>
+
+  <div class="careful"><b>Senza originale non si parte</b><span>Una clip passata per l'inpainting da uno splat a due immagini non ha un occhio sinistro suo: Unione lo prende dalla tua clip originale nella <span class="set">Cartella video originali</span>. Se manca l'originale di una qualsiasi clip, il gruppo non parte affatto: dice quali clip e in quale cartella ha cercato, così puoi correggere il percorso. (Prima andava avanti e scriveva solo l'occhio destro.) Una clip il cui originale sparisce durante il gruppo fallisce da sola; le altre continuano.</span></div>
+
+  <div class="tip"><b>Avvio rapido</b><span>Scegli il capitolo, controlla una clip nell'anteprima, scegli il <span class="set">Formato di uscita</span> che vuole la tua TV o il tuo lettore, e premi <span class="btn">Avvia</span>.</span></div>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/19_merge_page.webp" alt="La pagina Unione con una clip nell&#x27;anteprima">
+      <span class="marker" style="left:0.9%;top:8.1%">1</span>
+      <span class="marker" style="left:16.3%;top:15.6%">2</span>
+      <span class="marker" style="left:0.9%;top:15.6%">3</span>
+      <span class="marker" style="left:0.9%;top:29.4%">4</span>
+      <span class="marker" style="left:83.9%;top:34%">5</span>
+      <span class="marker" style="left:0.9%;top:33%">6</span>
+      <span class="marker" style="left:83.9%;top:15.8%">7</span>
+      <span class="marker" style="left:26.2%;top:92.8%">8</span>
+    </div></div>
+    <figcaption><b>1</b> Cartelle · <b>2</b> l'anteprima · <b>3</b> Elaborazione maschera · <b>4</b> Ombra · <b>5</b> Prossimi lavori · <b>6</b> Grana pellicola · <b>7</b> Opzioni · <b>8</b> Avanzamento e i pulsanti; mostra la clip, i suoi bordi e se è specchiata.</figcaption>
+  </figure>
+
+  <h3><span class="num">1</span> &nbsp;Cartelle</h3>
+  <p>Un capitolo le compila tutte e quattro: <span class="set">Cartella video completati</span>, <span class="set">Cartella video originali</span>, <span class="set">Cartella maschere</span> e <span class="set">Cartella di uscita</span>. Lo fa anche <span class="btn">Importa da Inpainting</span> (o <span class="btn">Importa da Inpainting V2</span>) con un progetto aperto, da un capitolo di quel progetto; senza progetto le compila dall'ultimo lavoro. Una clip elaborata sia con V1 sia con V2 si unisce con il riempimento di V2. <span class="btn">Opzioni di codifica…</span> e i preset <b>8 bit / 10 bit</b> stabiliscono come si salva il video finito.</p>
+
+  <h3><span class="num">2</span> &nbsp;L'anteprima</h3>
+  <p>Lo stesso tipo di anteprima dello Splatting: due viste, <b>clicca per passare</b> dall'una all'altra, con il cursore dei fotogrammi, la riproduzione, l'icona a schermo intero nell'angolo in alto a destra (anteprima completa, con <span class="btn">Apri controlli</span> per un secondo monitor, come in Splatting) e la luminosità. <span class="set">Scala anteprima</span> parte da <b>Adatta</b>, come in Splatting: l'immagine riempie lo spazio che ha; una percentuale, la rotellina o un doppio clic scelgono invece una dimensione. Le viste da conoscere:</p>
+  <ul>
+    <li><b>Immagine fusa</b>: l'occhio destro finito, con i riempimenti fusi.</li>
+    <li><b>Maschera elaborata</b>: dove vanno i riempimenti, dopo le impostazioni della maschera qui sotto.</li>
+    <li><b>Occhio destro completato</b>, <b>Deformato (sfondo dx)</b> e <b>Originale (occhio sinistro)</b>: gli ingredienti, da confrontare.</li>
+    <li>Le viste anaglifo, affiancata e wigglegram, per giudicare il 3D, <b>3D senza occhiali</b> su un monitor 3D SR e <b>Meta Quest</b> nel visore, come in Splatting. Tutte quante: <a href="appendices.html#views">Appendice D</a>.</li>
+  </ul>
+  <p>L'anteprima non mostra la grana pellicola né la correzione colore; si aggiungono solo in esportazione e nell'anteprima della grana.</p>
+
+  <h3><span class="num">3</span> &nbsp;Parametri di elaborazione della maschera</h3>
+  <p>La maschera decide quali parti dell'occhio destro vengono dal riempimento. Darle la forma giusta nasconde le giunzioni:</p>
+  <ul>
+    <li><span class="set">Soglia binaria</span>: per prima cosa rende la maschera bianco e nero netto. Sotto 0 lo spegne e conserva la maschera morbida.</li>
+    <li><span class="set">Kernel dilataz.</span>: allarga la maschera, per coprire le righe scure sottili al bordo dei riempimenti.</li>
+    <li><span class="set">Kernel sfocat.</span>: sfuma la maschera, così i riempimenti entrano gradualmente invece di finire con un bordo netto.</li>
+  </ul>
+  <p><span class="set">Evidenzia maschera nell'anteprima</span> mostra la maschera sull'immagine; <span class="btn">Ripristina predefiniti</span> ripristina le impostazioni della maschera.</p>
+
+  <h3><span class="num">4</span> &nbsp;Ombra</h3>
+  <p>Un'ombra morbida dal bordo della maschera sul riempimento, che lo aiuta a stare dietro l'oggetto davanti. Apri la sezione per stabilire quanto si estende (<span class="set">Spost. ombra</span>), come sfuma (<span class="set">Gamma</span>) e quanto è forte all'inizio e alla fine.</p>
+
+  <h3><span class="num">5</span> &nbsp;Prossimi lavori</h3>
+  <p>Le clip del capitolo, come in Splatting: cliccane una per vederla, spunta delle clip e premi <span class="btn">Elabora selezionate</span> per unire solo quelle, o <span class="btn">Sposta tra i finiti</span> per metterle da parte. Clic destro su una clip per <b>Unisci subito questa clip</b> o <b>Sposta tra i finiti</b> solo per quella.</p>
+
+  <h3><span class="num">6</span> &nbsp;Grana pellicola (nei riempimenti)</h3>
+  <p>I riempimenti dell'IA sono puliti, quindi sul materiale girato in pellicola possono sembrare più lisci della grana intorno. <span class="set">Aggiungi grana uguale ai riempimenti</span> aggiunge grana in stile pellicola solo dove ci sono i riempimenti, sfumando con la maschera; l'immagine originale non viene mai toccata.</p>
+  <ul>
+    <li><span class="set">Adatta grana da solo a ogni clip nel render</span> misura la grana di ogni clip e ne imposta la quantità. Una clip regolata a mano conserva la tua impostazione.</li>
+    <li><span class="btn">Anteprima adattamento grana…</span> mostra i riempimenti con la grana accanto all'originale, con dettagli ingranditi e la grana misurata di ciascuno, per regolarla a occhio.</li>
+  </ul>
+
+  <h3><span class="num">7</span> &nbsp;Opzioni</h3>
+  <ul>
+    <li><span class="set">Formato di uscita</span>: il tipo di video 3D da creare.
+      <ul>
+        <li><b>Full SBS</b> (predefinito): i due occhi affiancati a piena dimensione. La qualità migliore.</li>
+        <li><b>Half SBS</b>: i due occhi compressi in un solo fotogramma; va con più TV e lettori.</li>
+        <li><b>Full SBS occhi incrociati</b>, <b>Doppio SBS</b>, <b>Uscita S/D separata</b> (due file), <b>Solo occhio destro</b> e due versioni <b>Anaglifo</b> per occhiali rosso/ciano.</li>
+      </ul></li>
+    <li><span class="set">Attiva trasferimento colore</span>: adatta i colori dei riempimenti all'originale. Lascialo acceso.</li>
+    <li><span class="set">Adatta colore locale</span>: compare quando nell'elenco ci sono clip di Inpainting V2, i cui riempimenti si scostano nel colore più di quelli di V1. Adatta ogni riempimento all'immagine subito intorno. Acceso fin dall'inizio.</li>
+    <li><span class="set">Riempi a 16:9</span>: aggiunge bande nere sopra e sotto ogni occhio così i film larghi hanno il formato TV standard, che serve ad alcuni lettori 3D.</li>
+    <li><span class="set">Aggiungi bordi</span>: applica i bordi laterali che ogni clip ha avuto in Splatting.</li>
+    <li><span class="set">Riprendi</span>: le clip finite si spostano in <code>finished</code>, così un gruppo fermato riprende con le altre.</li>
+    <li><span class="set">S/D separati</span>: salva anche ogni video Full SBS come file sinistro e destro separati; <span class="set">Elimina video SBS</span> conserva allora solo quelli.</li>
+    <li><span class="set">Copia occhio sx</span>, con la divisione S/D: il file sinistro è la tua clip originale, copiata com'è, quindi non perde niente ed è più rapido. Studio lo codifica come al solito per una clip in cui non corrisponderebbe: specchiata, con un bordo sinistro, un'uscita dalla cornice o un oggetto rimesso, in HDR, o di dimensione o durata diversa. Non con DNxHR.</li>
+    <li><span class="set">Maschera su GPU</span> è più veloce, ma fonde sulla scheda grafica un intero blocco di fotogrammi a piena dimensione per volta, e tiene quella memoria per il resto del gruppo: con un <span class="set">Dimensione blocco</span> grande può riempire una scheda da 16 GB, anche mentre è ferma durante la codifica. Spegnilo, o abbassa la dimensione del blocco, se la memoria scarseggia: gran parte di un'unione è codifica, quindi costa poco tempo. <span class="set">Dimensione blocco</span> è quanti fotogrammi si tengono insieme.</li>
+  </ul>
+  <p><b>Oggetti cancellati e rimessi.</b> Nelle inquadrature fisse, senza movimento di camera, l'Inpainting deve indovinare cosa c'è dietro gli oggetti in primo piano (un lampione, una ringhiera, un primo piano attraverso una recinzione o delle sbarre), e a volte non vede abbastanza per inventare un buon dettaglio. <a href="part3.html#erasing">Cancella</a> nell'Editor profondità toglie prima l'oggetto, così la scena dietro si riempie con i fotogrammi in cui si vede e, per i buchi rimasti, in modo generativo. Con <b>Rimetti</b> acceso lì, Unione rimette poi l'oggetto su entrambi gli occhi alla profondità che imposti, e il vuoto accanto mostra lo sfondo recuperato invece di un'ipotesi. <b>Sopra</b>, la scelta abituale, rimette i pixel dell'originale dentro il contorno dell'oggetto, per un oggetto solido. <b>Aggiungi</b> rimette solo ciò che la cancellazione ha tolto, per qualcosa attraverso cui si vede. Funziona allo stesso modo nell'anteprima e nel gruppo, comprese le clip specchiate.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/36_merge_putback_full.webp" alt="Unione con la sezione Rimetti visibile"></div></div>
+    <figcaption>Unione su una clip da cui è stato cancellato un uomo. La sua sezione <b>Rimetti</b>, a sinistra, è su <b>Sopra</b> con <b>Profondità originale</b>, che lo mette alla profondità datagli dalla mappa della clip originale; allargamento −3 e sfocatura 10 ne ammorbidiscono il contorno. L'anteprima lo mostra di nuovo sulla strada, in 3D, e la clip in Prossimi lavori ha l'etichetta viola <i>Oggetto tolto</i>.</figcaption>
+  </figure>
+  <p>Quando la clip sullo schermo ne ha uno, nella colonna sinistra compare la sezione <b>Rimetti</b> con i suoi controlli, salvati con la clip e subito visibili nell'anteprima:</p>
+  <ul>
+    <li><span class="set">Profondità</span> (Aggiungi): <b>Piano del vetro</b> posa ciò che è stato tolto da un vetro — polvere, un riflesso — sul vetro stesso. Una mappa di profondità vede attraverso il vetro, quindi ogni finestra riceve un piano adattato alla profondità dell'auto o della cornice intorno, e lo strato si sposta su quel piano, come Splatting sposta la scena. <span class="set">Convergenza</span> lo porta avanti (−) o indietro (+) e <span class="set">Disparità</span> stabilisce quanto si nota la sua pendenza. <b>Parallasse</b> lo sposta invece di una sola quantità.</li>
+    <li><span class="set">Profondità</span> (Sopra): <b>Occhi originali</b> ritaglia l'oggetto dall'unione della clip originale — la conversione fatta prima di cancellare, con l'oggetto ancora dentro: l'occhio sinistro dentro la maschera dell'oggetto, e il destro dentro la maschera spostata dove l'oggetto sta lì (misurato tra i due occhi). Ogni pixel dell'oggetto è quello reso da quella conversione, quindi i bordi restano com'erano. Scegli la cartella di quell'unione con <span class="btn">Scegli…</span>; la profondità è quella di quella conversione, quindi convergenza e disparità non si applicano. Finché non trova un'unione usa la profondità originale, e lo dice. <b>Profondità originale</b> sposta l'oggetto con la mappa della clip originale, alla scala propria di quella mappa. <b>Mappa di profondità</b> mette l'oggetto alla profondità che gli dà la mappa della clip <i>originale</i> — quella fatta prima di cancellare, con l'oggetto — pixel per pixel, spostato esattamente come Splatting ha spostato la scena (disparità, convergenza, gamma e fotogrammi chiave della clip). Una cosa inclinata o curva, come le sbarre di una gabbia, conserva la sua forma in 3D. <b>Parallasse</b> sposta tutto l'oggetto di una sola quantità.</li>
+    <li><span class="set">Convergenza</span> (mappa di profondità) sposta tutto l'oggetto dalla profondità che gli dà la mappa, conservandone la forma: + lo allontana, − lo porta fuori (da −2 a 2). <span class="set">Disparità</span> (mappa di profondità) è quanto 3D riceve l'oggetto, in % di quello della scena: <b>100</b> come lo Splatting ha dato alla scena, meno lo appiattisce verso lo schermo, di più lo approfondisce. <span class="set">Parallasse</span> è la quantità unica negli altri casi.</li>
+    <li><span class="set">Allarga</span> allarga la maschera dell'oggetto (+, per prendere più bordo) o la restringe (−, per lasciare fuori un alone di vecchio sfondo); <span class="set">Sfocato</span> ne ammorbidisce il bordo; <span class="set">Opacità</span> è quanto ne torna.</li>
+  </ul>
+  <p>La scelta con la mappa di profondità ha bisogno della mappa della clip pulita nella cartella di Splatting (dove l'ha letta) e di una cancellazione fatta con questa versione di Studio, che conserva la mappa originale. Quando la mappa pulita non c'è, la sezione lo dice in giallo: l'oggetto usa allora la parallasse, e convergenza e disparità non fanno niente finché le mappe di profondità di Splatting non puntano a essa.</p>
+
+  <h3><span class="num">8</span> &nbsp;Avanzamento e i pulsanti</h3>
+  <ul>
+    <li>Una riga, come in Splatting: l'anello è il gruppo, la barra la parte della clip in lavorazione, con il tempo rimasto per la clip e per tutto il gruppo.</li>
+    <li><span class="btn">Avvia</span> unisce tutte le clip nelle cartelle. Mentre l'Inpainting lavora è invece <span class="btn">Accoda dopo Inpainting</span>: vedi <a href="#queue-next">Mettere in coda la fase successiva</a>.</li>
+    <li><span class="btn">Ferma</span> ferma quando è finito il pezzo in lavorazione.</li>
+    <li>Il menu <span class="btn">…</span> contiene i quattro seguenti:</li>
+    <li><span class="btn">Elabora clip attuale</span> unisce solo la clip nell'anteprima, per provare prima le impostazioni.</li>
+    <li><span class="btn">Tra i finiti</span> sposta la clip nell'anteprima in <code>finished</code> e passa alla successiva.</li>
+    <li><span class="btn">Riempi bordi</span> apre <b>Extra &gt; Riempi bordi</b> sulle cartelle di questa fase, per riempire di nuovo la striscia che un forte spostamento 3D lascia al bordo del fotogramma: vedi <a href="#fill-edges">10</a>.</li>
+    <li><span class="btn">Unisci tutto in un video</span> rimette insieme il film intero: vedi <a href="#merge-all">9</a>.</li>
+    <li>L'icona della cartella (<span class="btn">Apri cartella di uscita</span>) apre i video finiti.</li>
+  </ul>
+
+  <h3 id="merge-all"><span class="num">9</span> &nbsp;Unisci tutto: il film intero</h3>
+  <p>Quando le scene sono unite, <span class="btn">Unisci tutto in un video</span> le mette in un solo video: tutti i capitoli in ordine, e tutte le scene nell'ordine in cui si vedono. Le scene sono le clip fatte da Taglio scene, trovate in ogni capitolo della cartella Source; il risultato di ognuna si cerca nello stesso capitolo della cartella Merged, sottocartelle comprese. I file divisi <code>_L</code> / <code>_R</code> si uniscono affiancati. Per una serie TV è l'episodio a cui appartiene il capitolo di Unione.</p>
+  <p>Senza un progetto aperto, unisce invece le clip nella <b>Cartella di uscita</b> di Unione (sottocartelle comprese), nell'ordine del numero alla fine dei nomi: <code>Scene-0001</code>, <code>Scene-0002</code>... Allora niente risulta mancante, e una scena con il file di un solo occhio resta fuori (dice quale).</p>
+  <ul>
+    <li>Quando ogni scena ha il suo risultato, chiede conferma e dice il nome del file che scriverà.</li>
+    <li>Quando ad alcune manca, le elenca, ognuna con la fase che le serve ancora: <span class="btn">Riproduci</span> apre la clip della scena nel tuo lettore, per vedere quale scena è, e <span class="btn">Invia a</span> la carica in quella fase con le cartelle del capitolo. <span class="btn">Unisci lo stesso</span> è per le scene lasciate fuori apposta: ogni scena mancante diventa nera, per tanti fotogrammi quanti ne ha, così il suono resta allineato.</li>
+    <li>Va come ogni lavoro di Unione: la barra lo mostra, <span class="btn">Ferma</span> lo termina e scarta il file incompleto.</li>
+  </ul>
+  <p>Il film esce nel <span class="set">Formato di uscita</span> di Unione: Full SBS, occhi incrociati, Double SBS, Half SBS, anaglifo o solo occhio destro, e <b>Uscita S/D separata</b> come un file del film intero per occhio. Come si scrive sta in <span class="btn">Opzioni di codifica…</span> &rsaquo; <b>Unisci tutto</b>: il codec e la qualità, il contenitore, e il <span class="set">Film (audio)</span>, cioè il file del film da cui prendere l'audio, tutte le tracce (usa MKV per TrueHD / Atmos). Lascialo vuoto per non avere audio. Il file va nella cartella del progetto, come <code>&lt;project&gt; - 3D Full
+     SBS.mkv</code>, a meno che tu non imposti una <span class="set">Cartella di uscita</span>.</p>
+  <div class="tip"><b>Unito in DNxHR?</b><span>Quando tutte le scene sono in uno stesso formato fotogramma per fotogramma (DNxHR, ProRes) si uniscono così come sono, che è il modo più rapido. Formati misti o clip H.264 / H.265 si decodificano prima scena per scena: più lento, ma il risultato è lo stesso.</span></div>
+
+  <h3 id="fill-edges"><span class="num">10</span> &nbsp;Riempi bordi: la striscia al bordo del fotogramma</h3>
+  <p>Con molta profondità, lo spostamento 3D scopre al bordo del fotogramma una striscia che niente nell'immagine può riempire, di solito a sinistra dell'occhio destro. L'Inpainting la indovina da un margine sottile, e si vede come una banda scura o il bordo spalmato. <b>Extra &gt; Riempi bordi</b> riempie di nuovo quella striscia con ROSE, sulle clip unite. <span class="btn">Riempi bordi</span> nel menu <span class="btn">…</span> di Unione la apre sulla sua <span class="set">Cartella di uscita</span> e sulla sua <span class="set">Cartella maschere</span>.</p>
+  <div class="tip"><b>A cosa è adatto</b><span>Riempi bordi rende al meglio su sfondi semplici con poco movimento. Muri, cielo e oggetti semplici — una casa, una panchina, un mobile — proseguono bene nella striscia. Non può ricostruire il dettaglio fine: un volto o del testo nella striscia escono approssimativi, quindi lascia quelle clip senza spunta, a meno che la camera non faccia una panoramica o il soggetto non si muova: allora <span class="set">Copia da altri fotogrammi</span> riporta l'immagine vera, testo compreso.</span></div>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/37_edge_fill.webp" alt="La pagina Riempi bordi con cinque clip"></div></div>
+    <figcaption>Riempi bordi su cinque clip unite di un capitolo. Ogni immagine è l'occhio destro nel fotogramma in cui la striscia è più larga, con una linea rossa dove finisce e la larghezza sotto: qui 26 o 27 px, al bordo sinistro dell'occhio destro. Due clip non hanno striscia, quindi ne sono spuntate solo tre; <span class="btn">Riempi 3 clip</span> le riempie.</figcaption>
+  </figure>
+  <ul>
+    <li>A sinistra: <span class="set">Cartella clip unite</span>, le clip unite (Full SBS, o file <code>_L</code> / <code>_R</code>), e <span class="set">Cartella maschere</span>, i loro splat (o i loro <code>finished</code>), che dicono quanto è larga ogni striscia. In un progetto, l'elenco dei capitoli sopra le punta entrambe a un capitolo, cioè la sua cartella Merged e i suoi splat, come fanno gli elenchi delle fasi; se modifichi una cartella a mano torna <b>Percorsi manuali</b>, e la scelta si conserva per progetto. In un progetto dove Riempi bordi non è ancora stato, prende il capitolo o le cartelle di Unione. Poi le impostazioni del riempimento.</li>
+    <li>A destra, le clip come griglia di immagini, con spuntate quelle che può riempire. Ogni immagine è l'occhio con la striscia, nel fotogramma in cui è più larga, con una linea rossa dove finisce e la larghezza sotto, così vedi quali clip hanno una banda scura. Una clip senza striscia, o già riempita, resta senza spunta. <b>Seleziona tutto</b> spunta ogni clip con una striscia (<b>Deseleziona tutto</b> toglie le spunte). Clicca un'immagine per spuntarla o no; clic destro per <b>Riempi solo questa clip</b>, o <b>Riproduci fusione occhio destro</b> per guardare l'occhio con la striscia nel tuo lettore predefinito, dall'inizio alla fine. Due pulsanti sull'immagine fanno lo stesso con un clic: quello di riproduzione in alto a sinistra apre l'occhio destro unito nel lettore, e il pennello in basso a sinistra riempie solo quella clip. Il cursore <b>Miniature</b> (o i suoi <b>&minus;</b> / <b>+</b>) ingrandisce o rimpicciolisce le immagini, meno o più per riga. La striscia di ogni clip si misura una volta e si ricorda; si rimisura solo quando cambia la maschera del suo splat. <b>Aggiorna</b> riguarda le cartelle. Mentre lavora un'altra fase la griglia aspetta, perché guardare vuol dire leggere ogni maschera, e guarda quando quel lavoro finisce. Il riquadro di una clip riempita è verde chiaro, come le clip finite negli elenchi, appena è fatta.</li>
+    <li><span class="btn">Apri console</span>, sotto le impostazioni del riempimento, mostra il riempimento di ogni clip mentre procede, con le barre, nella scheda Extra della console. Funziona anche durante un riempimento.</li>
+    <li>Per riempire una clip dai <b>Prossimi lavori</b> di Unione, fai clic destro lì e scegli <b>Riempi bordi</b>: la sua clip unita viene riempita subito (se è già stata unita).</li>
+    <li>I <b>sidecar</b> permettono a un gruppo di riempire le clip con modelli o impostazioni diverse, come quelli di Splatting. Imposta il riempimento come serve a una clip, spuntala e premi <span class="btn">Crea sidecar</span> accanto al pulsante di riempimento: le impostazioni mostrate si salvano come suo sidecar, e il riquadro porta l'etichetta <i>Sidecar</i>. Con più clip spuntate, <span class="btn">Crea sidecar</span> salva solo quella cliccata per ultima, e <span class="btn">Crea 3 sidecar</span> accanto (tanti quante sono spuntate) le salva tutte. Se le clip ne hanno già uno, i pulsanti dicono <b>Aggiorna</b>. Un riempimento elabora ogni clip con il suo sidecar, e quelle senza con le impostazioni della pagina. Il menu del clic destro può anche <b>Crea / aggiorna sidecar</b>, <b>Carica impostazioni del sidecar</b> (nella pagina), o <b>Togli sidecar</b>. Stanno in <code>.edge_fill_sidecars.json</code> accanto alle clip unite; le cartelle e la scelta del bordo destro vengono sempre dalla pagina.</li>
+    <li><b>Disegna linea di riempimento...</b>, nel menu del clic destro di una clip, ti fa indicare fin dove arriva il riempimento, al posto della striscia misurata dallo splat. Scegli un fotogramma, poi clicca per mettere un punto: uno solo è una linea dritta per tutto il fotogramma, di più la piegano. Trascina un punto per spostarlo, clic destro per toglierlo. <span class="btn">Bordo sinistro</span> / <span class="btn">Bordo destro</span> è il lato da cui riempie, e <b>Taglio</b> dice quanti pixel è largo il pezzo. <span class="btn">Salva linea</span> la conserva per quella clip, in ogni fotogramma. Una clip con una linea non ha bisogno di uno splat. <b>Modifica linea di riempimento...</b> la riapre, e <b>Togli linea di riempimento</b> torna alla striscia misurata.</li>
+    <li>Il clic destro di una clip riempita ha anche <b>Riproduci occhio destro originale</b>: il file di prima del riempimento, conservato in <code>edge_fill_originals</code>, nel tuo lettore predefinito, da confrontare con <b>Riproduci fusione occhio destro</b>.</li>
+    <li><span class="set">Metodo</span> è come si tratta la striscia. <b>Riempi</b> (predefinito) la fa dipingere all'inpainter, con le impostazioni sotto. I due modi rapidi non hanno bisogno di un modello e fanno un passaggio per file: <b>Banda nera</b> dipinge la striscia di nero, e <b>Zoom</b> la taglia via e ingrandisce il resto fino al fotogramma, perdendo un po' anche sopra e sotto così l'immagine mantiene la forma. Entrambi fanno lo stesso ai due occhi, che restano allineati, e con uno splat a doppio occhio si coprono entrambi i lati. Ogni clip è coperta secondo la propria striscia, quindi l'ingrandimento può variare un po' da una clip all'altra. Gli originali si conservano come per un riempimento, quindi una clip si può rifare in un altro modo.</li>
+    <li><span class="set">Inpainter</span> è ciò che dipinge la striscia. <b>MiniMax-Remover</b> (predefinito) è stato provato contro <b>ROSE</b>, quello con cui è nato Riempi bordi, su otto inquadrature con il bordo vero nascosto: il suo riempimento si accordava meglio con l'immagine accanto in tutte e otto e tremolava meno in sette, soprattutto nelle panoramiche, in circa 2,6&times; meno tempo. Ha i suoi <span class="set">Passi</span>, 6 (predefinito) o 12, e svuota da solo la striscia, quindi <span class="set">Pre-riempimento</span> si vede solo per ROSE. Con <b>LightVAE</b> dai Modelli trasforma ogni finestra in fotogrammi circa 2,5&times; più in fretta, con la stessa immagine; <span class="set">LightVAE Lite</span> è ancora più rapido ma di qualità inferiore (riempimento più morbido). Serve <b>MiniMax-Remover</b> (2,6 GB) da <b>Impostazioni &gt; Studio &gt; Modelli</b>; i suoi pesi sono solo per uso non commerciale. <b>Inpainting V2</b> è l'inpainter di StereoCrafter2, usato come nella sua pagina, e vede un pezzo di fotogramma più largo degli altri due. È il più lento dei tre e richiede più RAM: circa 13 GB per il modello mentre gira. Servono i modelli di Inpainting V2, dalla sua pagina.</li>
+    <li><span class="set">Passi</span> è quanti passi fa ROSE: scrivi qualsiasi numero. Su una striscia al bordo 6 sembra uguale a 50; meno è più rapido ma ammorbidisce il dettaglio fine.</li>
+    <li><span class="set">Risoluzione</span> è quanto grande l'inpainter lavora il bordo. <b>560</b> e <b>784</b> riducono il fotogramma a quell'altezza; <b>Nativa</b> conserva la dimensione della clip e la lavora a riquadri sovrapposti alti 560 righe, uno dopo l'altro, sfumati tra loro (due su una clip alta 1038). Su una clip alta 1038 ogni passaggio è (larghezza &times; altezza):
+      <table class="keys">
+        <tr><td></td><td><b>560</b></td><td><b>784</b></td><td><b>Nativa</b> (per riquadro)</td></tr>
+        <tr><td>ROSE, MiniMax-Remover</td><td>272&times;560</td><td>384&times;784</td><td>512&times;560</td></tr>
+        <tr><td>Inpainting V2</td><td>560&times;560</td><td>784&times;784</td><td>1040&times;560</td></tr>
+      </table>
+      Provato con ROSE: 560 conserva più trama (i rilievi di un muro, la grana) ed è il più rapido; 784 prosegue più dritte le linee che finiscono nel bordo — un tetto, una ringhiera — un po' più morbide e in circa il doppio del tempo; Nativa è la più nitida e vicina all'immagine vera (rilievi e rivetti di un muro, linee dritte), circa 2&ndash;2,5&times; il tempo di 560. Con 784 e Nativa il colore del riempimento si adatta all'immagine accanto alla striscia (a quelle misure ROSE si scosta di qualche livello). Un passaggio più piccolo richiede meno memoria grafica, e quello di 560 circa la metà degli altri. Il modello di Inpainting V2 occupa circa 13 GB di RAM a ogni risoluzione, quindi abbassarla non lo cambia.</li>
+    <li><span class="set">Pre-riempimento</span> è ciò da cui parte ROSE nella striscia: vede ciò che sta sotto la maschera, e questo guida il riempimento. <b>Sfocato</b> (predefinito) vi mette un'ampia sfocatura dell'immagine accanto, così ROSE inventa ciò che c'è dietro. <b>Allargata</b> vi copia l'ultima colonna prima della striscia, che ROSE tende a tenere come strisce orizzontali, anche se su un'immagine fatta davvero di linee orizzontali, come i piani di un palazzo, può essere l'ipotesi più vicina.</li>
+    <li><span class="set">Anche bordo destro</span>: lo Splatting lascia la striscia al bordo sinistro dell'occhio destro, quindi di norma è l'unico bordo che si misura e si riempie. Spuntalo per guardare anche il bordo destro dell'occhio destro, per una clip la cui striscia è davvero lì; quando lo cambi le clip si rimisurano.</li>
+    <li><span class="set">Copia da altri fotogrammi</span> (acceso di norma) lavora prima dell'inpainter: quando la camera fa una panoramica o il soggetto si muove, i fotogrammi prima o dopo mostrano spesso ciò che la striscia nasconde, e da lì si copia l'immagine vera: insegne, testo e bordi tornano com'erano invece che inventati. L'inpainter dipinge poi solo ciò che nessun fotogramma mostra. Una copia si tiene solo quando il movimento torna in entrambi i sensi, si fa la media di più fotogrammi così la striscia non tremola, e un'inquadratura ferma si riconosce in pochi secondi e si lascia all'inpainter. Aggiunge circa mezzo secondo a fotogramma e usa <b>AllTracker</b> o <b>SEA-RAFT</b>; entrambi sono inclusi in Studio.</li>
+    <li><span class="set">Usa profondità</span> (acceso di norma) lascia stare ciò che è più vicino dello sfondo. Una persona o un oggetto che attraversa il bordo del fotogramma lì è immagine vera, perché lo Splatting l'ha spostato oltre il bordo, quindi il riempimento, la sua sfumatura e le copie da altri fotogrammi si fermano lì invece di dipingerci sopra (la targhetta di chi entrava nell'inquadratura usciva spalmata). La profondità viene dalla mappa della clip nella <span class="set">Cartella mappe di profondità</span> (se è vuota, le mappe in ingresso di Splatting; scegliere un capitolo la compila), spostata nell'occhio destro come Splatting ha spostato l'immagine: è stabile da un fotogramma all'altro. Se la mappa manca, o non combacia con i due occhi, la profondità si misura dagli occhi, e può tremolare lungo il contorno di un soggetto. Aggiunge qualche secondo a clip. <span class="set">Sfoca bordo</span> (4 px di norma, 0-12) sfuma il riempimento accanto a ciò che è vicino, così dove un soggetto attraversa la striscia il riempimento lo incontra con dolcezza invece che con un bordo netto, e un ritaglio un po' corto conserva comunque tutto il soggetto. La sfumatura è dalla parte dello sfondo: il soggetto non viene mai coperto. 0 tiene il bordo netto; più alto conserva più immagine intorno al soggetto.</li>
+    <li><span class="set">Copia con</span> sceglie chi trova l'immagine vera. <b>AllTracker</b> (predefinito) segue dentro la striscia ogni pixel dei fotogrammi che la mostrano; provato su otto panoramiche con il bordo nascosto, è risultato più nitido in sette e tremolava meno, e non copia attraverso un taglio. Richiede circa 6 GB di memoria grafica. <b>SEA-RAFT</b> prende il movimento accanto alla striscia e richiede circa 1 GB. In ogni caso, ciò che è stato copiato per una clip resta in memoria finché Studio è aperto: riempire di nuovo la stessa clip (altro inpainter, passi o risoluzione) salta questo passo. Cambiare la clip, la sua striscia o l'uso della profondità fa ricopiare; chiudere Studio dimentica tutto.</li>
+    <li><span class="set">Adatta grana</span> dà al riempimento la grana pellicola dell'immagine accanto, così la striscia non è più liscia del resto del fotogramma.</li>
+    <li><span class="set">Adatta dettagli</span> rende il riempimento nitido quanto il dettaglio fine dell'immagine: ROSE lavora il bordo più piccolo del fotogramma, quindi il riempimento torna più morbido. Quanto serve si misura su ogni clip, dove ROSE ha ridipinto immagine vera appena oltre la striscia, e non si tocca niente quando è già altrettanto nitido.</li>
+    <li>Il riempimento segue la maschera dello splat riga per riga, fotogramma per fotogramma: ogni riga si riempie solo fin dove arrivava il suo buco, come fa la fusione ad alta risoluzione dell'Inpainting, quindi l'immagine vera accanto a un buco più stretto si conserva.</li>
+    <li>I file di ogni clip si riscrivono nel loro formato (DNxHR resta DNxHR; H.264 / H.265 con le impostazioni di codifica di Unione) cambiando solo la striscia. Ogni originale si conserva accanto alle clip in <code>edge_fill_originals</code>, e riempire di nuovo una clip parte da quello, non dal file riempito, la cui sfumatura si mescolerebbe al riempimento precedente lasciando una riga: prova quindi liberamente altre impostazioni; il file già riempito va nel Cestino. Se unisci di nuovo una clip, il nuovo file è l'originale. Gli originali occupano quanto le clip: elimina la cartella quando i riempimenti ti soddisfano. Una clip con un file aperto in un altro programma, come un lettore, non si tocca: chiudilo e riempi di nuovo. Una striscia più stretta di circa 12 px (su 1920 di larghezza) resta con il riempimento dell'Inpainting.</li>
+    <li><span class="btn">Riempi</span> elabora le clip spuntate come un lavoro a sé: la barra lo mostra, <span class="btn">Ferma</span> lascia com'era la clip in lavorazione — tutti i suoi file: si sostituiscono solo quando sono scritti tutti — e la griglia riguarda le cartelle alla fine. Una scena breve richiede circa mezzo minuto, quasi tutto per avviare ROSE. La scheda Extra della console lo segue: la striscia di ogni clip, la dimensione e i passi di ROSE, la grana e il dettaglio, i file scritti, una barra per ogni tratto (lettura, i passi di ogni finestra di ROSE con i loro s/it, fusione e scrittura) e il tempo impiegato.</li>
+  </ul>
+  <div class="tip"><b>Serve ROSE o MiniMax-Remover</b><span>Con ROSE, Riempi bordi usa lo stesso ROSE di Cancella nell'Editor profondità: configuralo lì una volta (<span class="btn">Installa ROSE</span>). MiniMax-Remover si scarica in <b>Impostazioni &gt; Studio &gt; Modelli</b>.</span></div>
+
+  <h3>Nelle Impostazioni</h3>
+  <p><b>Salva fotogramma di anteprima</b> e <b>Salva anteprima come SBS</b> salvano come immagine il fotogramma sullo schermo. Ci sono anche <b>Carica / Salva impostazioni</b>, <b>Ripristina predefiniti</b>, <b>Ripristina finiti</b>, <b>Attiva log di debug</b> e una <b>Guida</b>.</p>
+
+  <h3>Quando qualcosa non va</h3>
+  <table class="keys">
+    <tr><td><b>Righe scure sottili intorno ai riempimenti</b></td><td>Alza <span class="set">Kernel dilataz.</span>.</td></tr>
+    <tr><td><b>Bordi netti dove cominciano i riempimenti</b></td><td>Alza <span class="set">Kernel sfocat.</span>.</td></tr>
+    <tr><td><b>I riempimenti sembrano più lisci della pellicola</b></td><td>Accendi la grana pellicola e controllala in <span class="btn">Anteprima adattamento grana…</span>.</td></tr>
+    <tr><td><b>Riempimenti di un colore diverso</b></td><td>Accendi <span class="set">Attiva trasferimento colore</span>.</td></tr>
+    <tr><td><b>Il lettore lo mostra schiacciato o stirato</b></td><td>Prova <b>Half SBS</b>, o <span class="set">Riempi a 16:9</span>.</td></tr>
+    <tr><td><b>Memoria esaurita, o l'indicatore VRAM pieno durante un'unione</b></td><td>Spegni <span class="set">Maschera su GPU</span>, o abbassa <span class="set">Dimensione blocco</span>.</td></tr>
+    <tr><td><b>Il gruppo non parte: manca l'originale</b></td><td>La <span class="set">Cartella video originali</span> è sbagliata, o le clip che nomina non ci sono. Correggi il percorso e riavvia.</td></tr>
+  </table>
+</section>
+
+<nav class="foot">
+  <a class="prev" href="part1.html">‹ Parte 1 · Per iniziare</a> <a class="next" href="part3.html">Parte 3 · Editor profondità ›</a>
+</nav>
+
+</main>
+<a class="to-top" href="#" aria-label="Torna su" title="Torna su"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<script>(function () {  // the back-to-top button: shown once the page is scrolled down
+  var b = document.querySelector(".to-top");
+  function f() { b.classList.toggle("show", window.scrollY > 400); }
+  addEventListener("scroll", f, { passive: true }); f();
+  b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+})();</script>
+<script>window.MANUAL_TEXT = {"On this page": "In questa pagina", "Search the manual": "Cerca nel manuale", "Nothing found for": "Nessun risultato per", "Backdrop": "Sfondo", "Dark blue backdrop": "Sfondo blu scuro", "Red backdrop": "Sfondo rosso", "Rainbow backdrop": "Sfondo arcobaleno", "offline copy": "copia offline", "StereoCrafter Studio Manual": "Manuale di StereoCrafter Studio", "StereoCrafter Studio · Manual": "StereoCrafter Studio · Manuale", "Back to top": "Torna su", "Contents": "Indice", "Appendices": "Appendici", "Getting started": "Per iniziare", "The pipeline": "La pipeline", "Depth Map Editor": "Editor profondità", "Running jobs": "Eseguire i lavori", "Customising": "Personalizzare"};</script>
+<script src="../manual.js"></script>
+<script src="../glass.js"></script>
+<script src="search_index.js"></script>
+<script src="../search.js"></script>
+</body>
+</html>

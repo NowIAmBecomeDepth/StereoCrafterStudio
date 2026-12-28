@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ejecutar trabajos · Manual de StereoCrafter Studio</title>
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+
+<div class="caption">
+  <img src="../../../assets/StereoCrafter.ico" alt="">
+  <span>StereoCrafter Studio · Manual</span> <span class="where">Parte 4 de 5</span>
+</div>
+
+<nav class="tabs">
+  <a href="index.html">Contenido</a> <a href="part1.html"><span class="n">1.</span>Primeros pasos</a> <a href="part2.html"><span class="n">2.</span>El proceso</a> <a href="part3.html"><span class="n">3.</span>Editor de profundidad</a> <a href="part4.html" class="current"><span class="n">4.</span>Ejecutar trabajos</a> <a href="part5.html"><span class="n">5.</span>Personalizar</a> <a href="appendices.html">Apéndices</a>
+</nav>
+
+<main class="page">
+
+<header class="hero">
+  <div class="kicker">Parte 4</div>
+  <h1>Ejecutar trabajos</h1>
+  <p>Qué ocurre cuando pulsas <span class="btn">Iniciar</span>: seguir un lote mientras trabaja, detenerlo sin perder nada, cómo reparte Studio la tarjeta gráfica entre las etapas, y dejar que un capítulo largo avance solo.</p>
+</header>
+
+<!-- ======================================================================== -->
+<section class="section" id="queue">
+  <h2><span class="num">16</span> La cola de trabajos y el progreso <a class="anchor" href="#queue">#</a></h2>
+
+  <p>Un <b>trabajo</b> es una etapa que recorre una carpeta de clips: un <b>lote</b>. Pulsa <span class="btn">Iniciar</span> y la etapa procesa todos los clips de su carpeta de entrada, uno tras otro, sin que hagas nada más.</p>
+
+  <h3 id="progress">Progreso</h3>
+  <p><b>Progreso</b>, al final de la página, muestra el trabajo en curso en una fila:</p>
+  <ul>
+    <li><b>El anillo</b> es el lote en Splatting y Unión. En DepthCrafter e Inpainting cuenta las ventanas o bloques del clip, con lo que tarda cada paso al lado (<b>s/it</b>, segundos por paso).</li>
+    <li><b>La barra</b> es el clip en curso, con su nombre, tamaño, duración y el tiempo que le queda. Algunas etapas trabajan por pasos, y la barra vuelve a empezar en cada uno: Unión, por ejemplo, primero ajusta el grano, luego renderiza y luego separa los ojos izquierdo y derecho si lo pediste.</li>
+    <li><b>El tiempo del lote</b>: con más de un clip, cuánto necesitan aún todos y cuándo deberían acabar, por ejemplo <i>Lote 10 min · 12:25</i>.</li>
+    <li><b>Antes de un trabajo</b>, DepthCrafter e Inpainting muestran ahí una estimación: si tus ajustes caben en la tarjeta gráfica, y cuánto tardará más o menos la lista. Haz clic en un clip para ver la suya.</li>
+    <li><b>La línea de estado</b> al pie de la ventana dice qué etapa está ocupada, mires la pestaña que mires, así que puedes recorrer las demás etapas durante un trabajo.</li>
+    <li>El menú <span class="btn">…</span> tiene las demás acciones de la etapa, y los iconos de al lado abren la carpeta de salida y la consola.</li>
+  </ul>
+  <p>Para que la etapa siguiente empiece sola cuando acabe esta, usa <a href="part2.html#queue-next">Poner en cola la etapa siguiente</a>.</p>
+
+  <h3>Próximos trabajos</h3>
+  <p>DepthCrafter, Splatting, Inpainting y Unión listan los clips que procesará el lote en <b>Próximos trabajos</b>, a la derecha de los ajustes.</p>
+  <ul>
+    <li>Cada fila muestra la duración del clip y su formato: <i>120 fotogramas · 1.85:1</i>.</li>
+    <li>Durante un trabajo, cada fila tiene su barra: llena en los clips ya hechos, llenándose en el actual, vacía en los demás. Los clips que ha terminado esta ejecución pasan a <b>verde claro</b>, y siguen así hasta la siguiente; un clip que falló pasa a <b>rojo</b>.</li>
+    <li>La imagen de una fila muestra el clip con el que trabajará la etapa y, cuando está hecho, lo que salió de él. Pasa el ratón por encima y se reproduce.</li>
+    <li>Con la ventana a pantalla completa, una fila tiene también botones pequeños para lo que harías con el clic derecho.</li>
+    <li>Cuando no hay nada en marcha, haz clic en una fila para cargar ese clip en la vista previa (Splatting y Unión: DepthCrafter e Inpainting no tienen).</li>
+    <li>Marca clips para trabajar solo con esos: <span class="btn">Procesar seleccionados</span> procesa solo los marcados. <span class="btn">Iniciar</span> sigue procesándolos todos.</li>
+    <li><span class="btn">Mover a terminados</span> pasa los clips marcados a las carpetas <code>finished</code> sin procesarlos: útil para los que has decidido omitir. <span class="btn">Restaurar terminados</span> los trae de vuelta.</li>
+    <li><b>Clic derecho</b> en un clip para acciones rápidas solo con él. En DepthCrafter: <b>Procesar este clip ahora</b>, <b>Mover a terminados</b> y <b>Renderizar como Full SBS 2D (sin profundidad)</b>, que escribe un clip sin profundidad (los créditos finales) directamente en la carpeta de clips unidos como un Full SBS plano (ver <a href="part2.html">DepthCrafter</a>). En Splatting: <b>Hacer splat de este clip ahora</b> (lo mismo que <span class="btn">Uno solo</span>, sin cargarlo antes) y <b>Rehacer en DepthCrafter</b>, que pasa a DepthCrafter con ese clip como entrada y la carpeta de mapas como salida: cambia los ajustes y pulsa <span class="btn">Iniciar</span>, y el mapa nuevo sustituye al viejo; y <b>Rehacer con Video Depth Anything</b> y <b>Rehacer con DVD</b>, que hacen lo mismo en las pestañas VDA y DVD (el mapa que había pasa a su propia carpeta al lado, <code>DepthCrafter</code> para el de DepthCrafter). En Inpainting: <b>Hacer inpaint de este clip ahora</b>, <b>Mover a terminados</b> y <b>Rehacer en Splatting</b>. En Unión: <b>Unir este clip ahora</b>, <b>Mover a terminados</b>, <b>Rehacer en Inpainting</b> y <b>Rehacer en Inpainting V2</b>.</li>
+    <li><b>Rehacer</b> devuelve un clip a la etapa anterior cuando no te convence lo que dio: de Splatting a DepthCrafter o Video Depth Anything (un mapa nuevo), de Inpainting e Inpainting V2 a Splatting (un splat nuevo), de Unión a Inpainting o Inpainting V2 (un clip rellenado nuevo). Esa etapa se abre con el clip marcado en sus Próximos trabajos y su carpeta de salida puesta donde lee esta: revisa sus ajustes y pulsa <span class="btn">Procesar seleccionados</span>. (Un solo clip enviado a DepthCrafter o Video Depth Anything se carga solo, como se describe arriba: pulsa <span class="btn">Iniciar</span>.) Nada empieza por sí mismo.
+      <ul>
+        <li><b>Varios a la vez:</b> marca los clips y haz clic derecho en uno. El menú dice cuántos son, <b>Rehacer 3 seleccionados en Splatting</b>, y los envía todos.</li>
+        <li><b>Con <span class="set">Reanudar</span> activado</b>, los archivos que necesita la etapa anterior pueden estar ya en carpetas <code>finished</code>. Se encuentran ahí y vuelven a donde esa etapa los lee, con sus sidecars. La versión vieja de lo que se rehace (el mapa, splat o clip rellenado ya guardado en <code>finished</code>) va a una carpeta <code>replaced</code> al lado, para que no se confunda con la nueva. Los archivos que aún esperan en las carpetas de entrada no se tocan: si nunca pulsas <span class="btn">Procesar seleccionados</span>, no se pierde nada.</li>
+        <li><b>Con <span class="set">Reanudar</span> desactivado</b> no se ha movido nada: rehacer simplemente escribe sobre los archivos viejos.</li>
+      </ul></li>
+    <li><span class="btn">Mostrar terminados</span>, encima de la lista en Splatting, Inpainting, Inpainting V2 y Unión: con <span class="set">Reanudar</span> activado, un clip sale de la lista al terminar. Este botón vuelve a mostrar esos clips tras los demás, atenuados y marcados <i>(terminado)</i>, para que puedas repetir uno: márcalo y pulsa <span class="btn">Procesar seleccionados</span>, que primero saca sus archivos de <code>finished</code>, o haz clic derecho para enviarlo a otra etapa. <span class="btn">Mover a terminados</span> los omite, y un clic no los carga en la vista previa. <span class="btn">Ocultar terminados</span> deja la lista como estaba.</li>
+    <li><b>Render de prueba</b>, en el menú del clic derecho de todas las etapas, procesa ese único clip pero en una carpeta <code>Test Renders</code> dentro de la de salida de la etapa, así que la salida real nunca se sobrescribe. No pasa nada a <code>finished</code> ni a la etapa siguiente como resultado del trabajo. Repetir la prueba del mismo clip sustituye la anterior.</li>
+    <li>Un clip que el trabajo acaba de terminar (su fila en verde) ofrece también <b>Enviar a Splatting</b>, <b>Enviar a Inpainting</b> o <b>Enviar a Unión</b>, para llevar solo ese adelante por el proceso sin hacer el resto del capítulo. La etapa siguiente se abre con lo que hizo esta como entrada (el mapa de DepthCrafter con su clip original, el splat de baja resolución, el clip rellenado) y, si trabajas por capítulos, con las carpetas de ese capítulo para su salida y sus demás entradas. Tus ajustes no se tocan: revísalos y pulsa <span class="btn">Iniciar</span>.</li>
+    <li>El mismo menú reproduce en tu reproductor habitual los archivos del clip: el <b>clip original</b> (DepthCrafter, Splatting), el <b>mapa de profundidad</b> (Splatting), el <b>splat de baja resolución</b> y el <b>de alta resolución</b> (Inpainting), y el <b>clip rellenado</b>, <b>Reproducir original</b> y <b>Reproducir splat</b> (Unión). También funcionan durante un trabajo.</li>
+    <li>Debajo, las <b>opciones "en el Explorador"</b> abren una ventana del Explorador de archivos con ese archivo seleccionado, una por cada tipo de archivo del clip: el <b>clip original</b> y el <b>mapa de profundidad</b> en Splatting, los splats de baja y alta resolución en Inpainting, etc. El clic derecho de Rellenar bordes ofrece igual el clip unido y su splat de alta resolución.</li>
+  </ul>
+
+  <h3>Cuando termina un lote</h3>
+  <p>Aparece un mensaje que dice cómo fue: cuántos clips se hicieron, y cuántos fallaron o se omitieron. Si no se pudo hacer nada (carpeta vacía, faltan archivos de modelo), dice por qué. El botón <span class="btn">Importar de …</span> de la etapa siguiente ofrece entonces la salida de este lote, para que sigas directamente. Con un proyecto elegido en la barra de título, una importación solo ofrece los trabajos de ese proyecto y rellena todas las carpetas del mismo capítulo, incluida la de salida.</p>
+  <p>El Progreso dice después cuánto tardó el lote entero, de principio a fin: <i>Completado en 1h 02m 13s</i>, o <i>Detenido tras …</i> si lo paraste. Sigue ahí hasta que cambia la línea de esa etapa. Los mensajes que aparecieron se guardan en la campana junto al engranaje, así que aún puedes leer los que te perdiste.</p>
+  <p>Si la ventana de Studio está <b>minimizada</b> cuando acaba un trabajo, Windows muestra una notificación con el mismo mensaje, en todas las etapas, incluido Corte de escenas. Haz clic en ella para volver a Studio. Con la ventana a la vista no aparece nada extra.</p>
+  <div class="note"><b>Conviene saber</b><span>Studio mantiene quietas sus animaciones durante un trabajo. Cada redibujado cuesta un poco a la tarjeta gráfica, y en un trabajo largo se acumula, así que la ventana está en calma hasta que termina.</span></div>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="stopping">
+  <h2><span class="num">17</span> Detener sin riesgos <a class="anchor" href="#stopping">#</a></h2>
+
+  <p>Hay dos maneras de parar: <b>con suavidad</b>, conservando todo lo terminado, o <b>ahora</b>.</p>
+
+  <h3>Parar tras el clip: la manera suave</h3>
+  <p>Splatting, Inpainting y Unión tienen un botón <span class="btn">Detener tras el clip</span>. Púlsalo y el clip en curso se termina como es debido, y luego el lote para. Hasta entonces dice <b>Se detiene tras el clip</b>; púlsalo otra vez si cambias de idea. El resto de la carpeta queda para el próximo <span class="btn">Iniciar</span>.</p>
+
+  <h3>Detener</h3>
+  <p><span class="btn">Detener</span> pregunta antes, y ofrece una elección:</p>
+  <ul>
+    <li><b>Detener ahora</b>: el clip en curso se corta y su salida sin acabar se descarta. Los clips ya terminados se conservan.</li>
+    <li><b>La opción segura</b>, que depende de la etapa:
+      <ul>
+        <li>Splatting, Unión, Inpainting: <b>Detener tras este clip</b> (lo mismo que parar tras el clip).</li>
+        <li>Inpainting, mientras recorre un clip por bloques: <b>Detener tras este bloque</b>. El trozo en curso se conserva, y el próximo <span class="btn">Iniciar</span> en ese clip sigue desde ahí.</li>
+        <li>DepthCrafter: <b>Detener tras este segmento</b>, cuando procesa por segmentos. Al reanudar sigue con el segmento siguiente.</li>
+      </ul></li>
+    <li><b>Seguir</b>: no cambia nada.</li>
+  </ul>
+
+  <h3>Seguir más tarde</h3>
+  <p>Nunca pierdes lo terminado. Cada clip terminado pasa a una carpeta <code>finished</code> (<a href="part1.html#project">Parte 1</a>), así que pulsar <span class="btn">Iniciar</span> de nuevo en el mismo capítulo sigue con los clips que quedan. Un clip cortado con <b>Detener ahora</b> nunca se queda con aspecto de terminado: su archivo sin acabar se descarta.</p>
+
+  <h3>Cerrar Studio durante un trabajo</h3>
+  <p>Cerrar la ventana durante un trabajo pregunta antes. <b>Salir ahora</b> detiene el trabajo igual que <b>Detener ahora</b>, y luego cierra Studio. Para dejar que acabe el clip, pulsa <span class="btn">Detener tras el clip</span> y cierra Studio cuando haya parado.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="gpu">
+  <h2><span class="num">18</span> Memoria de la GPU <a class="anchor" href="#gpu">#</a></h2>
+
+  <p>Todas las etapas se ejecutan en tu tarjeta gráfica y necesitan mucha de su memoria (<b>VRAM</b>), así que Studio la cuida por ti.</p>
+
+  <h3>Un trabajo cada vez</h3>
+  <p>Solo una etapa puede ejecutar un trabajo a la vez. Si inicias otra mientras una está en marcha, Studio te dice que esperes a que acabe la primera. Esto incluye Corte de escenas y los renders del Editor de profundidad.</p>
+  <p>Cuando empieza un trabajo, cualquier otra etapa que aún retenga la tarjeta gráfica, como la vista previa de otra, la suelta antes, para que el trabajo tenga toda la memoria. Una vista previa retirada vuelve cuando acaba el trabajo.</p>
+
+  <h3>El indicador de VRAM</h3>
+  <p>El indicador <b>VRAM</b> de arriba a la derecha muestra cuánta memoria de tu tarjeta está en uso: por todos los programas, no solo Studio. Se actualiza cada par de segundos. Haz clic en él para los detalles: cuánta queda libre y cuánta usa Studio. Su ventana tiene también <span class="btn">Liberar memoria de GPU</span>: descarga los modelos que las etapas mantienen en la tarjeta y en la RAM, para liberarlas para otra cosa. No se ofrece durante un trabajo. Inpainting V2 suelta solo sus modelos cuando acaba su lote, así que su próximo inicio los vuelve a cargar (alrededor de un minuto).</p>
+  <div class="tip"><b>Consejo</b><span>Los juegos, reproductores de vídeo y navegadores también usan memoria gráfica. Si un trabajo se queda sin memoria, o va muy lento, ciérralos, o mira en el indicador cuánta queda.</span></div>
+
+  <h3>Quedarse sin memoria</h3>
+  <p>La tabla "Cuando algo no va bien" de cada etapa en la <a href="part2.html">Parte 2</a> dice qué ajustes bajar. En resumen: un tamaño o lote menor, menos fotogramas a la vez, o un modo de descarga que mantenga parte del modelo en la memoria normal.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="unattended">
+  <h2><span class="num">19</span> Trabajar sin supervisión <a class="anchor" href="#unattended">#</a></h2>
+
+  <p>Un capítulo puede tardar horas, y Studio está hecho para recorrerlo solo mientras no estás.</p>
+
+  <h3>Antes de dejarlo</h3>
+  <ol>
+    <li><b>Prepara antes todos los clips.</b> Recorre los clips en la vista previa y guarda el sidecar de cada uno (Splatting, Unión), para que el lote use tus ajustes en cada plano.</li>
+    <li><b>Revisa el primer clip.</b> Deja terminar uno y míralo antes de dejar los demás: un ajuste equivocado sale más barato en un clip que en cincuenta.</li>
+    <li><b>Evita que Windows se suspenda.</b> Un PC suspendido pausa el trabajo. En la configuración de energía de Windows, pon <i>Suspender</i> en <i>Nunca</i> mientras conviertes (el monitor sí puede apagarse).</li>
+    <li><b>Cierra lo que no necesites</b>, sobre todo lo que use la tarjeta gráfica.</li>
+    <li><b>Pon en cola lo que sigue.</b> Las etapas siguientes pueden empezar solas: <a href="part2.html#queue-next">ponlas en cola</a>, o usa <span class="btn">Seguir hasta Unión</span> en el menú <span class="btn">…</span> de una página de mapa de profundidad para llevar sus clips hasta el final.</li>
+  </ol>
+
+  <h3>Cuando vuelvas</h3>
+  <ul>
+    <li>El mensaje que apareció al acabar el lote dice cuántos clips se hicieron y cuántos fallaron.</li>
+    <li>La <b>consola</b> (<kbd>Ctrl</kbd>+<kbd>`</kbd>) tiene toda la ejecución, clip a clip, cada uno precedido por una línea separadora. Ahí un clip fallido dice por qué.</li>
+    <li>Studio escribe además todo en <code>studio_last_run.log</code> en tu carpeta de Studio. La ejecución anterior se guarda como <code>studio_last_run.prev.log</code>, así que sigue habiendo un registro tras iniciar Studio otra vez.</li>
+    <li>Los clips que fallaron siguen en la carpeta de entrada (no pasaron a <code>finished</code>), así que pulsar <span class="btn">Iniciar</span> de nuevo prueba solo esos.</li>
+  </ul>
+  <div class="careful"><b>Si Studio se cerró solo</b><span>Cuando Studio termina por un error, una ventana ofrece abrir el registro. Guarda ese archivo: es lo que explica qué pasó, y lo primero que hay que enviar al pedir ayuda.</span></div>
+</section>
+
+<section class="section" id="automode">
+  <h2><span class="num">20</span> Modo Auto: una película entera de una vez <a class="anchor" href="#automode">#</a></h2>
+
+  <p>El Modo Auto convierte a 3D una película entera ejecutando por ti todas las etapas: Corte de escenas la divide en escenas, DepthCrafter hace el mapa de cada una, Splatting, Inpainting y Unión hacen su 3D, y las escenas terminadas se juntan de nuevo en una película con su propio sonido, subtítulos y capítulos. Las etapas y sus ajustes quedan fuera de la vista salvo que algo te necesite.</p>
+  <p>Para abrirlo, pulsa <span class="btn">Pasar a Modo Auto</span> arriba a la derecha de la ventana. Para salir, pulsa <span class="btn">Entrar en Modo Studio</span>. Salir nunca detiene una ejecución: sigue tras las páginas de Studio, y el mismo botón te devuelve a ella. Studio recuerda en qué modo estaba cuando lo cerraste.</p>
+
+  <div class="careful"><b>La calidad primero, por eso es lento</b><span>Una película tarda mucho más que en Owl3D o iw3. Con una RTX 5060 Ti con 16 GB de VRAM y 32 GB de RAM, cuenta con que un largometraje tarde <b>de 6 a 8 días</b> con los ajustes de calidad Normal, y aún más con todas las opciones de máxima calidad. Puedes pausar en cualquier momento y seguir más tarde.</span></div>
+  <div class="tip"><b>Tu progreso está a salvo</b><span>Una vez cortada la película en clips cortos, cada uno se guarda en cuanto está listo. Si falla un paso, se va la luz o se bloquea el ordenador, lo peor que pasa es que pierdes lo hecho en el único clip corto en el que Studio estaba trabajando. Vuelve a abrir la película, pulsa <span class="btn">Reanudar</span> y sigue desde ahí, así que nunca tienes que temer perder días de trabajo.</span></div>
+
+  <h3>Preparación</h3>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/40_auto_setup.webp" alt="Modo Auto con una película cargada"></div></div>
+    <figcaption>Modo Auto con una película cargada: la película a la izquierda, todas las opciones a la derecha, y cuánto debería tardar encima de <b>Convertir a 3D</b>.</figcaption>
+  </figure>
+  <ol>
+    <li><b>Suelta la película en la ventana</b>, o elige una de <i>Películas recientes</i>. Studio lee la película y muestra uno de sus fotogramas tras el panel, con su título y algunos datos (duración, tamaño, proporción). <span class="btn">Otros fotogramas</span> ofrece algunos más para elegir.</li>
+    <li><b>Créditos finales</b>: marca <i>Dejar en 2D</i> y Studio busca los créditos finales antes de cortar nada, y los deja planos, iguales en ambos ojos. La línea de debajo dice dónde empiezan y cuánto duran, y la estimación de tiempo no los cuenta. Un capítulo de la película llamado <i>Credits</i> o <i>End Credits</i> indica dónde empiezan; si no lo hay, Studio busca en la última parte de la película. Una escena en medio de los créditos o después de ellos se convierte igualmente, y también los créditos que pasan sobre imágenes en movimiento.</li>
+    <li><b>Profundidad</b>: lo profundo que es el 3D, de <i>Sutil</i> a <i>Profundo</i>. Con <i>Auto</i> marcado, cada escena tiene su propia profundidad dentro de un rango (Mín, Medio, Máx); sin marcar, todas la misma. <i>Gamma auto</i> fija la gamma de profundidad de cada escena según lo cercano que sea el plano.</li>
+    <li><b>Convergencia</b>: dónde queda la pantalla, de <i>Detrás de la pantalla</i> a <i>Sale hacia ti</i>. Con <i>Auto</i> marcado se obtiene de la profundidad de cada escena.</li>
+    <li><b>Salida 3D</b>: el tipo de 3D en que la verás. <i>Full SBS</i> para visores VR y gafas AR, <i>Half SBS</i> para la mayoría de televisores y proyectores 3D, arriba y abajo, gafas rojo/cian o ámbar/azul, visión cruzada, o un archivo por ojo.</li>
+    <li><b>Calidad de inpaint</b>: <i>Más rápida</i>, <i>Normal</i> (recomendada) o <i>Mejor</i>, el tamaño al que se hace el relleno de cada escena. La última es la más fina y la más lenta.</li>
+    <li><b>Motor de inpaint</b>: <i>V1</i>, el estándar, o <i>V2</i>, con rellenos más limpios y estables en los bordes, y más lento. Con V2 eliges también <i>4 pasos</i> (su calidad habitual) o <i>6 pasos</i> (más fino, la mitad más de tiempo), y la <i>descarga</i>: déjala en <i>Auto</i>, que va bien en cualquier tarjeta. La línea de debajo dice lo que ejecutará este PC. V2 necesita sus pesos (<a href="part2.html#inp-v2">Parte 2</a>).</li>
+    <li>Antes de que empiece nada se muestra cuánto tardará más o menos toda la película con estas elecciones.</li>
+    <li>Pulsa <span class="btn">Convertir a 3D</span>. Studio comprueba antes que puede trabajar (los modelos, el controlador gráfico, FFmpeg, espacio libre suficiente). Si falta algo, un panel dice qué, y nada empieza hasta que esté resuelto.</li>
+  </ol>
+  <div class="tip"><b>Prueba antes unas escenas</b><span><span class="btn">Probar antes 3 escenas</span> corta unas cuantas escenas al azar de toda la película y las lleva por todos los pasos, en una carpeta propia llamada <code>&lt;movie&gt; (test)</code>. Tarda minutos, no días, y muestra si te gusta la profundidad antes de hacer la película entera. El número de escenas de prueba se fija en los ajustes avanzados.</span></div>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/41_auto_relief.webp" alt="La imagen 3D junto a Profundidad y Convergencia"></div></div>
+    <figcaption>Toca Profundidad, Gamma o Convergencia y una pequeña imagen 3D del fotograma de la película muestra lo que hacen. Lo que está delante de <b>Pantalla</b> sale hacia ti; el resto queda detrás.</figcaption>
+  </figure>
+
+  <h3>Mientras avanza</h3>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/43_auto_running.webp" alt="Modo Auto mientras convierte una película"></div></div>
+    <figcaption>Una conversión en marcha. En la tira, las escenas verdes están terminadas, las rosas han pasado por inpainting y las azules por splatting. El contorno naranja es la escena en curso, y la roja se quedó en 2D.</figcaption>
+  </figure>
+  <p>La escena en curso llena la ventana, con cuánto lleva la ejecución, qué está haciendo y el tiempo que queda. La tira de abajo tiene una barra por escena, tan larga como la escena: haz clic en una para verla y, cuando ya esté en 3D, reproducirla; haz clic fuera de su tarjeta para cerrarla. La leyenda cuenta las escenas en cada paso. <span class="btn">Ver escenas 3D terminadas</span> muestra todas las hechas.</p>
+  <ul>
+    <li><span class="btn">Pausar tras esta escena</span> acaba la escena en curso y luego pausa. No se pierde nada. <span class="btn">Pausar ahora</span> para en el acto; lo que se estuviera haciendo con esa escena se repite al reanudar. <kbd>Space</kbd> pausa y reanuda.</li>
+    <li><b>Una película tarda días.</b> Puedes pausar cuando quieras y cerrar Studio. Abre la misma película otra vez y pulsa <span class="btn">Reanudar</span>: sigue donde paró, sin rehacer las escenas terminadas. <span class="btn">Empezar de nuevo</span> vuelve a empezar desde la primera.</li>
+    <li>Déjalo como cualquier otro trabajo (<a href="#unattended">Trabajar sin supervisión</a>): evita que Windows se suspenda, y no inicies a mano trabajos de las etapas. Mientras el Modo Auto ejecuta un paso, una etapa iniciada a mano se rechaza.</li>
+  </ul>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/44_auto_scene.webp" alt="La ficha de una escena sobre la tira"></div></div>
+    <figcaption>Haz clic en una escena de la tira para ver su ficha. Cuando ya está en 3D, <b>Reproducir en 3D</b> la abre en tu reproductor de vídeo.</figcaption>
+  </figure>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/45_auto_finished.webp" alt="Las escenas 3D terminadas"></div></div>
+    <figcaption><b>Ver escenas 3D terminadas</b>: pasa por lo que ya está hecho y haz clic en una escena para verla.</figcaption>
+  </figure>
+
+  <h3>Cuando una escena falla</h3>
+  <p>Cada escena terminada se comprueba: debe durar lo mismo que su clip, y su mapa de profundidad no debe ser plano. Si una escena falla, la conversión sigue sin ella. Su barra en la tira queda marcada, y su ficha dice por qué.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/46_auto_offer.webp" alt="La ficha de una escena que no se pudo convertir"></div></div>
+    <figcaption>Una escena acaba de fallar. La conversión te espera hasta 2 minutos solo cuando no hay nada más convirtiéndose.</figcaption>
+  </figure>
+  <p><b>En el momento</b>, una ficha te la ofrece durante 2 minutos. <span class="btn">Rehacerla</span> vuelve a convertir la escena en cuanto acaba el paso en curso. <span class="btn">Dejar para el final</span>, o no responder, sigue con las demás.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/47_auto_failed.webp" alt="Las escenas que aún no están en 3D"></div></div>
+    <figcaption>Antes de unir la película: cada escena que aún no está en 3D, y por qué.</figcaption>
+  </figure>
+  <p><b>Al final</b>, antes de unir la película, una lista muestra cada escena que aún no está en 3D. <span class="btn">Volver a convertirlas</span> pasa solo esas por los pasos que les faltan, así que tu primera película terminada ya puede tener todas las escenas en 3D. <span class="btn">Dejarlas en 2D</span> une la película ahora, con esas escenas como estaban. <span class="btn">Decidir más tarde</span> cierra la lista; la película no se une hasta que elijas.</p>
+  <p>Si prefieres mirarlas una por una, en Ajustes avanzados pon <i>Si una escena falla</i> en <i>Esperarme</i>: la conversión se pausa con un panel que dice qué ha pasado, y <span class="btn">Reintentar</span> la hace seguir.</p>
+
+  <h3>La película terminada</h3>
+  <p>Cada película tiene su propia carpeta, llamada <code>&lt;movie&gt; 3D</code>: junto a la película, o dentro de la <i>Carpeta de salida</i> que fijes en los ajustes avanzados (<span class="btn">Abrir carpeta</span> la muestra). El archivo terminado lleva el nombre de la película y su formato 3D, por ejemplo <code>Movie - 3D Full SBS.mp4</code>. Tiene el sonido, los subtítulos y los capítulos de la película.</p>
+
+  <h3>Ajustes avanzados</h3>
+  <p><span class="btn">Ajustes avanzados</span> abre un panel con todos los demás ajustes:</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/42_auto_advanced.webp" alt="Los Ajustes avanzados del Modo Auto"></div></div>
+    <figcaption>Ajustes avanzados. Los valores por defecto sirven para la mayoría de las películas.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Película y proyecto</b>: la película, la <i>Carpeta de salida</i>, y <i>Buscar la película en Wikipedia</i>.</li>
+    <li><b>Parte de la película</b>: <i>Empezar en</i> y <i>Terminar en</i> convierten solo las escenas de esa parte (por ejemplo <code>1:23:45</code>, <code>83:20</code> o <code>95</code> segundos).</li>
+    <li><b>Resolución</b>: el tamaño al que trabajan DepthCrafter e Inpainting, para cada proporción que tenga la película. Si está vacío, lo elige la calidad de inpaint, y con una tarjeta de menos de 16 GB de VRAM el de DepthCrafter depende también de la tarjeta (<a href="appendices.html#cards">Apéndice A</a>).</li>
+    <li><b>Salida y orden</b>: <i>Paso a paso</i> hace cada paso en todas las escenas, y luego el siguiente. Es lo más rápido, pero el 3D llega cerca del final y pide más espacio en disco. <i>Por grupos</i> lleva unas pocas escenas cada vez por todos los pasos.</li>
+    <li><b>3D</b>: <i>Suavizar la convergencia entre cortes</i> evita que la pantalla salte en un corte.</li>
+    <li><b>Cuando algo va mal</b>: la comprobación de escenas, <i>Si una escena falla</i>, <i>Guardar archivos intermedios</i> (desactivado, quita los archivos de cada paso cuando ya nada los necesita: mucho menos espacio en disco), y el <i>proceso por segmentos</i> de DepthCrafter.</li>
+    <li><b>Vídeo terminado</b>: su códec, contenedor, profundidad de bits, calidad, codificador y sonido. <i>Etiquetar películas HDR como Rec.709</i> evita que una película HDR se vea sobresaturada. <i>Reponer las barras negras (16:9)</i> añade las bandas que se recortaron, para reproductores que necesitan una imagen 16:9. <i>DNxHR, para edición</i> hace cada paso y la película terminada en archivos DNxHR .mov para un editor: muchas veces más grandes.</li>
+  </ul>
+
+  <p>El Modo Auto tiene ajustes propios: al principio toma los de las etapas, y cambiar uno aquí nunca cambia la página de una etapa.</p>
+
+  <h3>Su aspecto</h3>
+  <p>El botón del tema funciona también aquí, con dos interruptores propios del Modo Auto: <b>Cristal líquido</b> (activado desde el principio) dibuja sus paneles como cristal sobre la película, y <b>Fotogramas en movimiento</b> muestra por turnos los mejores fotogramas de la película tras la preparación, moviéndose despacio. Se quedan quietos mientras hay un trabajo en marcha.</p>
+
+  <div class="note"><b>Wikipedia está activada por defecto</b><span>Para mostrar el año, el título y una breve descripción, Studio busca la película en Wikipedia. Solo se envía el nombre de la película (y el año); nada más sale de tu PC. Para mantenerlo todo sin conexión, desactiva <i>Buscar la película en Wikipedia</i> en los ajustes avanzados. El póster viene del archivo de la película o de una imagen que elijas (<i>Añadir cartel</i>); Studio guarda su propia copia.</span></div>
+
+  <h3>Lo que (todavía) no hace</h3>
+  <ul>
+    <li>Sus mapas de profundidad son siempre de DepthCrafter. H3, DVD y VDA solo están en el Modo Studio.</li>
+    <li>Convierte una película cada vez.</li>
+    <li>El tiempo restante y el espacio en disco que pide son estimaciones: con la primera película deja algo de margen.</li>
+  </ul>
+</section>
+
+<nav class="foot">
+  <a class="prev" href="part3.html">‹ Parte 3 · Editor de profundidad</a> <a class="next" href="part5.html">Parte 5 · Personalizar ›</a>
+</nav>
+
+</main>
+<a class="to-top" href="#" aria-label="Volver arriba" title="Volver arriba"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<script>(function () {  // the back-to-top button: shown once the page is scrolled down
+  var b = document.querySelector(".to-top");
+  function f() { b.classList.toggle("show", window.scrollY > 400); }
+  addEventListener("scroll", f, { passive: true }); f();
+  b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+})();</script>
+<script>window.MANUAL_TEXT = {"On this page": "En esta página", "Search the manual": "Buscar en el manual", "Nothing found for": "Sin resultados para", "Backdrop": "Fondo", "Dark blue backdrop": "Fondo azul oscuro", "Red backdrop": "Fondo rojo", "Rainbow backdrop": "Fondo arcoíris", "offline copy": "copia sin conexión", "StereoCrafter Studio Manual": "Manual de StereoCrafter Studio", "StereoCrafter Studio · Manual": "StereoCrafter Studio · Manual", "Back to top": "Volver arriba", "Contents": "Contenido", "Appendices": "Apéndices", "Getting started": "Primeros pasos", "The pipeline": "El proceso", "Depth Map Editor": "Editor de profundidad", "Running jobs": "Ejecutar trabajos", "Customising": "Personalizar"};</script>
+<script src="../manual.js"></script>
+<script src="../glass.js"></script>
+<script src="search_index.js"></script>
+<script src="../search.js"></script>
+</body>
+</html>

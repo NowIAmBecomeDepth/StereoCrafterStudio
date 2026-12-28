@@ -58,7 +58,7 @@ OPTIONAL_STAGES = frozenset({"depthedit"})
 #: -- with "_origin" naming the tab, so Splatting's Import says which made
 #: the maps. Only that record carries it (not inherited downstream).
 ORIGIN_KEY = "_origin"
-_ORIGIN_LABELS = {"dvd": "DVD", "vda": "VDA"}
+_ORIGIN_LABELS = {"dvd": "DVD", "vda": "VDA", "h3": "H3"}
 
 #: Stages recorded beside a chain stage rather than in the chain. Inpainting
 #: V2 does Inpainting's job: its record inherits from the stages before
@@ -248,28 +248,48 @@ def get_source_record(for_stage: str) -> Optional[Dict[str, Any]]:
 
 
 def in_project(record: Optional[Dict[str, Any]], project: str, keys) -> bool:
-    """Whether `record`'s folders (`keys`, any one of them) lie inside
-    `project` (user, 2026-10-02: with a project picked in the title bar, an
-    Import offers only that project's jobs; Manual paths stay free). No
-    project picked: every record counts."""
+    """Whether an Import with `project` open may take `record`: its folders
+    (`keys`, any one of them) lie inside `project` (user, 2026-10-02: with a
+    project picked in the title bar, an Import offers only that project's
+    jobs; Manual paths stay free). No project picked: every record counts.
+
+    With Studio's foreign-project provider registered, a record none of whose
+    folders lies in ANOTHER project counts too (user, 2026-11-21: a putback's
+    clean plate run on F:, outside every project, was never imported -- each
+    input picked by hand again); another project's job still does not."""
     if not record:
         return False
     if not project:
         return True
     root = os.path.normcase(os.path.normpath(str(project)))
-    for key in keys:
-        value = record.get(key)
-        if not value:
-            continue
-        path = os.path.normcase(os.path.normpath(str(value)))
+    values = [str(record.get(k)) for k in keys if record.get(k)]
+    for value in values:
+        path = os.path.normcase(os.path.normpath(value))
         if path == root or path.startswith(root + os.sep):
             return True
-    return False
+    fn = _foreign_provider
+    if fn is None or not values:
+        return False
+    try:
+        return not any(fn(v) for v in values)
+    except Exception:
+        return False
 
 
 #: Who says which project is open (2026-11-12): a callable Studio registers, so code with no
 #: shell -- the Depth Map Editor's engine -- offers only that project's jobs. None: no project.
 _project_provider = None
+
+
+#: The other project a folder lies in ("" for none: the open one, or no project's) -- Studio's
+#: Shell.foreignProject (2026-11-21). None: only the open project's jobs count (in_project).
+_foreign_provider = None
+
+
+def set_foreign_provider(provider) -> None:
+    """Register (or with None, drop) the callable naming the other project a path lies in."""
+    global _foreign_provider
+    _foreign_provider = provider
 
 
 def set_project_provider(provider) -> None:

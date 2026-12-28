@@ -27,7 +27,9 @@ Popup {
 
     onOpened: if (up && !up.busy) up.check()
 
-    Overlay.modal: Rectangle { color: Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3) }
+    // Liquid Glass (user, 2026-12-05: "make the updater page liquid glass"): clear glass at 95 % frost over the
+    // window as drawn, as Encoding Settings and the prompts; no dimming under it (it would sit in it like a hole)
+    Overlay.modal: Rectangle { color: Theme.liquid && !Theme.calm ? "transparent" : Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3) }
     enter: Transition {
         ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
@@ -35,15 +37,7 @@ Popup {
         }
     }
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(120) } }
-    background: Rectangle {
-        PopupGrain { radius: 14 }   // the window's film grain
-        radius: 14
-        color: Theme.field
-        border.width: 1
-        border.color: Theme.borderStrong
-        layer.enabled: true
-        layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 1.0; shadowOpacity: Theme.isDark ? 0.6 : 0.25; shadowVerticalOffset: 10 }
-    }
+    background: GlassPopupBack { id: back; shown: dlg.visible; glassName: "updateGlass" }
 
 
     contentItem: ColumnLayout {
@@ -52,8 +46,8 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Text {
-                text: Theme.headingText("Updates")
-                color: Theme.fg
+                text: Tr.t(Theme.headingText("Updates"))
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.headingFont
                 font.pixelSize: Theme.headingSize
                 font.weight: Font.DemiBold
@@ -65,8 +59,8 @@ Popup {
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: "Studio checks its GitHub page for a newer version and can install it for you."
-            color: Theme.fgMuted
+            text: Tr.t("Studio checks its GitHub page for a newer version and can install it for you.")
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
         }
@@ -75,10 +69,12 @@ Popup {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: statusCol.implicitHeight + 24
-            radius: 10
-            color: Theme.bg
-            border.width: Theme.outlineWidth
-            border.color: Theme.outline
+            objectName: "updateStatusBox"
+            // on the glass: a faint well of the text's own colour, not a solid block of the page's
+            radius: back.glassy ? 16 : 10
+            color: back.glassy ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.06) : Theme.bg
+            border.width: back.glassy ? 1 : Theme.outlineWidth
+            border.color: back.glassy ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.10) : Theme.outline
             ColumnLayout {
                 id: statusCol
                 x: 12; y: 12
@@ -91,8 +87,8 @@ Popup {
                         objectName: "updateMessage"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: !dlg.up ? "" : (dlg.up.message || "Press Check for Updates.")
-                        color: dlg.up && (dlg.up.state === "error" || dlg.up.state === "diverged") ? Theme.danger : Theme.fg
+                        text: Tr.t(!dlg.up ? "" : (dlg.up.message || "Press Check for Updates."))
+                        color: dlg.up && (dlg.up.state === "error" || dlg.up.state === "diverged") ? Theme.danger : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.bodySize
                     }
@@ -102,8 +98,8 @@ Popup {
                 Text {
                     objectName: "updateChangelogHeading"
                     visible: commitList.visible
-                    text: "What's new"
-                    color: Theme.fg
+                    text: Tr.t("What's new")
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
                     font.weight: Font.DemiBold
@@ -125,14 +121,14 @@ Popup {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 10
-                            Text { text: modelData.date; color: Theme.fgFaint; font.family: Theme.monoFont; font.pixelSize: 12
+                            Text { text: Tr.t(modelData.date); color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.monoFont; font.pixelSize: 12
                                    Layout.alignment: Qt.AlignTop; topPadding: 2 }
                             Text {
                                 objectName: "updateCommitTitle"
                                 Layout.fillWidth: true
-                                text: modelData.subject
+                                text: Tr.t(modelData.subject)
                                 wrapMode: Text.Wrap
-                                color: Theme.fg
+                                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.bodySize
                                 font.weight: Font.Medium
@@ -143,9 +139,9 @@ Popup {
                             Layout.fillWidth: true
                             Layout.leftMargin: 84
                             visible: !!modelData.body
-                            text: modelData.body || ""
+                            text: Tr.t(modelData.body || "")
                             wrapMode: Text.Wrap
-                            color: Theme.fgMuted
+                            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont
                             font.pixelSize: Theme.smallSize + 1
                         }
@@ -159,8 +155,8 @@ Popup {
                     // not only under commits: a ZIP's copy has none to list (user, 2026-10-21)
                     visible: !!dlg.up && (dlg.up.state === "available" || dlg.up.state === "diverged")
                              && dlg.up.files.length > 0
-                    text: (open ? "\u25BE " : "\u25B8 ") + "Files it changes (" + (dlg.up ? dlg.up.files.length : 0) + ")"
-                    color: filesHover.hovered ? Theme.fg : Theme.fgMuted
+                    text: Tr.t((open ? "\u25BE " : "\u25B8 ") + "Files it changes (" + (dlg.up ? dlg.up.files.length : 0) + ")")
+                    color: filesHover.hovered ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
                     HoverHandler { id: filesHover; cursorShape: Qt.PointingHandCursor }
@@ -180,17 +176,17 @@ Popup {
                         spacing: 10
                         Text {
                             Layout.preferredWidth: 64
-                            text: modelData.kind
+                            text: Tr.t(modelData.kind)
                             color: modelData.kind === "deleted" ? Theme.danger
-                                 : modelData.kind === "added" ? Theme.success : Theme.fgFaint
+                                 : modelData.kind === "added" ? Theme.success : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.monoFont; font.pixelSize: 12
                         }
                         Text {
                             objectName: "updateFilePath"
                             Layout.fillWidth: true
-                            text: modelData.path + (modelData.from ? "  (was " + modelData.from + ")" : "")
+                            text: Tr.t(modelData.path + (modelData.from ? "  (was " + modelData.from + ")" : ""))
                             elide: Text.ElideMiddle
-                            color: Theme.fg
+                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.monoFont; font.pixelSize: 12
                         }
                     }
@@ -199,9 +195,9 @@ Popup {
                     Layout.fillWidth: true
                     visible: !!dlg.up && dlg.up.needsDeps && dlg.up.state === "available"
                     wrapMode: Text.Wrap
-                    text: "This update needs new Python packages. They're installed during the update (uv sync), "
-                          + "which can take a few minutes."
-                    color: Theme.fgMuted
+                    text: Tr.t("This update needs new Python packages. They're installed during the update (uv sync), "
+                          + "which can take a few minutes.")
+                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize + 1
                 }
@@ -210,8 +206,8 @@ Popup {
                     Layout.fillWidth: true
                     visible: text !== ""
                     wrapMode: Text.Wrap
-                    text: !dlg.up ? "" : (dlg.up.blocked || (dlg.up.state === "available" && dlg.jobRunning
-                                                              ? "A job is running. Install once it has finished." : ""))
+                    text: Tr.t(!dlg.up ? "" : (dlg.up.blocked || (dlg.up.state === "available" && dlg.jobRunning
+                                                              ? "A job is running. Install once it has finished." : "")))
                     color: Theme.warning
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize

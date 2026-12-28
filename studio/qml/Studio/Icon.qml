@@ -14,7 +14,7 @@ Text {
     property string glyph: ""
     property int size: 16
     text: glyph
-    color: Theme.fg
+    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
     font.family: Theme.iconFont
     font.pixelSize: size
     horizontalAlignment: Text.AlignHCenter

@@ -16,7 +16,7 @@ RadioButton {
         width: 20; height: 20; radius: 10
         color: "transparent"
         border.width: control.checked ? 2 : 1.5
-        border.color: control.checked ? Theme.accent : (control.hovered ? Theme.fgMuted : Theme.fgFaint)
+        border.color: control.checked ? Theme.accent : (control.hovered ? Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null))
         Behavior on border.color { ColorAnimation { duration: Theme.dur(180) } }
         Rectangle {
             anchors.centerIn: parent
@@ -28,9 +28,9 @@ RadioButton {
     }
     contentItem: Text {
         leftPadding: control.indicator.width + control.spacing
-        text: control.text
+        text: Tr.t(control.text)
         font: control.font
-        color: Theme.fg
+        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         verticalAlignment: Text.AlignVCenter
     }
 }

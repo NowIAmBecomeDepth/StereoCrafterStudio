@@ -15,6 +15,7 @@ Shot-boundary detection network, used by Scene Cut's AutoShot detector.
   own modules by bare name.
 - Only the two files inference needs are kept (`linear.py` and the supernet
   definition); the training, evaluation and benchmark data are not.
+- Its checkpoint (`ckpt_0_200_0.pth`, unchanged) is in `dependency/models/SceneCut/`, with the licence beside it.
 
 ## OmniShotCut — `third_party/OmniShotCut/`
 
@@ -94,12 +95,12 @@ Dense long-range point tracking for Edge Fill's Copy From Other Frames (`core/re
   the demo and evaluation are not kept. Edits, marked at the top of each file: package imports, the ConvNeXt
   encoder built without its ImageNet start by default (the checkpoint overwrites it, and it would be a
   download), `posenc` (only for options the released model leaves off) not vendored.
-- Its weights (`alltracker.pth`, `aharley/alltracker` on Hugging Face, MIT) download from Settings > Studio >
-  Models.
+- Its weights (`alltracker.pth`, `aharley/alltracker` on Hugging Face, MIT, unchanged) are in
+  `dependency/models/AllTracker/`, with the licence beside them.
 
 ## SEA-RAFT — `sea_raft/`
 
-Optical flow for Edge Fill's Copy From Other Frames (`core/removal/flow_fill.py`).
+Optical flow for Edge Fill's Copy From Other Frames (`core/removal/flow_fill.py`) and Splatting's Rain.
 
 - Upstream: https://github.com/princeton-vl/SEA-RAFT
 - Licence: BSD 3-Clause, Copyright (c) 2024 Princeton Vision & Learning Lab — `sea_raft/LICENSE`
@@ -107,8 +108,8 @@ Optical flow for Edge Fill's Copy From Other Frames (`core/removal/flow_fill.py`
   training, datasets and evaluation are not kept. Edits, marked at the top of each file: package imports, no
   Hugging Face mixin (Studio loads the checkpoint itself), the encoders built without their ImageNet start
   (the checkpoint overwrites it, and it would be a download), no scipy.
-- Its weights (the spring-M checkpoint, `MemorySlices/Tartan-C-T-TSKH-spring540x960-M`, BSD 3-Clause)
-  download from Settings > Studio > Models.
+- Its weights (the spring-M checkpoint, `MemorySlices/Tartan-C-T-TSKH-spring540x960-M`, BSD 3-Clause,
+  unchanged) are in `dependency/models/SEA-RAFT/`, with the licence beside them.
 
 ## DVD — `dvd_depth/`
 
@@ -139,8 +140,22 @@ for academic, research and education purposes only, with no commercial or produc
 | Wan 2.1 VACE 14B (diffusers) | https://huggingface.co/Wan-AI | Apache 2.0. |
 | SAM 3 | https://huggingface.co/facebook/sam3 (gated) | SAM License (see SAM 3 above). |
 | DVD v1.1 | https://huggingface.co/FayeHongfeiZhang/DVD | CC-BY-NC-4.0: non-commercial use only. Wan 2.1 T2V 1.3B (Apache 2.0) with DVD's LoRA. |
+| MiniMax H3 (int8, and its video VAE) | https://huggingface.co/Comfy-Org/MiniMax-H3, from https://huggingface.co/MiniMaxAI/MiniMax-H3 | MiniMax H3 Community License: not licensed for use in the EU, the UK, South Korea or the US without MiniMax's permission, its outputs included; no training of other AI models. |
+| H3Depth D10 (depth LoRA and depth heads) | https://huggingface.co/Rowan3D/H3Depth, by Rowan, made from MiniMax H3 | MiniMax H3 Community License -- `LICENSE` and `NOTICE` in `weights/H3Depth`. |
 | ROSE | https://github.com/Kunbyte-AI/ROSE, fetched by *Set Up ROSE* into its own environment | Apache 2.0 -- `LICENSE` in `weights/ROSE`. |
-| AutoShot, TransNetV2, OmniShotCut, DINOv3, SSCD checkpoints | the SceneCutGUI checkpoint bundle (see the README) | each under its own project's terms. |
+| TransNetV2, OmniShotCut, DINOv3, SSCD checkpoints | the SceneCutGUI checkpoint bundle (see the README) | each under its own project's terms. |
+
+## H3's environment
+
+*Set Up H3* downloads these into `weights/H3Depth`, for Depth Map's H3 tab. None of their files are in this repository, and
+Studio runs them as a separate program:
+
+- ComfyUI (https://github.com/Comfy-Org/ComfyUI): GPL-3.0.
+- Rowan's `h3_depth_tools` nodes (https://huggingface.co/Rowan3D/H3Depth): GPL-3.0, with MIT parts of nunif / iw3 by nagadomi
+  and U2-Net-p (Apache 2.0).
+
+Two files here run inside that program and import both, so they are GPL-3.0 as well (`studio/stages/h3/LICENSE-GPL-3.0.txt`):
+`h3_worker.py` and `speed.py` in `studio/stages/h3/`.
 
 ## Installed, not included
 

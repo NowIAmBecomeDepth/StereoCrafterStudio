@@ -55,12 +55,12 @@ class PathsTests(unittest.TestCase):
         from studio.tests.test_project_landing import chaptered
         film = chaptered(root, "My Film", "MF")
         v2 = chapters.stage_paths("inpainting_v2", fwd(film), 1)
-        self.assertEqual(fwd(v2["hires"]), fwd(film / "MF Splats" / "Chapter 1" / "hires"))
+        self.assertEqual(fwd(v2["lowres"]), fwd(film / "MF Splats" / "Chapter 1" / "lowres"))
         self.assertEqual(fwd(v2["output"]), fwd(film / "MF Inpainted" / "Chapter 1"))
-        self.assertEqual(set(v2), {"hires", "output"})
+        self.assertEqual(set(v2), {"lowres", "output"})
         bl = chapters.stage_paths("blend", fwd(film), 1)
         self.assertEqual({k: fwd(v) for k, v in bl.items()}, {"depth": fwd(film / "MF DepthMaps" / "Chapter 1")})
-        self.assertEqual(chapter_paths.INPUT_ROLES.get("inpainting_v2"), ("hires",))
+        self.assertEqual(chapter_paths.INPUT_ROLES.get("inpainting_v2"), ("lowres",))
         self.assertEqual(chapter_paths.INPUT_ROLES.get("blend"), ("depth",))
         self.assertEqual(project_memory.label("inpainting_v2"), "Inpainting V2")
         self.assertEqual(project_memory.label("blend"), "Blend")
@@ -74,11 +74,11 @@ class InpaintingV2Tests(_Base):
         st["inpainting"].pickChapter(self.key(2))
         self.go(self.lacasa)
         self.assertEqual(v2._chapter_num, WHOLE)                  # LaCasa's one entry
-        self.assertEqual(fwd(v2._map.value("input_folder")), fwd(self.lacasa / "splat" / "hires"))
+        self.assertEqual(fwd(v2._map.value("input_folder")), fwd(self.lacasa / "splat" / "lowres"))
         self.assertEqual(fwd(v2._map.value("output_folder")), fwd(self.lacasa / "inpaint"))
         self.go(self.film)                                        # V2 had nothing of its own here
         self.assertEqual(v2._chapter_num, self.key(2))            # Inpainting's
-        self.assertEqual(fwd(v2._map.value("input_folder")), fwd(self.film / "MF Splats" / "Chapter 2" / "hires"))
+        self.assertEqual(fwd(v2._map.value("input_folder")), fwd(self.film / "MF Splats" / "Chapter 2" / "lowres"))
         self.assertEqual(fwd(v2._map.value("output_folder")), fwd(self.film / "MF Inpainted" / "Chapter 2"))
         self.assertEqual(self.shell.projectFieldKeys(v2), ["input_folder", "output_folder"])
 

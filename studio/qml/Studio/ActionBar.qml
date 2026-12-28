@@ -10,8 +10,9 @@ import Studio
 //               [Start] [Cancel] [ ... ]                 [View Output Folder]
 //                        [ secondary buttons ]
 //
-// DepthCrafter has the bar bare; Inpainting puts bar and status in a
-// "Progress" section -- set `title` for that. The buttons are the default
+// DepthCrafter has the bar bare; Inpainting puts the whole foot -- bar, status and buttons (user,
+// 2026-12-03: the buttons too, as the bare foot's glass holds them) -- in a "Progress" section: set
+// `title` for that. The buttons are the default
 // property and are centred; `trailing` sits at the far right, as v1 packs
 // View Output Folder. `secondary` is a centred row beneath, folded away
 // while `secondaryShown` is false -- DepthCrafter's segment tools, which do
@@ -20,8 +21,41 @@ Item {
     id: bar
     objectName: "actionBar"
     property string title: ""
-    // the console window (Main's); set, a titled bar's heading offers Open Console
+    // the console window (Main's); set, Open Console sits in the progress slab's top-right corner (user,
+    // 2026-12-05: "move all open console buttons to the top right corner of the progress glass slab"): a titled
+    // bar's heading, at its right end; a bare foot, at its top line's right end
     property var consoleRef: null
+    readonly property bool cornerConsole: consoleRef !== null && !titled && !compact
+    readonly property bool tipsShown: tips.length > 0 && (typeof Shell === "undefined" || Shell.showTips)
+    // One row (user, 2026-12-21: the Depth Map and Inpainting pages): CompactFoot's layout in place of the one below,
+    // with the VRAM estimate while no job runs. No `title` with it.
+    property bool compact: false
+    property var estimate: null              // V1Estimate / V2Estimate / DepthEstimate; null: none
+    property string pickedPath: ""           // Upcoming Jobs' clicked clip: a click there shows the estimate again
+    property string estimateClip: ""         // the clicked clip's name while the estimate is its own
+    property string estimateSettings: ""     // the settings it stands on: a change puts a finished job's line away
+    property var clipFacts: []               // the running clip's facts, on the line under the bar
+    property real clipPart: -1               // a stage without JobStats' numbers: the running clip's part done, 0..1, on the
+                                             // bar while the ring has the batch; -1: the batch on both
+    property string passName: ""             // a stage without JobStats' numbers: its pass, under the ring's percent
+    property var moreActions: []             // [{ name, text, enabled, run, tip }]: the "..." menu
+    property var besideAction: null          // one of those, a button of its own left of Start (Splatting's sidecar)
+    signal openOutput()
+    property bool resultShown: false         // how the last job (or a refused Start) ended, until something changes
+    readonly property bool estimateShown: compact && !!estimate && !busy && !resultShown
+    onPickedPathChanged: resultShown = false
+    onEstimateSettingsChanged: resultShown = false
+    function engineText(b) {
+        // one of a set (DVD's six): which, and the time left until the last is built
+        const some = b.count > 1
+        const time = b.late ? "taking longer than expected, "
+            : some ? (b.left < 0 ? "" : b.left < 60 ? "under a minute left, " : "about " + Math.round(b.left / 60) + " min left, ")
+            : b.expected > 0 ? "about " + Math.max(1, Math.round(b.expected / 60)) + " min, " : ""
+        return !b.label ? "" : (some ? "Building TensorRT engine " + b.index + " of " + b.count : "Building a TensorRT engine")
+            + " for " + b.label + (b.phase ? "  \u00b7  " + b.phase : "")
+            + (b.fraction >= 0 ? "  " + Math.round(b.fraction * 100) + "%" : "")
+            + "  \u00b7  " + time + "once for this size"
+    }
     property bool busy: false
     property int done: 0
     property int total: 0
@@ -45,10 +79,18 @@ Item {
             jobTook = jobTime ? fmtDuration((jobEndedAt - jobStartedAt) / 1000) : ""
             jobStatus = status
             jobStartedAt = 0
+            resultShown = true
         }
     }
     // the finish message can land just after busy goes off: it is still the job's
-    onStatusChanged: if (jobTook !== "" && Date.now() - jobEndedAt < 3000) jobStatus = status
+    onStatusChanged: {
+        // a word while idle that isn't "Ready" (why a Start was refused): in the estimate's place too
+        if (compact && !busy && settled && status !== "" && !/^ready/i.test(status)) resultShown = true
+        noteJobStatus()
+    }
+    property bool settled: false
+    Component.onCompleted: settled = true
+    function noteJobStatus() { if (jobTook !== "" && Date.now() - jobEndedAt < 3000) jobStatus = status }
     function fmtDuration(s) {
         s = Math.max(0, Math.round(s))
         const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60
@@ -85,6 +127,12 @@ Item {
     property string phaseStage: ""
     readonly property string mergePhase: phaseStage !== "" && busy && typeof JobStats !== "undefined"
         && JobStats.stage === phaseStage && status.indexOf("Stopping") !== 0 ? JobStats.mergePhase : ""
+    // the clip's part running and its percent, "" when none is told apart; and the line that says so
+    readonly property string phaseText: mergePhase === "" ? ""
+        : (mergePhase === "grain" ? "grain match " : mergePhase === "split" ? "split L/R " : "render ") + Math.round(JobStats.mergePercent) + "%"
+    readonly property string statusLine: showFrames ? framesText
+        : mergePhase === "grain" ? "Matching grain" + (JobStats.mergeClip ? ": " + JobStats.mergeClip : "…")
+        : mergePhase === "split" ? "Splitting into left / right videos…" : statusShown
     readonly property bool showFrames: framesLabel !== "" && busy && typeof JobStats !== "undefined"
         && statsMine && JobStats.frames > 0 && status.indexOf("Stopping") !== 0
     // Inpainting, once the chunks are done (JobStats.phase): the bar starts
@@ -92,33 +140,167 @@ Item {
     readonly property string phase: showFrames ? JobStats.phase : ""
     // the batch's ETA, while clips come after this one: under the bar beside the clip's, or on a titled
     // bar's heading (user, 2026-10-24)
-    readonly property bool batchEtaShown: (statsStage === "inpainting" || statsStage === "depthcrafter")
+    readonly property bool batchEtaShown: ownEtaShown || (statsStage === "inpainting" || statsStage === "depthcrafter")
         && statsMine && JobStats.batchClips > 0
+    // a stage that works out its batch's ETA itself (Splatting, Merging -- studio/batch_eta.py; user, 2026-12-12):
+    // shown while its batch of more than one clip runs, the seconds left (-1: not yet, "Batch N/A")
+    property bool ownEta: false
+    property real ownEtaSeconds: -1
+    readonly property bool ownEtaShown: ownEta && busy
+    // ...and its running clip's, on the compact foot (H3; user, 2026-12-22), with its word for "not yet"
+    property bool ownClipEta: false
+    property real ownClipEtaSeconds: -1
+    property string etaUnknown: "N/A"
+    readonly property real batchEtaS: ownEtaShown ? ownEtaSeconds
+        : typeof JobStats !== "undefined" ? JobStats.batchEta : -1
+    readonly property bool batchEtaPartial: !ownEtaShown && typeof JobStats !== "undefined" && JobStats.etaPartial
     readonly property string framesText: !showFrames ? ""
         : phase === "render" ? "Hi-res blend: " + JobStats.renderDone + " / " + JobStats.renderTotal + " frames rendered"
         : phase === "encode" ? "Encoding the final video…"
         : JobStats.framesDone + " / " + JobStats.frames + " " + framesLabel
 
-    implicitHeight: column.implicitHeight
+    // Under Liquid Glass a bare foot (no "Progress" section of its own) is a slab of glass like a section's
+    // (user, 2026-12-03), its contents inset as a section's are; a titled bar's progress is a Section already
+    readonly property bool footGlass: footGlassSlab.visible
+    // the glass follows a drag and springs back, its text and buttons with it (user, 2026-12-11: "make the info and
+    // text move with the glass panels ... splatting progress the glass doesnt move at all"): a bare foot pulls its
+    // slab (the whole bar moves); a titled one is a Section that pulls itself, and the column over it follows
+    GlassPull { id: barPull; glass: bar.titled ? null : footGlassSlab }
+    transform: Translate { x: barPull.pullX; y: barPull.pullY }
+    readonly property real sectionPullX: bar.titled && bar.titledSection ? bar.titledSection.pullX : 0
+    readonly property real sectionPullY: bar.titled && bar.titledSection ? bar.titledSection.pullY : 0
+    // the ink the slab's spot asks for under Liquid Glass (Theme.inkAt, as a Section's): its text follows it through
+    // Theme.fgIn (user, 2026-12-10: "text should be white on the progress section for this background" -- with no
+    // localInk of its own the bare foot's text took the theme's dark ink over a dark backdrop). A titled bar's column
+    // lies OVER its Section, not in it, so it asks that Section (user, 2026-12-28: Scene Cut's tip and Ready)
+    readonly property string localInk: titled ? (titledSection ? titledSection.localInk : "")
+        : footGlassSlab.visible && !footGlassSlab.viaWindow
+        ? Theme.inkAt(footGlassSlab.origin.x, footGlassSlab.origin.y, footGlassSlab.width, footGlassSlab.height,
+                      footGlassSlab.tint, footGlassSlab.tintAmount) : ""
+    readonly property bool titled: title.length > 0
+    // ...a floating pill (user, 2026-12-03): no wider than pillMax, centred, its ends fully round, a shadow under
+    // it; the contents kept clear of the round ends (a constant, so the height never feeds back into the width)
+    readonly property real pillMax: 1240
+    readonly property real pillInset: footGlass ? Math.max(0, (width - pillMax) / 2) : 0
+    readonly property real padX: footGlass ? Theme.sectionInset + (compact ? 12 : 22) + pillInset : compact ? Theme.sectionInset : 0
+    readonly property real padY: footGlass ? Theme.sectionPad + (compact ? 0 : 4) : compact ? Theme.sectionPad : 0
+    implicitHeight: titled && titledSection ? titledSection.implicitHeight
+        : slabTop + slabHeight
+    // the panel or glass itself: an untitled foot's tips sit above it, in the gap to the panes (user, 2026-12-22; and
+    // Splatting's "like the other stages")
+    readonly property real slabTop: over.shown ? over.implicitHeight + 10 : 0
+    readonly property real slabHeight: (compact && compactLoader.item ? compactLoader.item.implicitHeight : column.implicitHeight) + 2 * padY
 
-    // a backing over thin glass (Theme.bed): the whole foot, or -- a titled
-    // bar's progress being in a Section already -- the button rows under it
+    Item {
+        x: bar.pillInset
+        y: bar.slabTop
+        width: parent.width - 2 * bar.pillInset
+        height: bar.slabHeight
+        z: -1
+        LiquidGlass {
+            id: footGlassSlab; objectName: "footGlass"; active: bar.title === ""; radius: 12
+            capsule: true; margin: 16; shadowSet: 0.55
+            pressed: barPull.active
+            ink: bar.localInk !== "" ? bar.localInk : Theme.fgIn(bar.parent)   // its guard works toward this ink
+        }
+    }
+
+    // a backing over thin glass (Theme.bed) for a bare foot; a titled one is a Section, its own panel
     Rectangle {
         x: -6
-        y: bar.title === "" ? -6 : progressBlock.y + progressBlock.height + 2
+        y: bar.slabTop - 6
         width: parent.width + 12
-        height: bar.height + 6 - y
+        height: bar.slabHeight + 12
         radius: 12
-        visible: Theme.bedAlpha > 0
+        visible: Theme.bedAlpha > 0 && !bar.footGlass && !bar.titled && !bar.compact
         color: Theme.bed
+    }
+    // the compact foot's own panel, as a Section's, where there is no glass
+    Rectangle {
+        y: bar.slabTop
+        width: parent.width
+        height: bar.slabHeight
+        visible: bar.compact && !bar.footGlass
+        radius: 12
+        color: Theme.panel
+        border.width: Theme.outlineWidth
+        border.color: Theme.outline
+    }
+    Loader {
+        id: compactLoader
+        active: bar.compact
+        x: bar.padX
+        y: bar.slabTop + bar.padY
+        width: bar.width - 2 * bar.padX
+        sourceComponent: CompactFoot { act: bar }
+    }
+    // Over the glass, on the backdrop itself, between the panes and the Progress (user, 2026-12-22: "too much bottom text";
+    // under it for a day): a tip, or a TensorRT engine being built while it lasts. In the ink its own spot asks for, on a
+    // soft frosted band as the window's status text; it stays put when the glass is pulled
+    Item {
+        id: over
+        objectName: "overFoot"
+        readonly property bool building: bar.compact && bar.busy && !!engineOver.b.label
+        readonly property bool shown: building || !bar.titled && bar.tipsShown
+        readonly property string localInk: overFrost.visible
+            ? Theme.inkAt(overFrost.origin.x, overFrost.origin.y, overFrost.width + 28, overFrost.height + 28, "#000000", 0) : ""
+        visible: shown
+        x: bar.padX
+        width: bar.width - 2 * bar.padX
+        implicitHeight: building ? engineOver.implicitHeight : tipOver.implicitHeight
+        height: implicitHeight
+        transform: Translate { x: -barPull.pullX; y: -barPull.pullY }
+        FrostBand {
+            id: overFrost
+            objectName: "overFrost"
+            width: Math.min(over.width, over.building ? over.width : tipOver.contentWidth)
+            height: over.height
+            radius: 4
+            fade: 14
+        }
+        ColumnLayout {
+            id: engineOver
+            objectName: "engineBuildRow"
+            readonly property var b: typeof EngineBuild !== "undefined" ? EngineBuild.state : ({})
+            visible: over.building
+            width: parent.width
+            spacing: 2
+            Text {
+                objectName: "engineBuildText"
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: Tr.t(bar.engineText(engineOver.b))
+                color: Theme.fgMutedIn(over)
+                font.family: Theme.bodyFont
+                font.pixelSize: Theme.smallSize + 1
+                font.features: { "tnum": 1 }
+            }
+            ShimmerBar {
+                objectName: "engineBuildBar"
+                Layout.fillWidth: true
+                implicitHeight: 3
+                value: engineOver.b.fraction > 0 ? engineOver.b.fraction : 0
+                shimmer: false
+            }
+        }
+        TipTicker {
+            id: tipOver
+            objectName: bar.titled ? "" : "tipTicker"
+            visible: !over.building
+            width: parent.width
+            tips: bar.titled ? [] : bar.tips
+        }
     }
 
     function etaText(s, partial, label) {
         label = label || "ETA"
         if (s < 0)
-            return label + " N/A"
+            return label + " " + bar.etaUnknown
         var m = Math.round(s / 60)
         var left = s < 60 ? "< 1 min" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"
+        // a TensorRT engine still building past its expected time: no finish time to give, only what follows it
+        if (bar.statsStage !== "" && bar.statsMine && JobStats.etaLate)
+            return label + " " + left + " after the engine build"
         if (partial)    // what isn't timed yet: Inpainting's hi-res render, DepthCrafter's encode / decode
             return label + " " + left + (bar.statsStage === "depthcrafter" ? " + encode/decode" : " + render")
         return label + " " + left + " \u00b7 " + new Date(Date.now() + s * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
@@ -147,14 +329,17 @@ Item {
             Layout.alignment: Qt.AlignVCenter
             spacing: 6
             TipTicker {
-                objectName: "tipTicker"
+                objectName: bar.titled ? "tipTicker" : ""
+                // a titled bar's; an untitled one's are above its glass (`over`)
                 // Settings > Appearance > Show Tips turns them off everywhere
-                visible: bar.tips.length > 0 && (typeof Shell === "undefined" || Shell.showTips)
-                tips: bar.tips
+                visible: bar.titled && bar.tipsShown
+                tips: bar.titled ? bar.tips : []
                 Layout.fillWidth: true
                 Layout.bottomMargin: 6
-                // clear of the Batch ETA at this line's right end
-                Layout.rightMargin: batchEta.visible ? batchEta.implicitWidth + 24 : 0
+                // clear of the Batch ETA and a bare foot's Open Console at this line's right end
+                Layout.rightMargin: (batchEta.visible ? batchEta.implicitWidth + 24 : 0)
+                                    + (phaseEta.visible ? phaseEta.implicitWidth + 24 : 0)
+                                    + (bar.cornerConsole ? cornerConsoleBtn.width + 16 : 0)
             }
             // a TensorRT engine being built for this page's job (user, 2026-11-20): its own little bar,
             // above the job's, while it lasts -- it moves a whole percent at a time (EngineBuild)
@@ -169,12 +354,8 @@ Item {
                     objectName: "engineBuildText"
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    text: !engineRow.b.label ? ""
-                        : "Building a TensorRT engine for " + engineRow.b.label
-                          + (engineRow.b.phase ? "  \u00b7  " + engineRow.b.phase : "")
-                          + (engineRow.b.fraction >= 0 ? "  " + Math.round(engineRow.b.fraction * 100) + "%" : "")
-                          + "  \u00b7  once for this size"
-                    color: Theme.fgMuted
+                    text: Tr.t(bar.engineText(engineRow.b))
+                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize + 1
                     font.features: { "tnum": 1 }
@@ -208,11 +389,11 @@ Item {
                     id: clipPercent
                     objectName: "clipPercent"
                     // just the number (user, 2026-10-09); the blend and the encode keep their word
-                    text: !(parent.mine && JobStats.chunks > 0) ? "—"
+                    text: Tr.t(!(parent.mine && JobStats.chunks > 0) ? "—"
                         : bar.phase === "render" ? "render " + Math.round(parent.clip * 100) + "%"
                         : bar.phase === "encode" ? "encode"
-                        : Math.round(parent.clip * 100) + "%"
-                    color: parent.mine && JobStats.chunks > 0 ? Theme.fg : Theme.fgFaint
+                        : Math.round(parent.clip * 100) + "%")
+                    color: parent.mine && JobStats.chunks > 0 ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize + 1
                     font.features: { "tnum": 1 }
@@ -230,8 +411,8 @@ Item {
                         anchors.right: parent.right
                         anchors.top: parent.bottom
                         anchors.topMargin: 4
-                        text: visible ? bar.etaText(JobStats.eta, JobStats.etaPartial, "Clip ETA") : ""  // user, 2026-10-27: "Clip ETA"
-                        color: JobStats.eta >= 0 ? Theme.fg : Theme.fgFaint
+                        text: Tr.t(visible ? bar.etaText(JobStats.eta, JobStats.etaPartial, "Clip ETA") : "")  // user, 2026-10-27: "Clip ETA"
+                        color: JobStats.eta >= 0 ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.smallSize + 1
                         font.features: { "tnum": 1 }
@@ -244,10 +425,12 @@ Item {
                         objectName: "batchEtaText"
                         visible: bar.batchEtaShown && bar.title === ""
                         anchors.right: parent.right
+                        // left of a bare foot's Open Console, which has that corner (user, 2026-12-14: "console button and batch eta clash")
+                        anchors.rightMargin: bar.cornerConsole ? cornerConsoleBtn.width + 16 : 0
                         anchors.bottom: parent.top
                         anchors.bottomMargin: 8
-                        text: visible ? bar.etaText(JobStats.batchEta, JobStats.etaPartial, "Batch") : ""
-                        color: JobStats.batchEta >= 0 ? Theme.fg : Theme.fgFaint
+                        text: Tr.t(visible ? bar.etaText(bar.batchEtaS, bar.batchEtaPartial, "Batch") : "")
+                        color: bar.batchEtaS >= 0 ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.smallSize + 1
                         font.features: { "tnum": 1 }
@@ -271,6 +454,24 @@ Item {
                              : (bar.total > 0 ? bar.done / bar.total : 0)
                         shimmer: false   // it shows only while busy, and never draws then (Theme.calm)
                     }
+                    // the whole batch's ETA (Splatting's bare foot; user, 2026-12-12), above the bar's right
+                    // end as Inpainting's is; a titled bar has it on its heading. Changes only as the job
+                    // reports (the page's batchEta), a finish time: nothing ticks in between (Theme.calm)
+                    Text {
+                        id: phaseEta
+                        objectName: "batchEtaPhase"
+                        visible: bar.ownEtaShown && bar.title === ""
+                        anchors.right: parent.right
+                        // left of a bare foot's Open Console, which has that corner (user, 2026-12-14: "console button and batch eta clash")
+                        anchors.rightMargin: bar.cornerConsole ? cornerConsoleBtn.width + 16 : 0
+                        anchors.bottom: parent.top
+                        anchors.bottomMargin: 8
+                        text: Tr.t(visible ? bar.etaText(bar.batchEtaS, false, "Batch") : "")
+                        color: bar.batchEtaS >= 0 ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+                        font.family: Theme.bodyFont
+                        font.pixelSize: Theme.smallSize + 1
+                        font.features: { "tnum": 1 }
+                    }
                     // No spinner or indeterminate bar (user, 2026-09-27): the bar
                     // moves only when the job reports progress, so a running job
                     // leaves the window still -- with the card full, every redraw
@@ -279,10 +480,8 @@ Item {
                 Text {
                     objectName: "phasePercent"
                     visible: phaseRow.phased
-                    text: !phaseRow.phased ? ""
-                          : (bar.mergePhase === "grain" ? "grain match " : bar.mergePhase === "split" ? "split L/R " : "render ")
-                            + Math.round(JobStats.mergePercent) + "%"
-                    color: Theme.fg
+                    text: Tr.t(bar.phaseText)
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize + 1
                     font.features: { "tnum": 1 }
@@ -294,11 +493,8 @@ Item {
                 MorphLabel {
                     objectName: "abStatus"
                     anchors.verticalCenter: parent.verticalCenter
-                    text: bar.showFrames ? bar.framesText
-                        : bar.mergePhase === "grain" ? "Matching grain" + (JobStats.mergeClip ? ": " + JobStats.mergeClip : "…")
-                        : bar.mergePhase === "split" ? "Splitting into left / right videos…"
-                        : bar.statusShown
-                    color: Theme.fg
+                    text: bar.statusLine
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     family: Theme.bodyFont
                     pixelSize: Theme.bodySize
                 }
@@ -306,26 +502,28 @@ Item {
         }
     }
 
-    ColumnLayout {
-        id: column
-        width: parent.width
-        spacing: 8
-
-        // One progress block, bare or in its "Progress" section -- not both
-        // built with one hidden (audit 2026-09-28 tidy-up).
-        Loader {
-            id: progressBlock
-            Layout.fillWidth: true
-            sourceComponent: bar.title.length > 0 ? titledProgress : bareProgress
-        }
-        Component { id: bareProgress; Progress {} }
-        Component {
-            id: titledProgress
-            Section {
+    // a titled bar: the "Progress" section drawn round the whole foot -- its heading, and room in its body
+    // (holder) where the column below lies; built only for a titled bar
+    Loader {
+        id: titledLoader
+        active: bar.titled
+        width: bar.width
+        sourceComponent: Section {
                 title: bar.title
-                // Open Console on the heading line, as Current Clip Info has it (Scene Cut,
-                // user 2026-10-18); live during a job
                 headerRight: [
+                    // the batch's ETA at the heading's right end (user, 2026-10-24: beside the clip's,
+                    // under the bar, a long status line ran into it)
+                    Text {
+                        objectName: "batchEtaHeader"
+                        visible: bar.batchEtaShown
+                        Layout.alignment: Qt.AlignVCenter
+                        text: Tr.t(visible ? bar.etaText(bar.batchEtaS, bar.batchEtaPartial, "Batch") : "")
+                        color: bar.batchEtaS >= 0 ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+                        font.family: Theme.bodyFont
+                        font.pixelSize: Theme.smallSize + 1
+                        font.features: { "tnum": 1 }
+                    },
+                    // Open Console in the corner, after the ETA; live during a job
                     AccentButton {
                         objectName: "openConsole"
                         visible: bar.consoleRef !== null
@@ -334,23 +532,43 @@ Item {
                         iconGlyph: Theme.icon.console
                         implicitHeight: 26
                         onClicked: bar.consoleRef.bringUp()
-                    },
-                    // the batch's ETA at the heading's right end (user, 2026-10-24: beside the clip's,
-                    // under the bar, a long status line ran into it)
-                    Text {
-                        objectName: "batchEtaHeader"
-                        visible: bar.batchEtaShown
-                        Layout.alignment: Qt.AlignVCenter
-                        text: visible ? bar.etaText(JobStats.batchEta, JobStats.etaPartial, "Batch") : ""
-                        color: JobStats.batchEta >= 0 ? Theme.fg : Theme.fgFaint
-                        font.family: Theme.bodyFont
-                        font.pixelSize: Theme.smallSize + 1
-                        font.features: { "tnum": 1 }
                     }
                 ]
-                Progress { Layout.fillWidth: true }
-            }
+                // the column's room: the holder is the body's last item, so the column sits from the section's
+                // foot (less its padding) up by its own height
+                Item { objectName: "progressHolder"; Layout.fillWidth: true; implicitHeight: column.implicitHeight }
         }
+    }
+    readonly property Item titledSection: titledLoader.item
+    // a bare foot's Open Console, at the top line's right end (the tips' line, kept clear of it)
+    AccentButton {
+        id: cornerConsoleBtn
+        transform: Translate { x: bar.sectionPullX; y: bar.sectionPullY }
+        objectName: bar.titled ? "" : "openConsole"     // a titled bar's is on its heading
+        visible: bar.cornerConsole
+        z: 2
+        x: column.x + column.width - width
+        y: Math.max(bar.slabTop, column.y - 5)     // (no slab without the glass: not above the bar)
+        text: "Open Console"
+        kind: "ghost"
+        iconGlyph: Theme.icon.console
+        implicitHeight: 26
+        onClicked: bar.consoleRef.bringUp()
+    }
+
+    ColumnLayout {
+        id: column
+        transform: Translate { x: bar.sectionPullX; y: bar.sectionPullY }
+        objectName: "actionColumn"
+        x: bar.titled ? Theme.sectionInset : bar.padX
+        y: bar.titled && titledSection ? titledSection.height - Theme.sectionPad - implicitHeight : bar.slabTop + bar.padY
+        width: parent.width - 2 * (bar.titled ? Theme.sectionInset : bar.padX)
+        spacing: 8
+        visible: !bar.compact
+
+        // a line for Open Console in a bare foot's corner, and the batch's ETA beside it
+        Item { Layout.fillWidth: true; implicitHeight: 18; visible: bar.cornerConsole }
+        Progress { Layout.fillWidth: true }
 
         Item {
             id: buttonLine
@@ -362,10 +580,20 @@ Item {
                 && buttonRow.implicitWidth + 16 + trailRow.implicitWidth > width
             implicitHeight: tight ? buttonRow.implicitHeight + 8 + trailRow.implicitHeight
                                   : Math.max(buttonRow.implicitHeight, trailRow.implicitHeight)
-            RowLayout {
-                id: buttonRow; objectName: "abButtons"; spacing: 10
-                y: (buttonLine.tight ? buttonRow.implicitHeight : buttonLine.height) / 2 - height / 2
-                x: buttonLine.tight ? (buttonLine.width - width) / 2
+            GridLayout {
+                id: buttonRow; objectName: "abButtons"; columnSpacing: 10; rowSpacing: 8
+                // a compact foot has two rows: Start over the stop buttons, as wide as they are (user, 2026-12-21)
+                columns: !bar.compact ? 99 : children.length > 2 && children[2].visible ? 2 : 1
+                Component.onCompleted: {
+                    if (!bar.compact) return
+                    for (let i = 0; i < children.length; i++) children[i].Layout.fillWidth = true
+                    // over both while Stop After Clip is there; one column with Stop alone, so the two are as wide
+                    const c = children
+                    if (c.length) c[0].Layout.columnSpan = Qt.binding(() => c.length > 2 && c[2].visible ? 2 : 1)
+                }
+                parent: bar.compact && compactLoader.item ? compactLoader.item.buttonSlot : buttonLine
+                y: bar.compact ? 0 : (buttonLine.tight ? buttonRow.implicitHeight : buttonLine.height) / 2 - height / 2
+                x: bar.compact ? 0 : buttonLine.tight ? (buttonLine.width - width) / 2
                                     : Math.max(0, Math.min((buttonLine.width - width) / 2, buttonLine.width - trailRow.implicitWidth - 16 - width))
             }
             RowLayout {

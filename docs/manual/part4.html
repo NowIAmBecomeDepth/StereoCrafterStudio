@@ -42,28 +42,37 @@
      <span class="btn">Start</span> and the stage works through every clip in its input folder, one
      after another, without you doing anything more.</p>
 
-  <h3>The action bar</h3>
-  <p>The bar at the bottom of the page shows the running job:</p>
+  <h3 id="progress">Progress</h3>
+  <p><b>Progress</b>, at the bottom of the page, shows the running job in one row:</p>
   <ul>
-    <li><b>The progress bar</b> fills as the clip is worked on. Some stages work in steps, and the bar
-      starts again for each: Merging, for instance, matches the grain first, then renders, then splits
+    <li><b>The ring</b> is the batch on Splatting and Merging. On DepthCrafter and Inpainting it counts the windows or
+      chunks of the clip, with how long each step takes beside it (<b>s/it</b>, seconds per step).</li>
+    <li><b>The bar</b> is the clip being worked on, with its name, size and length, and the time it has left. Some stages work in
+      steps, and the bar starts again for each: Merging, for instance, matches the grain first, then renders, then splits
       the left and right eyes if you asked for that.</li>
-    <li><b>The line under it</b> says what's happening: which clip, and how far through the batch.
-      DepthCrafter and Inpainting also show the live numbers: which chunk or window of the clip they're
-      on, and how long each step takes (<b>s/it</b>, seconds per step).</li>
+    <li><b>The batch's time</b>: with more than one clip, how long all of them still need and the time they should be done,
+      such as <i>Batch 10 min · 12:25 PM</i>.</li>
+    <li><b>Before a job</b>, DepthCrafter and Inpainting show an estimate there instead: whether your settings fit the
+      graphics card, and about how long the list will take. Click a clip for its own.</li>
     <li><b>The status line</b> at the very bottom of the window says which stage is busy, whichever
       tab you're looking at, so you can look around the other stages while a job runs.</li>
+    <li>The <span class="btn">…</span> menu has the stage's other actions, and the icons beside it open the output folder and the
+      console.</li>
   </ul>
+  <p>To have the next stage start by itself when this one is done, use <a href="part2.html#queue-next">Queue the next
+     stage</a>.</p>
 
   <h3>Upcoming Jobs</h3>
   <p>DepthCrafter, Splatting, Inpainting and Merging each list the clips the batch will work through,
-     under <b>Upcoming Jobs</b>, with a <b>Batch Progress</b> counter above them. On DepthCrafter and
-     Inpainting the list sits to the right of the settings.</p>
+     under <b>Upcoming Jobs</b>, to the right of the settings.</p>
   <ul>
     <li>Each row shows the clip's length and its shape: <i>120 frames · 1.85:1</i>.</li>
     <li>While a job runs, each row has its own bar: the clips already done are full, the one being
       worked on fills up, the rest are empty. The clips the run has finished turn <b>light green</b>, and
-      stay green until the next run starts.</li>
+      stay green until the next run starts; a clip that failed turns <b>red</b>.</li>
+    <li>The still in a row shows the clip this stage will work on, and once it's done, what the stage made of it. Hover
+      over it and it plays.</li>
+    <li>With the window filling the screen, a row also has small buttons for the things you'd otherwise right-click for.</li>
     <li>When nothing is running, click a row to load that clip into the preview (Splatting and Merging:
       DepthCrafter and Inpainting have no preview).</li>
     <li>Tick clips to work on just those: <span class="btn">Process Selected</span> runs the batch on
@@ -107,8 +116,9 @@
     <li><span class="btn">Show Finished</span>, at the top of the list in Splatting, Inpainting,
       Inpainting V2 and Merging: with <span class="set">Resume</span> on, a clip leaves the list once
       it's finished. Show Finished lists those clips again, after the others, dimmed and marked
-      <i>(finished)</i>, so you can right-click one to rerun it. They're there only for that:
-      <span class="btn">Process Selected</span> and <span class="btn">Move to Finished</span> skip them,
+      <i>(finished)</i>, so you can run one again: tick it and press
+      <span class="btn">Process Selected</span>, which moves its files back out of <code>finished</code> first, or right-click it
+      to send it to another stage. <span class="btn">Move to Finished</span> skips them,
       and a click doesn't load them into the preview. <span class="btn">Hide Finished</span> puts the
       list back.</li>
     <li><b>Test Render</b>, in every stage's right-click menu, runs that one clip as "This Clip Now" does
@@ -137,7 +147,7 @@
      instead. The next stage's <span class="btn">Import from …</span> button then offers this batch's
      output, so you can carry straight on. With a project picked in the title bar, an Import only offers
      that project's jobs, and fills every folder from the same chapter, the output folder included.</p>
-  <p>The line under the progress bar then says how long the whole batch took, from Start to the end:
+  <p>Progress then says how long the whole batch took, from Start to the end:
      <i>Completed in 1h 02m 13s</i>, or <i>Stopped after …</i> if you stopped it. It stays until that
      stage's line moves on. The messages that popped up are kept in the bell beside the gear, so one you
      missed while away can still be read.</p>
@@ -235,6 +245,9 @@
     <li><b>Stop Windows from sleeping.</b> A sleeping PC pauses the job. In Windows' power settings, set
       <i>Sleep</i> to <i>Never</i> while you convert (it is okay for the monitor to be turned off).</li>
     <li><b>Close what you don't need</b>, especially anything that uses the graphics card.</li>
+    <li><b>Queue what comes next.</b> The later stages can start by themselves:
+      <a href="part2.html#queue-next">queue them</a>, or use <span class="btn">Run Through to Merging</span> in a depth map
+      page's <span class="btn">…</span> menu to take its clips all the way.</li>
   </ol>
 
   <h3>When you come back</h3>
@@ -254,6 +267,180 @@
      thing to send when asking for help.</span></div>
 </section>
 
+<section class="section" id="automode">
+  <h2><span class="num">20</span> Auto Mode: a whole movie in one go <a class="anchor" href="#automode">#</a></h2>
+
+  <p>Auto Mode converts a whole movie to 3D with every stage run for you: Scene Cut cuts it into scenes,
+    DepthCrafter makes each scene's depth map, Splatting, Inpainting and Merging make its 3D, and the finished
+    scenes are joined back into one movie with the movie's own sound, subtitles and chapters. The stages and
+    their settings stay out of sight unless something needs you.</p>
+  <p>To open it, press <span class="btn">Switch to Auto Mode</span> at the top right of the window. To leave,
+    press <span class="btn">Enter Studio Mode</span>. Leaving never stops a run: it goes on behind Studio's
+    pages, and Switch to Auto Mode brings you back to it. Studio remembers which mode it was in when you
+    closed it.</p>
+
+  <div class="careful"><b>Quality first, so it is slow</b><span>A movie takes much longer to finish than it would in
+     Owl3D or iw3. On an RTX 5060 Ti with 16 GB of VRAM and 32 GB of RAM, expect a full-length movie to take <b>6 to 8 days</b>
+     with the Balanced settings, and even longer with all the highest quality options selected. You can pause at any time and
+     carry on later.</span></div>
+  <div class="tip"><b>Your progress is safe</b><span>Once the movie is cut into short clips, each one is saved as soon as it's
+     done. If a step fails, the power goes out or your computer crashes, the worst that happens is you lose progress on the single
+     short clip Studio was working on. Open the movie again, press <span class="btn">Resume</span>, and it carries on from there,
+     so you never have to worry about losing days of work.</span></div>
+
+  <h3>Setting up</h3>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/40_auto_setup.webp" alt="Auto Mode with a movie loaded"></div></div>
+    <figcaption>Auto Mode with a movie loaded: the movie on the left, every choice on the right, and how long it should take above
+      <b>Convert to 3D</b>.</figcaption>
+  </figure>
+  <ol>
+    <li><b>Drop the movie on the window</b>, or pick one from <i>Recent movies</i>. Studio reads the movie
+      and shows one of its frames behind the setup panel, with its title and a few facts (length, size,
+      aspect ratio). <span class="btn">Other frames</span> offers a few more to choose from.</li>
+    <li><b>End Credits</b>: tick <i>Keep in 2D</i> and Studio finds the end credits before it cuts anything, and leaves them flat,
+      the same in both eyes. The line under it says where they start and how long they are, and the time estimate leaves them out. A chapter
+      in the movie named <i>Credits</i> or <i>End Credits</i> says where to start; without one, Studio looks through the last part
+      of the movie. A scene in the middle of the credits or after them is still converted, and so are credits that run over moving
+      pictures.</li>
+    <li><b>Depth</b>: how deep the 3D is, from <i>Subtle</i> to <i>Deep</i>. With <i>Auto</i> ticked, each
+      scene gets its own depth inside a range (Min, Mid, Max); unticked, every scene gets the same one.
+      <i>Auto gamma</i> sets each scene's depth gamma from how close its shot is.</li>
+    <li><b>Convergence</b>: where the screen sits, from <i>Behind the screen</i> to <i>Comes out at you</i>.
+      With <i>Auto</i> ticked it's found from each scene's own depth.</li>
+    <li><b>3D output</b>: the kind of 3D you'll watch it in. <i>Full SBS</i> for VR headsets and AR glasses,
+      <i>Half SBS</i> for most 3D TVs and projectors, top and bottom, red/cyan or amber/blue glasses,
+      cross-eye, or one file for each eye.</li>
+    <li><b>Inpaint Quality</b>: <i>Fastest</i>, <i>Balanced</i> (recommended) or <i>Best</i>, the size each
+      scene's fill is made at. Best is the finest and the slowest.</li>
+    <li><b>Inpaint Engine</b>: <i>V1</i>, the standard one, or <i>V2</i>, with cleaner and steadier fills at the edges, and
+      slower. With V2 you also pick <i>4 steps</i> (its usual quality) or <i>6 steps</i> (finer, about half as long again), and the
+      <i>Offload</i>: leave that on <i>Auto</i>, which suits every card. The line under them says what this PC will run. V2
+      needs its weights (<a href="part2.html#inp-v2">Part 2</a>).</li>
+    <li>The setup shows about how long the whole movie will take with these choices, before anything starts.</li>
+    <li>Press <span class="btn">Convert to 3D</span>. Studio first checks that it can run (the
+      models, the graphics driver, FFmpeg, enough free disk space). If something is missing, a panel says
+      what, and nothing starts until it's fixed.</li>
+  </ol>
+  <div class="tip"><b>Try a few scenes first</b><span><span class="btn">Try 3 scenes first</span> cuts a
+    few random scenes from across the movie and takes them through every step, in a folder of their own named
+    <code>&lt;movie&gt; (test)</code>. It takes minutes, not days, and shows whether you like the depth before the whole movie runs.
+    The number of test scenes is set in Advanced settings.</span></div>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/41_auto_relief.webp" alt="The 3D picture beside Depth and Convergence"></div></div>
+    <figcaption>Touch Depth, Gamma or Convergence and a small 3D picture of the movie's frame shows what it does. What stands in
+      front of the <b>Screen</b> comes out at you; the rest sits behind it.</figcaption>
+  </figure>
+
+  <h3>While it runs</h3>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/43_auto_running.webp" alt="Auto Mode while it converts a movie"></div></div>
+    <figcaption>A run in progress. In the strip, green scenes are finished, pink ones inpainted and blue ones splatted. The orange outline
+      is the scene in hand, and the red one was kept in 2D.</figcaption>
+  </figure>
+  <p>The scene being worked on fills the window, with how far the run is, what it's doing and the time
+    left. The strip along the bottom has a bar for every scene, as long as the scene: click one to see it,
+    and, once it's in 3D, to play it; click outside its card to close it. The legend counts the scenes at each
+    step. <span class="btn">View finished 3D scenes</span> shows every scene
+    that's done.</p>
+  <ul>
+    <li><span class="btn">Pause after this scene</span> finishes the scene in hand, then pauses. Nothing is
+      lost. <span class="btn">Pause now</span> stops at once; what the scene in hand was in the middle of is done
+      again when you resume.
+      <kbd>Space</kbd> pauses and resumes.</li>
+    <li><b>A movie takes days.</b> You can pause any time and close Studio. Open the same movie again
+      and press <span class="btn">Resume</span>: the run picks up where it stopped, without redoing finished
+      scenes. <span class="btn">Start over</span> begins again from the first scene.</li>
+    <li>Leave a run as you would any other job (<a href="#unattended">Unattended runs</a>): stop Windows from
+      sleeping, and don't start other stage jobs by hand. While Auto Mode has a step running, a stage
+      started by hand is refused.</li>
+  </ul>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/44_auto_scene.webp" alt="A scene's card above the strip"></div></div>
+    <figcaption>Click a scene in the strip for its card. Once it's in 3D, <b>Play in 3D</b> opens it in your video player.</figcaption>
+  </figure>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/45_auto_finished.webp" alt="The finished 3D scenes"></div></div>
+    <figcaption><b>View finished 3D scenes</b>: flick through what's done so far, and click one to watch it.</figcaption>
+  </figure>
+
+  <h3>When a scene fails</h3>
+  <p>Each finished scene is checked: it must be as long as its clip, and its depth map mustn't be flat.
+    The run goes on without a scene that fails. Its bar in the strip is marked, and its card says why.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/46_auto_offer.webp" alt="The card for a scene that couldn't be converted"></div></div>
+    <figcaption>A scene has just failed. The run waits up to 2 minutes for you only when nothing else is being converted.</figcaption>
+  </figure>
+  <p><b>Right away</b>, a card offers it to you for 2 minutes. <span class="btn">Redo it</span> converts the scene again as soon as
+    the step in hand is done. <span class="btn">Leave for the end</span>, or no answer, carries on with the rest.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/47_auto_failed.webp" alt="The scenes that aren't in 3D yet"></div></div>
+    <figcaption>Before the movie is joined: every scene that isn't in 3D yet, and why.</figcaption>
+  </figure>
+  <p><b>At the end</b>, before the movie is joined, a list shows every scene that isn't in 3D yet.
+    <span class="btn">Run them again</span> takes just those through the steps they missed, so your first finished movie can have every scene in
+    3D. <span class="btn">Keep them in 2D</span> joins the movie now, with those scenes as they were.
+    <span class="btn">Decide later</span> closes the list; the movie isn't joined until you choose.</p>
+  <p>If you'd rather look at each one yourself, set
+    <i>If a scene fails</i> to <i>Wait for me</i> in Advanced settings: the run then pauses with a panel
+    saying what happened, and <span class="btn">Try again</span> carries on.</p>
+
+  <h3>The finished movie</h3>
+  <p>Each movie gets a folder of its own, named <code>&lt;movie&gt; 3D</code>: beside the movie, or inside the
+    <i>Output Folder</i> you set in Advanced settings (<span class="btn">Open folder</span> shows it). The finished file is named after the
+    movie and its 3D format, for example <code>Movie - 3D Full SBS.mp4</code>. It has the movie's own
+    soundtrack, subtitles and chapter marks.</p>
+
+  <h3>Advanced settings</h3>
+  <p><span class="btn">Advanced settings</span> opens a panel with every other setting:</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/42_auto_advanced.webp" alt="Auto Mode's Advanced settings"></div></div>
+    <figcaption>Advanced settings. The defaults suit most movies.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Movie and project</b>: the movie, the <i>Output Folder</i>, and <i>Look the movie up on Wikipedia</i>.</li>
+    <li><b>Part of the movie</b>: <i>Start at</i> and <i>End at</i> convert only the scenes in that part
+      (for example <code>1:23:45</code>, <code>83:20</code> or <code>95</code> seconds).</li>
+    <li><b>Resolution</b>: the size DepthCrafter and Inpainting work at, for each aspect ratio the movie
+      has. Left empty, Inpaint Quality picks them, and on a card with less than 16 GB of VRAM the card has a say in
+      DepthCrafter's (<a href="appendices.html#cards">Appendix A</a>).</li>
+    <li><b>Output and order</b>: <i>Step by step</i> does each step for every scene, then the next. It's
+      the quickest way through, but the 3D arrives near the end and it needs the most disk space.
+      <i>Groups</i> takes a few scenes through every step at a time.</li>
+    <li><b>3D</b>: <i>Smooth convergence across cuts</i> keeps the screen from jumping at a cut.</li>
+    <li><b>When something goes wrong</b>: the scene check, <i>If a scene fails</i>, <i>Keep in-between
+      files</i> (off removes each step's files once nothing needs them: much less disk space), and
+      DepthCrafter's <i>Process as Segments</i>.</li>
+    <li><b>Finished video</b>: its codec, container, bit depth,
+      quality, encoder and sound. <i>Tag HDR movies as Rec.709</i> keeps an HDR movie from playing
+      oversaturated. <i>Put the black bars back (16:9)</i> adds the bars that were
+      cropped off, for players that need a 16:9 picture. <i>DNxHR, for
+      editing</i> makes every step and the finished movie DNxHR .mov files for an editor: many times
+      larger.</li>
+  </ul>
+
+  <p>Auto Mode has its own settings: it borrows the stages' to start with, and changing one here never changes a
+    stage's page.</p>
+
+  <h3>Its look</h3>
+  <p>The theme button works here too, with two switches of Auto Mode's own: <b>Liquid Glass</b> (on from the start) draws its panels
+    as glass over the movie, and <b>Moving frames</b> shows the movie's best frames in turn behind the setup, drifting
+    slowly. They hold still while a job runs.</p>
+
+  <div class="note"><b>Wikipedia is on by default</b><span>To show the movie's year, title and a short
+    description, Studio looks the movie up on Wikipedia. Only the movie's name (and year) is sent; nothing
+    else leaves your PC. To keep everything offline, turn off <i>Look the movie up on Wikipedia</i> in
+    Advanced settings. The movie's poster comes from the movie file or a picture you choose
+    (<i>Add a poster</i>); Studio keeps its own copy.</span></div>
+
+  <h3>What it doesn't do (yet)</h3>
+  <ul>
+    <li>Its depth maps are always DepthCrafter's. H3, DVD and VDA are only in Studio Mode.</li>
+    <li>It converts one movie at a time.</li>
+    <li>The time left and the disk space it asks for are estimates: on a first movie, keep some room spare.</li>
+  </ul>
+</section>
+
 <nav class="foot">
   <a class="prev" href="part3.html">‹ Part 3 · Depth Map Editor</a>
   <a class="next" href="part5.html">Part 5 · Customising ›</a>
@@ -267,6 +454,8 @@
   addEventListener("scroll", f, { passive: true }); f();
   b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
 })();</script>
+<script src="manual.js"></script>
+<script src="glass.js"></script>
 <script src="search_index.js"></script>
 <script src="search.js"></script>
 </body>

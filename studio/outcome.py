@@ -51,6 +51,16 @@ class Verdict(NamedTuple):
 FINISH_LISTENERS: list = []
 
 
+#: Told how every run ended, (stage, outcome, stopped), from any thread: the stage queued behind it
+#: (stage_queue; user, 2026-12-24)
+RESULT_LISTENERS: list = []
+
+
+#: a marker colour's run going on (marker_run, 2026-12-05): its chapters' "finished" are not announced -- the run
+#: says it once at its end
+HUSH: set = set()
+
+
 def announce(kind: str, title: str, text: str) -> None:
     """A run has finished: tell the listeners (verdict() calls it; Scene Cut,
     whose finish is its own message, too)."""
@@ -64,7 +74,8 @@ def announce(kind: str, title: str, text: str) -> None:
 #: verdict's stage names -> the GpuJobs id their job claimed the GPU under.
 _JOB_IDS = {"DepthCrafter": "depthcrafter", "Splatting": "splatting", "Inpainting": "inpainting",
             "Inpainting V2": "inpainting", "Merging": "merging", "Scene Cut": "scenecut",
-            "Video Depth Anything": "depthcrafter_vda", "DVD": "depthcrafter_dvd", "Blend": "depthcrafter_blend"}
+            "Video Depth Anything": "depthcrafter_vda", "DVD": "depthcrafter_dvd", "Blend": "depthcrafter_blend",
+            "H3": "depthcrafter_h3"}
 
 
 def verdict(stage: str, outcome: Outcome, stopped: bool = False, seconds=None) -> Verdict:
@@ -72,6 +83,11 @@ def verdict(stage: str, outcome: Outcome, stopped: bool = False, seconds=None) -
     with how long the job took (user, 2026-10-05): `seconds`, or the time
     since the stage claimed the GPU for it (gpu_jobs.job_seconds)."""
     v = _verdict(stage, outcome, stopped)
+    for listener in list(RESULT_LISTENERS):
+        try:
+            listener(stage, outcome, bool(stopped))
+        except Exception:
+            pass
     if seconds is None:
         try:
             from studio.gpu_jobs import job_seconds
@@ -82,7 +98,8 @@ def verdict(stage: str, outcome: Outcome, stopped: bool = False, seconds=None) -
         from core.common.cli_utils import format_duration
         took = ("Took " if v.kind == "success" else "Ran for ") + format_duration(seconds) + "."
         v = v._replace(text=(v.text.rstrip() + "\n" + took) if v.text.strip() else took)
-    announce(v.kind, v.title, v.text)
+    if not (HUSH and v.kind == "success"):
+        announce(v.kind, v.title, v.text)
     return v
 
 

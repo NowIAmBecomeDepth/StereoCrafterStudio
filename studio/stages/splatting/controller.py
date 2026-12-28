@@ -27,6 +27,7 @@ from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtQml import QQmlPropertyMap
 
 from ... import settings_store
+from ...batch_eta import keep_pace, load_pace
 from ...legacy import REPO
 from . import settings as S
 from .preview import SplattingPreview
@@ -73,9 +74,9 @@ def _choices() -> Dict[str, list]:
                                                135, 130, 125, 120, 115, 110, 105, 100, 95, 90, 85, 80, 75, 70,
                                                65, 60, 55, 50, 25)]}
     try:
-        from core.splatting import m2s_backends
-        out["mask_mode"] = list(m2s_backends.MASK_MODES)
-        out["splat_backend"] = list(m2s_backends.SPLAT_BACKENDS)
+        from core.splatting import m2s_modes      # not m2s_backends: that imports torch (startup, 2026-12-04)
+        out["mask_mode"] = list(m2s_modes.MASK_MODES)
+        out["splat_backend"] = list(m2s_modes.SPLAT_BACKENDS)
     except Exception:
         pass
     # The Encoding Options dialog's lists (shared names; EncodingDialog.keyMap
@@ -168,8 +169,8 @@ class SplattingController(QObject):
         self._shape_path: Optional[str] = None
         self._sigShape.connect(self._on_shape, Qt.ConnectionType.QueuedConnection)
         try:
-            from core.splatting import m2s_backends
-            self._m2s = bool(m2s_backends.backend_available())
+            from core.splatting import m2s_modes  # found, not imported: m2s_backends is torch (startup, 2026-12-04)
+            self._m2s = bool(m2s_modes.backend_present())
         except Exception:
             self._m2s = False
 
@@ -177,6 +178,9 @@ class SplattingController(QObject):
         self._map = QQmlPropertyMap(self)
         for key, value in S.restore_folders(S.normalise(stored)).items():
             self._map.insert(key, value)
+        from studio.shell import personal_hide_auto3d
+        if personal_hide_auto3d():             # hidden on the user's own copy: opens off (2026-11-21)
+            self._map.insert("auto_strength", False)
         self._last_good: Dict[str, Any] = self._values()
         self._map.valueChanged.connect(self._on_value_changed)
 
@@ -207,6 +211,12 @@ class SplattingController(QObject):
         self._stop = threading.Event()
         self._stop_after = threading.Event()    # Stop After Clip
         self._clip_total = 0                     # clips in the running batch
+        # the whole batch's ETA, when it has more than one clip (user, 2026-12-12; studio/batch_eta.py)
+        from studio.batch_eta import BatchEta
+        self._eta = BatchEta(by_clip=True)
+        self._eta_job = ""                # the settings its pace is kept under
+        self._batch_eta = -1.0
+        self._eta_parallel = False               # High VRAM Mode: clips side by side
         self._thread: Optional[threading.Thread] = None
         self._processor = None
         self._run_values: Dict[str, Any] = {}
@@ -217,6 +227,8 @@ class SplattingController(QObject):
         # The preview (phase 3): v1's own, generated -- see preview.py.
         self._applying_preview = False
         self.preview = SplattingPreview(self._values, self)
+        from studio import marker_mode
+        marker_mode.attach(self, "splatting", self.preview.queue)      # Resolve marker colours (2026-12-05)
         # Upcoming Jobs keeps the job's clips (and their bars) while it runs
         self.stateChanged.connect(lambda: self.preview.queue.hold(self._busy))
         self._map_test = False
@@ -255,20 +267,32 @@ class SplattingController(QObject):
     # DepthCrafter's custom presets and Auto Size, in multiples of 16: the same
     # slots, so PresetButton and DcPresetEditor serve both stages.
 
-    @Property("QVariantList", notify=presetsChanged)
-    def presets(self):
-        """PresetButton's columns: this machine's own, each size with how far it
-        is from its ratio (or its saved tag, "720p"); a clip loaded: only its
-        shape's column, its Auto pick marked."""
+    def _all_presets(self):
         cols = []
         for cat, items in S.local_presets(settings_store.CONFIG_DIR):
             ratio = S.RP.ratio_value(cat)
             cols.append({"category": cat, "items": [
                 {"w": w, "h": h, "ratio": t or (S.RP.disparity_label(w, h, ratio) if ratio else "")}
                 for w, h, t in items]})
-        if not self._shape:
+        return cols
+
+    @Slot(str, result="QVariantList")
+    def presetsFor(self, shape: str):
+        """The columns for one aspect ratio ("" = every column), its Auto pick marked: Auto Convert's
+        Inpainting Resolution (the low-res splat) for each shape in the movie (user, 2026-11-16)."""
+        return self._presets_for(str(shape or ""))
+
+    @Property("QVariantList", notify=presetsChanged)
+    def presets(self):
+        """PresetButton's columns: this machine's own, each size with how far it
+        is from its ratio (or its saved tag, "720p"); a clip loaded: only its
+        shape's column, its Auto pick marked."""
+        return self._presets_for(self._shape)
+
+    def _presets_for(self, shape: str):
+        cols = self._all_presets()
+        if not shape or shape not in S.RP.CUSTOM_RATIOS:
             return cols
-        shape = self._shape
         cols = [c for c in cols if c["category"] == shape]
         aw, ah = S.auto_sizes(settings_store.CONFIG_DIR)[shape]
         found = False
@@ -676,6 +700,19 @@ class SplattingController(QObject):
                             notify=infoChanged)
     progressTotal = Property(int, lambda self: 100 * self._total, notify=infoChanged)
     clipCount = Property(str, lambda self: self._clip_count, notify=infoChanged)
+
+    def _clip_progress(self) -> float:
+        """How far the clip in hand is, 0..1: with both outputs the hi-res pass is its first half and the low-res
+        its second, each moving with its frames; with one output, that pass alone (Auto Mode's scene bar,
+        user 2026-11-19: it sat at nothing and jumped to done -- progressDone counts whole passes)."""
+        if self._phase != Phase.RUNNING or self._pass < 0:
+            return 0.0
+        per_clip = self._total / max(1, self._clip_total) if self._total else 1
+        if per_clip >= 2:
+            return min(1.0, (self._pass + self._pass_frac) / 2.0)
+        return min(1.0, self._pass_frac)
+
+    clipProgress = Property(float, _clip_progress, notify=infoChanged)
     passFrames = Property("QVariantList", lambda self: list(self._pass_frames), notify=infoChanged)
     passDone = Property("QVariantList", lambda self: list(self._pass_done), notify=infoChanged)
     #: High VRAM Mode: [{name, frames, done}] per running job; the clips its jobs finished (names without
@@ -691,6 +728,11 @@ class SplattingController(QObject):
     #: the running batch has more than one clip (the button's only use)
     multiClip = Property(bool, lambda self: self._phase == Phase.RUNNING and self._clip_total > 1,
                          notify=infoChanged)
+    #: the whole batch's ETA (user, 2026-12-12): shown while a batch of more than one clip runs;
+    #: the seconds left, -1 until the first clip has finished (studio/batch_eta.py)
+    batchEtaShown = Property(bool, lambda self: self._phase == Phase.RUNNING and self._eta.multi,
+                             notify=infoChanged)
+    batchEta = Property(float, lambda self: self._batch_eta, notify=infoChanged)
 
     @Slot()
     def toggleStopAfterClip(self) -> None:
@@ -744,6 +786,9 @@ class SplattingController(QObject):
         self._run_values = values
         self._run += 1
         me = self._run
+        from studio.stage_queue import note_clips, waiting_clips     # what a stage queued behind this job takes (2026-12-28)
+        only = list(getattr(settings, "only_videos", None) or [])
+        note_clips(self, only or waiting_clips(self.preview.queue)[from_idx or 0:to_idx])
         self._clear_run_info()
         self._status = "Releasing the preview's GPU memory..." if release else "Starting processing..."
         if release:
@@ -792,6 +837,10 @@ class SplattingController(QObject):
         from studio.clip_queue import move_pending
         if self._busy or project_memory.refuse_start(self) or move_pending(getattr(getattr(self, "preview", None), "queue", None), self.toast):
             return
+        from studio import marker_run
+        if marker_run.intercept(self, None, lambda p: self._run_marked(p)):      # a marker colour: chapter by chapter (2026-12-05)
+            return
+        self._studio_mode_auto3d_off()
         self.save()
         values = S.normalise(self._values())
         prepared = self._prepare(values)
@@ -809,10 +858,19 @@ class SplattingController(QObject):
         from studio.clip_queue import move_pending
         if self._busy or project_memory.refuse_start(self) or move_pending(getattr(getattr(self, "preview", None), "queue", None), self.toast):
             return
-        picked = self.preview.queue.checked_paths()
+        # Show Finished's ticked rows too: back out of finished/ first (user, 2026-11-25; clip_queue.bring_back)
+        picked = self.preview.queue.checked_paths(finished_too=True)
         if not picked:
             self.toast.emit("warning", "Process Selected", "Tick the clips to process in Upcoming Jobs first.")
             return
+        from studio.clip_queue import bring_back
+        picked = bring_back(self.preview.queue, picked, self.toast)
+        if not picked:
+            return
+        from studio import marker_run
+        if marker_run.intercept(self, picked, lambda p: self._run_marked(p)):      # a marker colour: chapter by chapter (2026-12-05)
+            return
+        self._studio_mode_auto3d_off()
         self.save()
         values = S.normalise(self._values())
         prepared = self._prepare(values)
@@ -820,6 +878,54 @@ class SplattingController(QObject):
             return
         prepared[1].only_videos = list(picked)
         logger.info("Process Selected: %d clip(s).", len(picked))
+        if not self._claim():
+            return
+        self._begin(*prepared, values, 0, None)
+
+    def _run_marked(self, paths) -> None:
+        """marker_run: one chapter's marked clips, as Process Selected runs ticked ones."""
+        self._studio_mode_auto3d_off()
+        self.startOnly(paths)
+
+    def _studio_mode_auto3d_off(self) -> None:
+        """On the user's own copy Auto 3D is hidden and Studio mode never uses it (user, 2026-11-21):
+        Start, Process Selected and Single run with it off, even after an Auto Convert run (which sets
+        it through startOnly, left alone) saved it on. A no-op in the release."""
+        from studio.shell import personal_hide_auto3d
+        if personal_hide_auto3d() and self._map.value("auto_strength"):
+            self._set("auto_strength", False)
+            logger.info("Auto 3D is off in Studio mode on this copy (personal/ui_names.py).")
+
+    @Slot("QVariantList")
+    def startOnly(self, paths, shape_sizes=None, auto_gamma=None) -> None:
+        """Auto Convert (2026-11-16): the batch on exactly these clips, as Process Selected
+        runs the ticked ones (the From/To range doesn't apply). An empty list starts nothing
+        and says nothing. `shape_sizes`: (main shape, {shape: (w, h)}) -- this run's Low Res size
+        per aspect ratio; a clip of the main shape at Low Res Width/Height, another at its shape's
+        size (else the saved Auto Size pick). The page's settings stay as they are."""
+        from studio.clip_queue import move_pending
+        picked = [str(p) for p in (paths or []) if str(p or "").strip()]
+        if not picked:
+            return
+        if self._busy or project_memory.refuse_start(self) or move_pending(getattr(getattr(self, "preview", None), "queue", None), self.toast):
+            return
+        self.save()
+        values = S.normalise(self._values())
+        prepared = self._prepare(values)
+        if prepared is None:
+            return
+        prepared[1].only_videos = list(picked)
+        if shape_sizes:
+            main, sizes = shape_sizes
+            picks = dict(S.auto_sizes(settings_store.CONFIG_DIR),
+                         **{k: (int(v[0]), int(v[1])) for k, v in sizes.items()})
+            prepared[1].low_res_size_for = S.LowResSizeFor(main, picks)
+        if auto_gamma:
+            # Auto Convert (user, 2026-11-16): each clip's gamma from Auto 3D's closeness, this start only
+            prepared[1].auto_gamma = True
+            prepared[1].auto_gamma_min, prepared[1].auto_gamma_mid, prepared[1].auto_gamma_max = \
+                (float(v) for v in auto_gamma)
+        logger.info("Auto Convert: %d clip(s).", len(picked))
         if not self._claim():
             return
         self._begin(*prepared, values, 0, None)
@@ -850,6 +956,7 @@ class SplattingController(QObject):
         if need_loaded and not self.preview.loaded:
             self.toast.emit("warning", "Process Single Clip", "Please load a video in the Previewer first.")
             return
+        self._studio_mode_auto3d_off()
         values = S.normalise(self._values())
         if not (values.get("enable_full_res") or values.get("enable_low_res")):
             self.toast.emit("error", "Validation Error",
@@ -872,12 +979,18 @@ class SplattingController(QObject):
         that clip. It is shown in the preview first -- the preview's jobs run in
         order, so Single's own job reads the clip once it has loaded (a load
         that fails says so, as Single does with nothing loaded)."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.startClip(p[0])):
+            return
         self._start_clip(path, False)
 
     @Slot(str)
     def testClip(self, path: str) -> None:
         """Upcoming Jobs' "Test Render" (user, 2026-10-15; studio.test_renders): Splat This Clip Now
         into <Output Splatted>/Test Renders, nothing moved to finished/, not handed on."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.testClip(p[0]), test=True):
+            return
         self._start_clip(path, True)
 
     def _start_clip(self, path: str, test: bool) -> None:
@@ -885,6 +998,12 @@ class SplattingController(QObject):
         if self._busy or not path or project_memory.refuse_start(self) \
                 or move_pending(getattr(getattr(self, "preview", None), "queue", None), self.toast):
             return
+        if not test:                         # a Show Finished row: out of finished/ first (2026-11-25)
+            from studio.clip_queue import bring_back
+            back = bring_back(self.preview.queue, [path], self.toast)
+            if not back:
+                return
+            path = back[0]
         self._test_render = bool(test)
         self.preview.showClip(path)
         self._start_single(need_loaded=False)
@@ -953,6 +1072,7 @@ class SplattingController(QObject):
         self._stop_after.clear()
         self._clip_total = 0
         self._jobs, self._jobs_done = [], []
+        self._eta_begin(settings)
         values = getattr(self, "_run_values", None) or {}
         if values.get("high_vram_mode") and not getattr(settings, "is_test_mode", False):
             # High VRAM Mode (user, 2026-10-30): the batch's clips side by side, a job each
@@ -987,6 +1107,8 @@ class SplattingController(QObject):
     @Slot()
     def stop(self) -> None:
         """v1 stop_processing. On the way in nothing has started, so nothing runs: idle at once."""
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._phase in (Phase.PREPARING, Phase.RELEASING):
             logger.info("Splatting: stopped before the batch started (%s).", self._phase)
             self._status = "Processing stopped"
@@ -1046,17 +1168,24 @@ class SplattingController(QObject):
                 elif kind == "clip":
                     idx, total = message[1]
                     self._clip_total = int(total)
+                    self._eta.set_total(total)
+                    if not self._eta_parallel:
+                        self._eta.set_done(int(idx) - 1)    # the clips before it, skipped ones too
                     self._clip_count = f"{idx} / {total}" if total > 1 else "1 / 1"
                 elif kind == "update_info":
                     if "filename" in (message[1] or {}):     # the batch moves to its next clip
                         self._reset_passes()
+                        if not self._eta_parallel:      # High VRAM Mode's: the focused job's only
+                            self._eta.clip(str(message[1]["filename"]))
                     for key, value in (message[1] or {}).items():
                         if key in self._info:
                             self._info[key] = str(value)
                 elif kind == "jobs":
                     self._jobs = list(message[1] or [])
+                    self._eta_jobs()
                 elif kind == "job_done":
                     self._jobs_done = self._jobs_done + [str(message[1])]
+                    self._eta.finish(str(message[1]))
                 elif kind == "diagnostic_capture":
                     self.preview.diagnostic_capture(message[1])
                 elif kind == "result":
@@ -1064,11 +1193,104 @@ class SplattingController(QObject):
         except queue.Empty:
             pass
         if changed:
+            self._eta_update()
             self.infoChanged.emit()
         # v1's safety net: a worker that died without "finished" must not
         # leave the stage busy for good.
         if self._phase == Phase.RUNNING and (self._thread is None or not self._thread.is_alive()) and self._queue.empty():
             self._finish(died=True)
+
+    # ---- the whole batch's ETA (user, 2026-12-12) ---------------------------------------
+
+    def _eta_begin(self, settings) -> None:
+        """The batch's clips and their frames: Process Selected's (only_videos), else Upcoming
+        Jobs' whole list -- the batch's own count (its "clip" message) settles which."""
+        self._batch_eta = -1.0
+        values = getattr(self, "_run_values", None) or {}
+        self._eta_parallel = bool(values.get("high_vram_mode")) and not getattr(settings, "is_test_mode", False)
+        clips = []
+        try:
+            q = getattr(getattr(self, "preview", None), "queue", None)
+            only = list(getattr(settings, "only_videos", None) or [])
+            if q is not None and not getattr(settings, "is_test_mode", False):
+                try:
+                    cap = int(float(values.get("process_length") or -1))
+                except (TypeError, ValueError):
+                    cap = -1
+                clips = q.frames_of(only or list(q.clipPaths), cap)
+        except Exception:
+            logger.debug("No batch ETA for this run", exc_info=True)
+        self._eta.begin(clips, total=0)         # how many: the batch's own "clip" message
+        self._eta_job = self._eta_key(clips[0][0], values) if clips else ""
+        if self._eta_parallel:
+            try:
+                self._eta.set_jobs(int(float(values.get("high_vram_jobs") or 1)))
+            except (TypeError, ValueError):
+                pass
+        if self._eta_job:
+            self._eta.set_prior(load_pace(self._ETA_OWNER, self._eta_job))
+
+    _ETA_OWNER = "splatting_eta"
+
+    def _eta_key(self, path: str, v: Dict[str, Any]) -> str:
+        """What sets a splat's pace: the clip's size, the outputs, the codec, the mask and the passes added to it."""
+        from studio.clip_queue import clip_size
+        parts = [clip_size(path, {})]
+        if v.get("enable_full_res"):
+            parts.append("hi-res")
+        if v.get("enable_low_res"):
+            parts.append(f"low-res {v.get('pre_res_width', '')}x{v.get('pre_res_height', '')}")
+        parts += ["DNxHR", str(v.get("dnxhr_profile", ""))] if v.get("dnxhr_fullres_split") else [
+            str(v.get("codec", "")), str(v.get("encoder", "")), str(v.get("encoding_quality", ""))]
+        parts += [str(v.get("splat_backend") or "SC"), str(v.get("mask_mode") or "SC")]
+        parts += [name for key, name in (("dual_eye", "both eyes"), ("enable_global_norm", "global norm")) if v.get(key)]
+        if str(v.get("rain_mode") or "off") != "off":
+            parts.append("particles")
+        if self._eta_parallel:
+            parts.append(f"{v.get('high_vram_jobs')} at once")
+        return "|".join(parts)
+
+    def _eta_learn(self, whole: bool) -> None:
+        """The job is over (`whole`: not stopped, so its last clip is done): its pace, for the next one like it."""
+        key, self._eta_job = self._eta_job, ""
+        if whole:
+            self._eta.finish()
+        keep_pace(self._ETA_OWNER, key, self._eta.learned())
+
+    def _eta_jobs(self) -> None:
+        """High VRAM Mode: each job's clip, how far its passes are; a clip gone from the jobs is done."""
+        from studio.batch_eta import clip_key
+        values = getattr(self, "_run_values", None) or {}
+        passes = [i for i, k in enumerate(("enable_full_res", "enable_low_res")) if values.get(k)] or [0]
+        names = set()
+        for job in self._jobs:
+            name = str(job.get("name") or "")
+            if not name:
+                continue
+            names.add(clip_key(name))
+            self._eta.start(name)
+            total = self._eta.frames(name)
+            frames, done = list(job.get("frames") or [0, 0]), list(job.get("done") or [False, False])
+            part = [1.0 if i < len(done) and done[i]
+                    else (min(1.0, float(frames[i]) / total) if total > 0 and i < len(frames) else 0.0)
+                    for i in passes]
+            self._eta.progress(name, sum(part) / len(part))
+        for key in self._eta.running():
+            if key not in names:
+                self._eta.finish(key)
+
+    def _eta_update(self) -> None:
+        """One clip at a time: the running clip's frames and how far it is; then the estimate. Only
+        when the batch has reported something (_drain) -- never on a timer."""
+        if self._phase != Phase.RUNNING:
+            return
+        if not self._eta_parallel:
+            try:
+                self._eta.set_frames(None, int(float(self._info.get("frames") or 0)))
+            except (TypeError, ValueError):
+                pass
+            self._eta.progress(None, self._clip_progress())
+        self._batch_eta = self._eta.eta()
 
     def _clear_run_info(self) -> None:
         """The last run's passes and the preview's clip name go the moment the
@@ -1101,6 +1323,7 @@ class SplattingController(QObject):
             # list marks it done as the job ends
             self._pass_done = [True, True]
             self.infoChanged.emit()
+        self._eta_learn(not (died or stopped))
         self._thread = None
         self._jobs = []
         self._done, self._pass_frac = 0, 0.0
@@ -1219,7 +1442,7 @@ class SplattingController(QObject):
         """With a project open: the chapter the Import fills source, depth and output from."""
         from core.ui.job_handoff import get_source_record
         return project_memory.import_plan(self, self._shell, "splatting", get_source_record("splatting"),
-                                          ("depth", "source"), ("depthcrafter", "vda", "dvd"))
+                                          ("depth", "source"), ("depthcrafter", "vda", "dvd", "h3"))
 
     @Slot()
     def refreshImport(self) -> None:
@@ -1275,7 +1498,9 @@ class SplattingController(QObject):
             if filled:
                 self._maybe_leave_chapter()
                 self._save_timer.start()
-                self._set_status("Imported " + " and ".join(filled) + f" from {self._import_origin}.")
+                unsure = project_memory.check_output(self)
+                self._set_status("Imported " + " and ".join(filled) + f" from {self._import_origin}."
+                                 + (" Pick its Output folder: the one set is a chapter's, or none." if unsure else ""))
         except Exception:
             logger.exception("Import from DepthCrafter failed")
 
@@ -1304,7 +1529,8 @@ class SplattingController(QObject):
 
     @Slot()
     def refreshChapters(self) -> None:
-        self._chapters = self._shell.listChapters()
+        from studio import marker_mode
+        self._chapters = marker_mode.stage_entries(self._shell)      # Resolve's marker colours first (2026-12-05)
         saved = self._shell.stageChapter("splatting")
         nums = {c["num"] for c in self._chapters}
         self._chapter_num = saved.get("num", -1) if saved.get("num") in nums else -1
@@ -1314,6 +1540,9 @@ class SplattingController(QObject):
 
     @Slot(int)
     def pickChapter(self, num: int) -> None:
+        from studio import marker_mode
+        if marker_mode.pick(self, "splatting", num):      # a Resolve marker colour (2026-12-05)
+            return
         if num < 0:
             self._chapter_num = -1
             self._chapter_expected = {}

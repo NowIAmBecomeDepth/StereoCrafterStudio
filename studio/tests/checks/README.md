@@ -53,6 +53,7 @@ while a real GPU job is going.
 |---|---|
 | `check_fit.py` (+ `measure_v2_width.py`) | the window fits each stage the way v1 does; no clipping; buttons don't overlap; UI scale 0.85; a height-only drag is the user's (kept, grown only where a page needs more) |
 | `check_hover_zones.py` | a setting's help shows only over its label's text or its control, not on the empty rest of the row's line (rows and checkboxes) |
+| `check_stereo_controls.py` | Splatting's / Merging's controls in their own window beside Full Preview, on two pretended screens (`--small`: one laptop screen): opens on the other screen, the real blocks fit, the page keeps its shape and gets every block back (`--only splatting` / `merging`: run the two side by side) |
 | `check_hovertip.py` | v1-style hover tooltips |
 | `check_stages_fake_run.py` | DepthCrafter + Inpainting controllers through their real worker paths with fake engines; menus; field rejection; handoff recorded to temp only |
 | `check_splat_preview_engine.py` | the generated v1 preview engine over the fixture: load, views, seek, clip nav |
@@ -62,8 +63,8 @@ while a real GPU job is going.
 | `check_splat_keyframes_menus.py` | keyframes, sidecar moves, Help, Fusion error path, encoding choices |
 | `check_splat_keyed_dials.py` | Splatting's dials follow the keyframes as the Depth Map Editor's do: the ramped value between keys (the setting left alone), frame by frame while playing; turned on a keyframe it takes the value (sidecar too), off one nothing changes and a hint says so once |
 | `check_splat_single.py` | a real SINGLE render of the clip on screen, preview restored after |
-| `check_splat_editors.py` | Hole Shift through the preview worker, sidecar round trip |
-| `check_splat_editors_qml.py` | Hole Shift by mouse in the real app; Edit Depth Map in Vertical Warp Fix's old place |
+| `check_splat_editors.py` | The region editors through the preview worker: refused before a load, Hole Shift gone, Stretch Paint's old zones dropped |
+| `check_splat_editors_qml.py` | Fill Reach by mouse in the real app; Hole Shift gone; Stereo Projection's tools in capitals; Edit Depth Map in Vertical Warp Fix's old place |
 | `check_splat_detect_text.py` | Detect Text (subtitle mask) by mouse and keys: rectangle, zoom, Save → mask video + sidecar, cancel; cross-window shortcuts |
 | `check_splat_fast_decode.py` | the persistent-ffmpeg decode is bit-exact vs v1's per-frame decode (HD 10-bit fixture) |
 | `check_splat_fast_depth.py` | GPU depth pre-processing within 1 unit of v1's CPU path (the GPU path is what every render uses since 2026-09-29; compared against process_depth_batch_cpu) |

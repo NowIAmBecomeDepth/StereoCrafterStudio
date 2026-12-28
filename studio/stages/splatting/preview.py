@@ -30,6 +30,7 @@ from typing import Any, Dict, Optional
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
+from studio import hibit_display
 
 from . import settings as S
 
@@ -46,7 +47,7 @@ CLIP_DIALS = {"submask_grow": "submask_grow", "submask_soften": "submask_soften"
               **{k: k for k in ("rain_mode", "rain_any_direction", "rain_depth", "rain_amount", "rain_layers",
                                 "rain_strands", "rain_lights", "rain_pop", "rain_preset", "rain_guard",
                                 "rain_particle", "rain_placement", "rain_grow", "rain_reflections",
-                                "rain_spread", "rain_spacing", "rain_conv", "rain_flow")}}
+                                "rain_spread", "rain_spacing", "rain_conv", "rain_flow", "rain_wide")}}
 
 #: Settings that never change the picture: no re-render when they move.
 #: (Folders change WHICH clips there are -- that is a reload, not a render.)
@@ -190,12 +191,20 @@ class _Hooks:
             arr = image.info.get("sr3d_np")
             if arr is None or arr.shape[:2] != (image.height, image.width):
                 arr = np.asarray(image if image.mode == "RGB" else image.convert("RGB"))
-            sr_display.offer_frame("splatting", arr)
+            # ...or, picked as "Meta Quest" (rendered the same), to the headset (quest_display.py)
+            from studio import quest_display
+            if quest_display.is_quest(self._o._engine):
+                quest_display.offer_frame("splatting", arr)
+            else:
+                sr_display.offer_frame("splatting", arr)
             h, w = arr.shape[0], arr.shape[1] // 2
             # the left eye (ascontiguousarray: a strided slice's tobytes copies pixel by pixel, ~10x slower)
             left = QImage(np.ascontiguousarray(arr[:, :w]).tobytes(), w, h, 3 * w, QImage.Format.Format_RGB888)
             self._o._sig_frame.emit(left, float(scale or 1.0), True)
+            hibit_display.shown("splatting", None)
             return
+        # the 10-bit view (studio/hibit_display.py): the picture's 10-bit copy, when it has one
+        hibit_display.shown("splatting", getattr(image, "info", {}).get("hibit") if image is not None else None)
         self._o._sig_frame.emit(_to_qimage(image), float(scale or 1.0), stereo)
 
     def wiggle(self, left, right, scale=1.0):
@@ -229,7 +238,7 @@ class SplattingPreview(QObject):
     convergencePicked = Signal(float)
     settingsWritten = Signal("QVariantMap")
     toast = Signal(str, str, str)
-    #: Hole Shift / Detect Text ("holeshift" | "submask"): the editor's
+    #: Fill Reach / Detect Text ("fillreach" | "submask"): the editor's
     #: state after every op and every preview render while it is open.
     editorChanged = Signal(str, "QVariantMap")
     #: The editor would not open (v1's showinfo instead of the window).
@@ -255,6 +264,9 @@ class SplattingPreview(QObject):
         super().__init__(parent)
         self._values_fn = values_fn         # the controller's current settings
         self.provider = PreviewImageProvider()
+        # Fill Reach's Track Person (user, 2026-11-25): SAM 3 follows a person through the clip, its own job
+        from .subject_track import SubjectTracker
+        self._subject_tracker = SubjectTracker(self)
         self._jobs: deque = deque()
         self._after_release: deque = deque()     # release_for_job's callbacks, in order
         self._cv = threading.Condition()
@@ -278,6 +290,12 @@ class SplattingPreview(QObject):
         # state QML reads
         self._loaded = False
         self._loading = False
+        #: CLIP_DIALS turned while the preview was away (let go for a job, or on its way back): the clip it
+        #: comes back to gets them, over what its sidecar holds (2026-11-19, check_splat_rain: Rain's Pop
+        #: turned while the preview reloaded after a render sat unsent -- the next render took the sidecar's
+        #: old value, and the reload put the dial back)
+        self._dials_away: Dict[str, Any] = {}
+        self._coming_back = False
         self._serial = 0
         self._image_w = 0
         self._image_h = 0
@@ -298,6 +316,12 @@ class SplattingPreview(QObject):
         from studio.clip_queue import ClipQueue
         self.queue = ClipQueue("splatting", values_fn, self)
         QTimer.singleShot(0, self.queue.rescan)
+        # On a Resolve marker colour the preview shows the colour's clips, as Upcoming Jobs lists them -- each from its
+        # own chapter's folders at the finished level that holds it -- not a scan of the stage's own fields, which a
+        # colour leaves as they were (user, 2026-12-05: "splatting wont load previews" -- "No matching source/depth
+        # pairs found"). A snapshot made here on the window's thread; the worker only reads it.
+        self._marker_pairs = None
+        self.queue.changed.connect(self._snap_marker_pairs)
         self._sidecar = False
         self._status = ""
 
@@ -311,7 +335,7 @@ class SplattingPreview(QObject):
         self._sig_done.connect(self._on_done)
         self._sig_editor.connect(self._on_editor)
         self._sig_submask_done.connect(self._on_submask_done)
-        # Hole Shift (editors.py) and Detect Text (submask.py), made on the worker on
+        # Fill Reach (editors.py) and Detect Text (submask.py), made on the worker on
         # first open; the ones a render has left stale since they last drew.
         self._editors: Dict[str, Any] = {}
         self._editors_stale: set = set()
@@ -355,6 +379,7 @@ class SplattingPreview(QObject):
     clipPaths = Property("QVariantList", lambda self: list(self._clip_paths), notify=changed)
     #: Upcoming Jobs' own list (clips, clipPaths, clipFx), from the input folders
     jobClips = Property(QObject, lambda self: self.queue, constant=True)
+    subjectTracker = Property(QObject, lambda self: self._subject_tracker, constant=True)
     sidecarExists = Property(bool, lambda self: self._sidecar, notify=changed)
     # the clip has a saved Detect Text mask: Splatting's Text Grow / Soften
     # dials show only then (user, 2026-10-02)
@@ -405,6 +430,8 @@ class SplattingPreview(QObject):
             # before the not-loaded return below: a clip that came up without its map is not "loaded"
             self._path_timer.start()        # restarted by each change: the last one reloads
         if not self._loaded:
+            if key in CLIP_DIALS and (getattr(self, "_resume_after_job", False) or self._coming_back):
+                self._dials_away[key] = value   # for the clip it comes back to (see __init__)
             return
         if key in CLIP_DIALS:
             self._submit("dial_sidecar")    # the clip on screen: before any nav queued after
@@ -587,10 +614,13 @@ class SplattingPreview(QObject):
         self._drop_play_cache()
         self._submit("kf_clear_all")
 
-    # ---- Hole Shift (editors.py), Detect Text (submask.py) ----------------------------
+    # ---- Fill Reach (editors.py), Detect Text (submask.py) ----------------------------
 
     #: Ops that change the clip's regions/zones: frames kept for looping are stale.
-    EDITOR_EDITS = {"click", "commit", "del_key", "clear_all", "set_enabled", "set_keyed"}
+    EDITOR_EDITS = {"click", "commit", "del_key", "clear_all", "set_enabled", "set_keyed",
+                    # Fill Reach's: the preview's hole masks change with them (gen PATCHES)
+                    "move", "resize", "set_px", "delete_box", "set_glide", "set_tol",
+                    "clear_points", "reload_subjects"}
 
     @Slot(str)
     def openEditor(self, name: str) -> None:
@@ -623,6 +653,11 @@ class SplattingPreview(QObject):
     def closeEditor(self, name: str) -> None:
         if self._engine is not None:
             self._submit("editor", {"ed": name, "op": "close", "args": []})
+            if name == "fillreach" and self._loaded:
+                # the main preview drawn again with the boxes as they now are (user, 2026-11-23: "i want the new
+                # hole to show on main splat preview too"): a render job, the one way a frame reaches the screen
+                self._drop_play_cache()
+                self._submit("render")
 
     @Slot(bool)
     def moveSidecars(self, depth_to_source: bool) -> None:
@@ -792,7 +827,10 @@ class SplattingPreview(QObject):
     def restore_after_job(self) -> None:
         if getattr(self, "_resume_after_job", False):
             self._resume_after_job = False
+            self._coming_back = True
             self._submit("load")      # v1 load_video_list returns to the last clip and frame
+        elif self._dials_away and not self._loaded:
+            self._dials_away = {}     # it isn't coming back: no clip for them
 
     def shutdown(self) -> None:
         with self._cv:
@@ -984,6 +1022,18 @@ class SplattingPreview(QObject):
         self._ext_scan = (key, [dict(e) for e in found]) if key is not None else None
         return found
 
+    def _snap_marker_pairs(self) -> None:
+        q = self.queue
+        self._marker_pairs = ([{"source_video": p, "depth_map": d} for p, d in zip(q._paths, q._depths) if d]
+                              if getattr(q, "_groups", None) else None)
+
+    def _sources(self, eng) -> list:
+        """The preview's source/depth pairs: the marker colour's rows on a colour, else the engine's own scan."""
+        pairs = self._marker_pairs
+        if pairs is not None:
+            return [dict(e) for e in pairs]
+        return eng._find_preview_sources_callback()
+
     def _submit(self, kind: str, arg: Any = None) -> None:
         # With no engine there is nothing to clear -- unless a job that is
         # about to build one (the first load, importing) is queued or running:
@@ -1016,7 +1066,7 @@ class SplattingPreview(QObject):
                     else:
                         kept.append(job)
                 self._jobs = kept
-            # Detect Text's scrubber and sliders, Hole Shift's knobs (per offset)
+            # Detect Text's scrubber and sliders, Fill Reach's dials
             # and any editor's commit: only the newest of each is worth doing --
             # a knob turned on a 1080p clip sent one job per notch, each redrew
             # the editor, and the queue crawled behind the hand (user, 2026-09-27).
@@ -1090,6 +1140,8 @@ class SplattingPreview(QObject):
         if self._engine is None:
             from .preview_engine import SplattingPreviewEngine
             self._engine = SplattingPreviewEngine(list(S.DEFAULTS), _Hooks(self))
+            self._engine.previewer.hibit_stage = "splatting"   # the 10-bit view (hibit_display.py)
+            self._engine._fill_reach_now = self._fill_reach_now     # Fill Reach on the preview (gen PATCHES)
             self._fresh_engine = True
         return self._engine
 
@@ -1109,6 +1161,12 @@ class SplattingPreview(QObject):
         # back later as if it were the exact one.
         PE.FAST["on"] = bool(fast)
         saved_buffer = pv._frame_buffer
+        # Nor while a hole editor is open: a buffered frame skips the warp, so the holes, splat and depth they
+        # read stayed the last WARPED frame's -- seeking back from the Fill Reach frame slider showed and picked
+        # frame 24's holes on frame 0 (2026-11-24).
+        # Cleared, not swapped out: Fill Reach's save clears pv._frame_buffer inside the job and must reach it.
+        if saved_buffer is not None and any(getattr(self._editors.get(n), "open", False) for n in self.EDITOR_HOOKS):
+            saved_buffer.clear()
         if fast:
             pv._frame_buffer = None
         try:
@@ -1121,7 +1179,52 @@ class SplattingPreview(QObject):
         self._flush_editors()
         return result
 
+    def _marker_hooks(self, eng, pv) -> None:
+        """On a marker colour (each job, the worker's thread): the clip's depth map and sidecar come from the clip,
+        not the stage's own Input Depth Maps, which a colour leaves as it was (user, 2026-12-05: still grey --
+        v1's map handler looked each loaded clip's map up again in that folder, "not found in Chapter 31", and
+        blanked it; its sidecars were read from and saved to that folder too). Off a colour: the engine's own."""
+        if self._marker_pairs is None:
+            eng.__dict__.pop("_on_map_selection_changed", None)
+            eng.__dict__.pop("_get_sidecar_base_folder", None)
+            return
+        def own_map(*_a, **_k):
+            # v1's handler, less its lookup: the clip's own map put back in place, which opens it and draws the
+            # frame (user, 2026-12-05: "when i move the frame slider then it shows up" -- a plain no-op skipped
+            # the drawing too, so a load stayed grey)
+            try:
+                d = pv.video_list[pv.current_video_index].get("depth_map") or ""
+            except (AttributeError, IndexError, TypeError):
+                return
+            if not d:
+                return
+            try:
+                pv.invalidate_frame_buffer()
+            except Exception:
+                pass
+            try:
+                pv.replace_source_path_for_current_video("depth_map", d)
+            except Exception:
+                logger.exception("Could not show the marked clip's depth map")
+        eng._on_map_selection_changed = own_map
+
+        def sidecar_folder():
+            try:
+                d = pv.video_list[pv.current_video_index].get("depth_map") or ""
+            except (AttributeError, IndexError, TypeError):
+                d = ""
+            if not d:
+                return type(eng)._get_sidecar_base_folder(eng)
+            here = os.path.dirname(d)
+            if eng.multi_map_var.get():             # the maps in subfolders, their sidecars in <base>/sidecars
+                folder = os.path.join(os.path.dirname(here), "sidecars")
+                os.makedirs(folder, exist_ok=True)
+                return folder
+            return here
+        eng._get_sidecar_base_folder = sidecar_folder
+
     def _do_job(self, eng, pv, kind: str, arg: Any) -> Dict[str, Any]:
+        self._marker_hooks(eng, pv)
         if kind == "load":
             # Multi-Map's subfolders, the first time (v1 scans on the checkbox /
             # folder change) -- keeping the saved map if it is still there. Again whenever the choices
@@ -1136,8 +1239,8 @@ class SplattingPreview(QObject):
                 if saved and saved in eng.depth_map_subfolders:
                     eng.selected_depth_map_var.set(saved)
             # v1 _handle_load_refresh: re-scan the folders, then load -- at the
-            # clip Upcoming Jobs asked for, if it did (v1 returns to the last one).
-            found = eng._find_preview_sources_callback()
+            # clip Upcoming Jobs asked for, if it did (v1 returns to the last one). On a marker colour: its rows.
+            found = self._sources(eng)
             if arg:
                 # the list's own spelling of that clip: v1 matches paths letter
                 # for letter, and "C:/x/clipB.mp4" is not "C:/x\\clipB.mp4" --
@@ -1387,16 +1490,64 @@ class SplattingPreview(QObject):
     # once the job is done, as is an open editor's after any preview render
     # (v1 re-drew it from every render through _dilreg_refresh).
     EDITOR_OPS = {
-        "holeshift": {"click", "nudge", "set_offset", "commit", "add_key", "del_key", "clear_all", "set_enabled",
-                      "set_keyed"},
+        # Fill Reach (user, 2026-11-23; editors.FillReach): boxes whose holes' masks reach further
+        "fillreach": {"click", "resize", "move", "set_px", "delete_box", "set_keyed", "add_key", "set_glide", "del_key",
+                      "clear_all", "set_tool", "set_tol",
+                      # Track Person (user, 2026-11-25): subject boxes, tracked by SAM 3 (subject_track.py)
+                      "new_subject", "clear_points", "reload_subjects", "select_subject"},
         "submask": {"seek", "step", "set", "set_rect", "zoom_rect", "fit_view", "clear_rect", "redraw",
                     "add_segment", "remove_segment", "select_segment", "set_range", "mark_in", "mark_out",
                     "freeze_here", "unfreeze", "reset_all"},
     }
-    #: Hole Shift ops that change numbers, not its picture (the commit that follows re-renders it)
-    HOLESHIFT_NUMBERS_ONLY = {"nudge", "set_offset", "add_key"}
-    #: Called from inside every preview render while that editor is open.
-    EDITOR_HOOKS = {"holeshift": "_dilreg_refresh"}
+    #: Called from inside every preview render while that editor is open (Fill Reach; Hole Shift shared the
+    #: hook until it was removed, user 2026-12-03).
+    EDITOR_HOOKS = {"fillreach": "_dilreg_refresh"}
+
+    def _fill_reach_now(self):
+        """The shown clip's Fill Reach boxes (core/common/fill_reach.py), for the preview's hole masks -- None when
+        it has none. Its sidecar is read again only when the file changes (every preview render asks)."""
+        import os
+        from core.common import fill_reach as _fr
+        eng = self._engine
+        try:
+            pv = eng.previewer
+            if not pv.video_list or not (0 <= pv.current_video_index < len(pv.video_list)):
+                return None
+            depth = pv.video_list[pv.current_video_index].get("depth_map")
+            if not depth:
+                return None
+            path = eng.sidecar_manager.resolve_sidecar_path(depth, eng._get_sidecar_base_folder(),
+                                                           eng.APP_CONFIG_DEFAULTS["SIDECAR_EXT"])
+            stamp = (path, os.path.getmtime(path)) if path and os.path.isfile(path) else (path, None)
+            # ...and its subject boxes' tracked masks (user, 2026-11-25): a new track shows without a sidecar edit
+            subjects = _fr.subjects_path(path) if path else ""
+            stamp = stamp + ((os.path.getmtime(subjects) if subjects and os.path.isfile(subjects) else None),)
+        except Exception:
+            return None
+        cached = getattr(self, "_fill_reach_cache", None)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
+        reach = None
+        if stamp[1] is not None:
+            try:
+                from core.common.atomic_json import read_json
+                data = read_json(stamp[0])
+                reach = _fr.FillReach.from_dict(data.get(_fr.SIDECAR_KEY) if isinstance(data, dict) else None)
+                if reach.is_empty():
+                    reach = None
+                elif stamp[2] is not None:
+                    reach.attach_subjects(_fr.subjects_path(stamp[0]))
+            except Exception:
+                reach = None
+        self._fill_reach_cache = (stamp, reach)
+        return reach
+
+    def _set_editor_hook(self, eng, hook: str) -> None:
+        """The engine's render hook marks every OPEN editor that shares it (Fill Reach
+        redraws from each preview render); none open, no hook."""
+        names = [n for n, h in self.EDITOR_HOOKS.items()
+                 if h == hook and getattr(self._editors.get(n), "open", False)]
+        setattr(eng, hook, (lambda ns=tuple(names): self._editors_stale.update(ns)) if names else None)
 
     def _job_running(self) -> bool:
         """A stage's job is running (GpuJobs): Detect Text stays off the GPU."""
@@ -1413,7 +1564,7 @@ class SplattingPreview(QObject):
                 from .submask import SubtitleMask
                 ed = SubtitleMask(eng, job_running=self._job_running)
             else:
-                ed = editors.HoleShift(eng)
+                ed = editors.FillReach(eng)
             self._editors[name] = ed
         hook = self.EDITOR_HOOKS.get(name)
         if op == "open":
@@ -1424,12 +1575,12 @@ class SplattingPreview(QObject):
             # Called from inside every preview render while open (engine.after
             # runs at once, on this thread): mark it, draw once the job ends.
             if hook:
-                setattr(eng, hook, lambda n=name: self._editors_stale.add(n))
+                self._set_editor_hook(eng, hook)
         elif op == "close":
             if ed.open:
                 ed.close()
             if hook:
-                setattr(eng, hook, None)
+                self._set_editor_hook(eng, hook)
             self._editors_stale.discard(name)
             self._sig_editor.emit(name, {"open": False})
             return
@@ -1471,13 +1622,6 @@ class SplattingPreview(QObject):
             message = getattr(ed, op)(*args)
             if message:
                 self._sig_status.emit(str(message))   # v1: the main status label
-            if name == "holeshift" and op in self.HOLESHIFT_NUMBERS_ONLY:
-                # its picture shows which holes are picked, not their offsets: the numbers only
-                # (2026-10-30: a knob's every step redrew the 1080p picture on the CPU)
-                state = dict(ed.state())
-                state["open"] = True
-                self._sig_editor.emit(name, state)
-                return
         self._editors_stale.add(name)
 
     @staticmethod
@@ -1691,6 +1835,8 @@ class SplattingPreview(QObject):
                 self._play_inflight = False
                 self._set_playing(False, 1)
             self.changed.emit()
+            if result.get("kind") == "load":
+                self._coming_back, self._dials_away = False, {}   # no clip came back for them
             # only the release's own result finishes it: an earlier job's
             # failure used to say "released" while the release still waited
             if result.get("kind") == "release":
@@ -1760,6 +1906,15 @@ class SplattingPreview(QObject):
             self._serial += 1
             self.frameChanged.emit()
         self.changed.emit()
+        if result["kind"] == "load" and self._coming_back:
+            self._coming_back = False
+            away, self._dials_away = self._dials_away, {}
+            if away and self._loaded:
+                # the load put the sidecar's values on the page: the dials turned meanwhile win, and go into it
+                self.settingsWritten.emit(dict(away))
+                self._pending.update(away)
+                self._submit("dial_sidecar")
+                self._render_timer.start(120)
         if result["kind"] == "release":
             self._finish_release()
 

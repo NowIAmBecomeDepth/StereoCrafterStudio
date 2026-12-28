@@ -211,6 +211,76 @@ def update_pinned_icon(icon: Path, folders=None, target: str = "", desktops=None
     return changed
 
 
+# ---- the button's progress bar (Auto Convert, user 2026-11-17) -----------------------------------------------
+
+_CLSID_TaskbarList = _GUID.of("{56FDF344-FD6D-11d0-958A-006097C9A090}")
+_IID_ITaskbarList3 = _GUID.of("{EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF}")
+#: TBPF_*: the bar's look
+PROGRESS_STATES = {"": 0, "busy": 1, "normal": 2, "error": 4, "paused": 8}
+_taskbar = None
+_progress_last = None
+
+
+def _taskbar_list():
+    """ITaskbarList3, made once (None off Windows or before the main window is dressed)."""
+    global _taskbar
+    if _taskbar is not None or sys.platform != "win32" or not _window_hwnd:
+        return _taskbar
+    ole32 = ctypes.windll.ole32
+    ole32.CoCreateInstance.argtypes = [ctypes.POINTER(_GUID), ctypes.c_void_p, ctypes.c_uint32,
+                                       ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p)]
+    ole32.CoInitializeEx(None, 2)                       # the UI thread: Qt has it set up already
+    obj = ctypes.c_void_p()
+    if ole32.CoCreateInstance(ctypes.byref(_CLSID_TaskbarList), None, 1, ctypes.byref(_IID_ITaskbarList3),
+                              ctypes.byref(obj)) != 0 or not obj:
+        return None
+    if _method(obj, 3)(obj) != 0:                       # HrInit
+        _method(obj, 2)(obj)
+        return None
+    _taskbar = obj
+    return _taskbar
+
+
+def set_progress(state: str, fraction: float = 0.0) -> None:
+    """The taskbar button's bar: state "" (none), "busy", "normal", "paused" (yellow) or "error" (red); the
+    bar at `fraction` 0..1. Only the main window's, only when it changes; never raises."""
+    global _progress_last
+    value = int(round(max(0.0, min(1.0, float(fraction or 0.0))) * 1000))
+    if (state, value) == _progress_last:
+        return
+    try:
+        tb = _taskbar_list()
+        if tb is None:
+            return
+        hwnd = wintypes.HWND(_window_hwnd)
+        _method(tb, 10, wintypes.HWND, ctypes.c_int)(tb, hwnd, PROGRESS_STATES.get(state, 0))   # SetProgressState
+        if state in ("normal", "paused", "error"):
+            _method(tb, 9, wintypes.HWND, ctypes.c_ulonglong, ctypes.c_ulonglong)(tb, hwnd, value, 1000)
+        _progress_last = (state, value)
+    except Exception:
+        logger.debug("Could not set the taskbar progress", exc_info=True)
+
+
+class _FLASHWINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND), ("dwFlags", wintypes.DWORD),
+                ("uCount", wintypes.UINT), ("dwTimeout", wintypes.DWORD)]
+
+
+def flash() -> None:
+    """The taskbar button flashes until the window is brought forward (a run that finished or needs the user
+    while Studio is in the background). Nothing when it's in front already."""
+    if sys.platform != "win32" or not _window_hwnd:
+        return
+    try:
+        user32 = ctypes.windll.user32
+        if user32.GetForegroundWindow() == _window_hwnd:
+            return
+        info = _FLASHWINFO(ctypes.sizeof(_FLASHWINFO), wintypes.HWND(_window_hwnd), 0x2 | 0xC, 0, 0)  # TRAY|TIMERNOFG
+        user32.FlashWindowEx(ctypes.byref(info))
+    except Exception:
+        logger.debug("Could not flash the taskbar button", exc_info=True)
+
+
 def icon_changed(icon: Path) -> None:
     """The App Icon picker chose `icon`: the window's relaunch icon and Studio's pins follow.
     Nothing before the real main window is set up (the checks build windows of their own)."""

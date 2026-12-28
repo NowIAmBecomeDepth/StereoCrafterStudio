@@ -109,8 +109,11 @@ def jsl(v):
 def greyed(pg):
     """per Front / Back box: (listed, greyed out, its tip)"""
     boxes = find_all(pg, lambda c: c.objectName() in ("flipFront", "flipBack"), [])
-    return [(GF in jsl(b.property("model")), GF in jsl(b.property("disabledItems")), b.property("disabledTip"))
-            for b in boxes]
+    def tip(b):      # the option's own tip (Meta Quest has its own since 2026-11-08), else the box's
+        t = b.property("disabledTips")
+        t = t.toVariant() if hasattr(t, "toVariant") else t
+        return (t or {}).get(GF) or b.property("disabledTip")
+    return [(GF in jsl(b.property("model")), GF in jsl(b.property("disabledItems")), tip(b)) for b in boxes]
 
 
 # ---- listed always; usable only with a display, on its screen (user, 2026-10-11) ----------
@@ -223,6 +226,21 @@ check("a job: frozen (kept, the hub calm)", hub._shown and hub.property("calm") 
 _fixtures.fake_busy(objs["Inpainting"], False); pump(0.6)
 check("...and live after", hub._shown and hub.property("calm") is False)
 
+# user, 2026-12-06: "why does glasses free 3d keep dipping in and out" -- a clip load shows a frame that isn't a pair
+# (before the preview says it is loading): the view let go and the 2D picture showed. Now the last pair is held.
+_img = mpv.provider._images.get("frame")
+mpv._on_frame(_img, 1.0, False); pump(0.5)
+check("a frame that isn't a pair, still wanted: the woven window stays (no dip)",
+      gfv.property("on") is False and hub._shown, f"on={gfv.property('on')} shown={hub._shown}")
+mpv._on_frame(_img, 1.0, True); pump(0.4)
+check("...the next pair takes its place", gfv.property("on") is True and hub._shown)
+mpv._on_frame(_img, 1.0, False)
+pump(gfv.property("holdMs") / 1000.0 + 0.6)
+check("...no pair for longer than the hold: let go", not hub._shown)
+mpv._on_frame(_img, 1.0, True); pump(0.4)
+QMetaObject.invokeMethod(gfv, "update"); pump(0.3)
+check("...and back with a pair", gfv.property("on") is True and hub._shown)
+
 # Keep Tracking (user, 2026-10-17: the camera kept on between clips / Full Preview / jobs)
 def keep_box(pg):
     boxes = find_all(pg, lambda c: c.objectName() == "keepTracking", [])
@@ -245,7 +263,21 @@ shell.setProperty(_mk, _mf); pump(0.4)
 _fixtures.fake_busy(objs["Merging"], True); pump(0.4)
 check("...Merging's job running: Keep Tracking still there and can be clicked",
       kt.isVisible() and kt.isEnabled(), f"visible {kt.isVisible()}, enabled {kt.isEnabled()}")
+# (user, 2026-12-26: "when the batch is started automatically turn tracking off")
+_holds = []
+class _Rec:
+    def __getattr__(self, name):
+        return (lambda *a: _holds.append(a[0])) if name == "set_hold" else (lambda *a, **k: None)
+_r0, hub._renderer = hub._renderer, _Rec()
+hub._push_hold()
+check("...the job running: tracking let go by itself, the box still ticked",
+      hub.property("calm") is True and _holds[-1] is False and shell.property("glassesKeepTracking") is True, str(_holds))
 _fixtures.fake_busy(objs["Merging"], False); pump(0.4)
+check("...the job over: kept again", hub.property("calm") is False and _holds[-1] is True, str(_holds))
+_fixtures.fake_busy(objs["Merging"], True); pump(0.4)
+check("...and let go at the next start", _holds[-1] is False, str(_holds))
+_fixtures.fake_busy(objs["Merging"], False); pump(0.4)
+hub._renderer = _r0
 _sp = page(1)
 _skt = keep_box(_sp)
 _sf = shell.property("splatFlipFront"), shell.property("splatFlipBack")
@@ -273,7 +305,8 @@ mpage = page(3)
 
 # Full Preview in Glasses-Free 3D (user, 2026-10-11): its picture is woven instead of the page's
 from PySide6.QtQuick import QQuickWindow
-fps = [w for w in mpage.findChildren(QQuickWindow) if w.property("stage") == "merging"]
+fps = [w for w in mpage.findChildren(QQuickWindow) if w.property("stage") == "merging"
+       and w.objectName() not in ("headsetControls", "stereoControls")]     # (they have a stage too)
 check("Merging: its Full Preview knows the stage and the view", len(fps) == 1 and fps[0].property("glasses") is True)
 fp = fps[0]
 QMetaObject.invokeMethod(fp, "openFull", Q_ARG("QVariant", win.screen())); pump(0.8)   # full screen (2026-10-13)

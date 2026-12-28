@@ -7,7 +7,9 @@ Item {
     id: root
     property real value: 0       // 0..1
     property color tint: Theme.accent
-    property color track: Theme.trough   // the empty part
+    // the empty part: dark grey whatever the theme (user, 2026-12-10: "i dont like the pure white unloaded progress
+    // area, lets make it dark grey" -- a light ink's trough is near-white #e2e2e6)
+    property color track: "#3a3b3e"
     property bool shimmer: value > 0 && value < 1
 
     implicitWidth: 300

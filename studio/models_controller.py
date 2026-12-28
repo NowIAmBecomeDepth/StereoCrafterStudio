@@ -120,6 +120,7 @@ class ModelsController(QObject):
     @Slot()
     def refresh(self) -> None:
         rows = []
+        last = ""
         for m in C.MODELS:
             if not C.listed(m):      # a row for some cards only (Sage 1: RTX 20)
                 continue
@@ -128,15 +129,20 @@ class ModelsController(QObject):
             except Exception:
                 logger.exception("Could not read %s's state", m.name)
                 row = {"key": m.key, "name": m.name, "usedBy": m.used_by, "state": "missing", "kind": m.kind,
-                       "gated": m.gated, "page": m.page, "note": m.note, "tip": m.tip, "where": "", "size": "",
+                       "gated": m.gated, "page": m.page, "note": m.note, "tip": m.tip, "need": C.NEED.get(m.key, ""),
+                       "where": "", "size": "",
                        "left": "",
                        "leftBytes": 0}
             first = str(row["where"]).split("; ")[0]
             row["folder"] = first if not first or os.path.isdir(first) or not os.path.splitext(first)[1] \
                 else os.path.dirname(first)
+            row["agreed"] = not m.licence or m.key in self._agreed()
             row["access"] = self._access.get(m.key, "")
             row["queued"] = m.key in self._dl["queued"]
             row["downloading"] = m.key == self._dl["key"]
+            stage = C.stage_of(m.key)
+            row["heading"] = stage if stage != last else ""      # the stage's first row carries its heading
+            last = stage
             rows.append(row)
         self._rows = rows
         self.changed.emit()
@@ -171,11 +177,27 @@ class ModelsController(QObject):
     def start(self, key: str) -> str:
         """Download model `key` now, or queue it behind the one running. "" when started or queued."""
         m = C.MODELS_BY_KEY.get(key)
-        if m is None or m.kind not in ("download", "package"):
+        if m is None or m.kind not in ("download", "package", "setup"):
             return "That one isn't downloaded from here."
         if key == self._dl["key"] or key in self._dl["queued"]:
             return ""
-        if m.kind == "package":
+        if m.licence and key not in self._agreed():
+            return f"{m.name}: read its licence and agree to it first."
+        if m.kind == "setup":
+            if C.status(m)["state"] == "installed":
+                self.refresh()
+                return ""
+            from .stages.h3 import h3_env
+            need = C.to_download(m.parts, h3_env.folder().parent) + h3_env.ENV_ROOM
+            try:
+                free = C.free_space(h3_env.folder().parent)
+            except OSError:
+                free = -1
+            if 0 <= free < need:
+                return (f"{m.name} needs about {C.gb(int(need))} free with its packages; the drive with "
+                        f"{h3_env.folder().parent} has {C.gb(free)}. Make room there, or choose a models folder on "
+                        "another drive.")
+        elif m.kind == "package":
             if C.packages_ready(m):
                 self.refresh()
                 return ""
@@ -213,15 +235,29 @@ class ModelsController(QObject):
         self._begin(key)
         return ""
 
+    def _agreed(self) -> List[str]:
+        return list(self.shell._pref("licences_agreed", []) or [])
+
+    @Slot(str, result=str)
+    def agreeAndStart(self, key: str) -> str:
+        """The licence question's yes (ModelsDialog): kept, so it is asked once, then the set-up."""
+        agreed = self._agreed()
+        if key not in agreed:
+            self.shell._set_pref("licences_agreed", agreed + [key])
+            logger.info("Models: agreed to %s's licence.", C.MODELS_BY_KEY[key].name)
+        return self.start(key)
+
     def _begin(self, key: str) -> None:
         m = C.MODELS_BY_KEY[key]
         self._stop.clear()
-        package = m.kind == "package"
-        self._dl.update(key=key, progress=-1.0 if package else 0.0,
-                        text="Starting the install..." if package else "Starting the download...")
+        package, setup = m.kind == "package", m.kind == "setup"
+        self._dl.update(key=key, progress=-1.0 if package or setup else 0.0,
+                        text="Starting the install..." if package or setup else "Starting the download...")
         self.downloadChanged.emit()
         self.refresh()
-        if package:
+        if setup:
+            logger.info("Models: setting up %s", m.name)
+        elif package:
             logger.info("Models: installing %s (%s) into %s", m.name, ", ".join(C.pins(m.extra)), sys.prefix)
         else:
             logger.info("Models: downloading %s (%s) into %s", m.name, C.gb(C.to_download(m.parts)),
@@ -233,7 +269,10 @@ class ModelsController(QObject):
 
         def work():
             try:
-                if package:
+                if setup:
+                    from .stages.h3 import h3_env
+                    h3_env.setup(lambda f, t: self._sigProgress.emit(f, t), self._stop, procs=self._procs, wait=wait)
+                elif package:
                     C.install_packages(m, lambda f, t: self._sigProgress.emit(f, t), self._stop, procs=self._procs,
                                        wait=wait)
                 else:
@@ -275,13 +314,15 @@ class ModelsController(QObject):
     @Slot(str, str, str)
     def _on_done(self, key: str, how: str, text: str) -> None:
         name = C.MODELS_BY_KEY[key].name
-        package = C.MODELS_BY_KEY[key].kind == "package"
+        package = C.MODELS_BY_KEY[key].kind in ("package", "setup")
+        setup = C.MODELS_BY_KEY[key].kind == "setup"
         queued = list(self._dl["queued"])
         self._dl.update(key="", progress=0.0, text="")
         if how == "ok":
             logger.info("Models: %s %s.", name, "installed" if package else "downloaded")
             self.toast.emit("success", f"{name} {'installed' if package else 'downloaded'}",
-                            "Its TensorRT boxes work from the next Start." if package
+                            "Depth Map's H3 tab is ready." if setup
+                            else "Its TensorRT boxes work from the next Start." if package
                             else "Every stage that uses it can run now.")
         elif how == "stopped":
             queued = []

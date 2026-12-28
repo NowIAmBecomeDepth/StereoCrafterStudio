@@ -5,7 +5,7 @@ failed, the progress ticker). Two passes a clip, so a long clip needs no more me
 
 1. depth: the frames are decoded at the size they run at (ffmpeg scales them), a window at a time -- only
    the window running is held, with the frames the next one shares -- and DVD's stitched depth for each
-   frame, as it can no longer change, goes into a float16 file beside the output (.<clip>.dvd-raw.npy)
+   frame, as it can no longer change, goes into a float16 file beside the output (.<clip>.dvd-raw.bin)
    with its lowest and highest value noted;
 2. encode: VDA's -- each frame's range (the whole clip's, or iw3's EMA), 10-bit HEVC as DepthCrafter's
    maps, put in place whole; a map of another kind at that name moves into its kind's folder first. The map
@@ -25,7 +25,7 @@ import time
 from typing import Dict, List, Optional
 
 from studio.outcome import is_out_of_memory
-from studio.stages.vda.runner import VIDEO_TYPES, Hooks, Stopped, VdaRunner, _clock, _reader, _Ticker  # noqa: F401
+from studio.stages.vda.runner import VIDEO_TYPES, Hooks, RawDepth, Stopped, VdaRunner, _clock, _reader, _Ticker  # noqa: F401
 
 logger = logging.getLogger("dvd")
 
@@ -75,7 +75,23 @@ class DvdRunner(VdaRunner):
             if why:
                 logger.warning("TensorRT isn't available (%s); DVD runs the normal way.", why)
             else:
-                model.trt = vae_trt.VaeTensorRT(model, logger, status=self.hooks.status)
+                # with LightVAE Pro on, only the encode goes on engines: Pro takes the decode
+                parts = ("enc",) if self.opts.get("use_lightvae") else ("enc", "dec")
+                from studio.autoconvert import timing
+                model.trt = vae_trt.VaeTensorRT(model, logger, status=self.hooks.status, parts=parts,
+                                                expect=lambda names: sum(map(timing.build_seconds, names)))
+        if self.opts.get("use_lightvae"):          # LightVAE Pro decodes (user, 2026-12-04; core.dvd.model._decode)
+            from core.common import light_vae
+            try:
+                model.light = light_vae.get("pro", device=model.device)
+            except Exception:                       # a bad file / no room: the normal decode, not a failed job
+                logger.exception("LightVAE Pro could not load; DVD decodes the normal way.")
+                model.light = None
+            if model.light is None:
+                logger.warning("LightVAE isn't in the models folder (Settings > Studio > Models > LightVAE); DVD "
+                               "decodes the normal way.")
+            else:
+                logger.info("DVD: LightVAE Pro decodes the depth.")
         try:
             for i, spec in enumerate(videos):
                 if self.stop.is_set():
@@ -96,6 +112,10 @@ class DvdRunner(VdaRunner):
         finally:
             if getattr(model, "trt", None) is not None:
                 logger.info("%s", model.trt.summary())
+            if self.opts.get("use_lightvae"):      # (also after an out-of-memory dropped m.light mid-job)
+                from core.common import light_vae
+                model.light = None
+                light_vae.release()
             M.release(model)
             model = None
         return True
@@ -104,7 +124,6 @@ class DvdRunner(VdaRunner):
 
     def process_clip(self, model, spec: Dict[str, str]) -> Optional[bool]:
         """True: the map is in place; False: the clip failed; None: stopped during it."""
-        import numpy as np
         import torch
         from core.depthedit.depth_io import probe
         from core.dvd import model as M
@@ -138,8 +157,8 @@ class DvdRunner(VdaRunner):
             device = model.device
 
             # -- pass 1: depth -------------------------------------------------------------------
-            raw_path = os.path.join(out_dir, f".{base}.dvd-raw.npy")
-            raw = np.lib.format.open_memmap(raw_path, mode="w+", dtype=np.float16, shape=(n, oh, ow))
+            raw_path = os.path.join(out_dir, f".{base}.dvd-raw.bin")
+            raw = RawDepth(raw_path, n, oh, ow)
             lows: List[float] = []
             highs: List[float] = []
             tick = self.ticker(n, "depth", os.path.basename(path))
@@ -149,10 +168,23 @@ class DvdRunner(VdaRunner):
                 lows.append(float(d.amin()))
                 highs.append(float(d.amax()))
                 raw[k] = d.to(torch.float16).cpu().numpy()
-                tick(k + 1)
+
+            built = getattr(getattr(model, "trt", None), "build_s", 0.0)
+
+            def counted(_window, end):
+                """The clip is worked through up to frame `end`. Said a window at a time: a window's frames only come
+                out of `keep` with the next one, and at the first of them the bar read 0.0 fps and 42 hours left until
+                the window after (user's job, 2026-12-24). An engine build is not the clip's speed."""
+                nonlocal built
+                now = getattr(getattr(model, "trt", None), "build_s", built)
+                tick.t0 += now - built
+                built = now
+                tick.last = 0.0
+                tick(end)
 
             frames = _Frames(path, info, n, ow, oh, device, self.stop_now)
-            got = M.run_clip(model, frames.get, n, window, overlap, keep, stopped=self.stop_now.is_set)
+            got = M.run_clip(model, frames.get, n, window, overlap, keep, stopped=self.stop_now.is_set,
+                             on_window=counted)
             frames.close()
             frames = None
             if self.stop_now.is_set():
@@ -166,6 +198,7 @@ class DvdRunner(VdaRunner):
             final, moved = self.encode(raw, lows, highs, got, (oh, ow), info, path, base, device)
             self.made.append({"source": path, "map": final, "set_aside": moved or ""})
             took = time.monotonic() - t0
+            self.timings.append((got, took, info.width, info.height))
             logger.info("%s: depth map saved to %s in %.1f s (%.2f fps)%s.", os.path.basename(path), final, took,
                         got / took if took > 0 else 0.0,
                         f"; the map it replaced is in {os.path.dirname(moved)}" if moved else "")
@@ -182,7 +215,7 @@ class DvdRunner(VdaRunner):
             if frames is not None:
                 frames.close()
             if raw is not None:
-                del raw
+                raw.close()
             if raw_path and os.path.exists(raw_path):
                 try:
                     os.remove(raw_path)

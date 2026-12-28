@@ -8,12 +8,11 @@ import "tips.js" as Tips
 // Inpainting, v2. Two engines under one tab, as in v1: V1 (SVD) below, V2
 // (Wan VACE) in InpaintingV2Page.qml.
 //
-// V1 keeps v1's arrangement (inpainting_gui.create_widgets) and its pairings,
-// two settings to a row:
+// V1 as V2's page (user, 2026-12-14; until then v1's two-settings-a-row grid):
 //
 //   Folders
-//   Parameters                (Inference Steps | Original Input Bias, ...)
-//   Post-Processing           | Current Clip Info
+//   Parameters     V1Settings: steps + Direction, chunks, Tiles, Sampling, Memory, Post-Processing, the Hole Mask
+//                  drawer, the VRAM dial (V1Estimate)   |  Upcoming Jobs, Current Clip Info under it
 //   [ progress, status, Start / Stop, View Output Folder, menu ]
 //
 // Encoding Options sits at the right end of the V1 / V2 tabs (user, 2026-10-30: out of Settings,
@@ -28,7 +27,15 @@ Item {
     // M2SVid (personal/m2svid): the user's own engine, not released -- its sub tab only where it is
     readonly property string m2sPage: Shell.personalM2svidPage
     property bool m2sOpened: false       // its page loads the first time its tab is picked, then stays
-    onEngineChanged: if (engine === 2) m2sOpened = true
+    // Settings > Hide M2S Tab (user, 2026-12-21): not while its job runs, so its Stop is always in reach
+    readonly property bool m2sShown: m2sPage !== "" && (!Shell.hideM2sTab
+                                                        || (typeof InpaintingM2S !== "undefined" && !!InpaintingM2S && InpaintingM2S.busy))
+    onM2sShownChanged: if (!m2sShown && engine === 2) engine = 0
+    onEngineChanged: {
+        if (engine === 2) m2sOpened = true
+        StageQueue.inpaintEngine = engine            // Run Through's engine
+        Shell.lastInpaintModel = engine
+    }
 
     readonly property var ip: Inpainting
     readonly property var st: ip.settings
@@ -40,7 +47,8 @@ Item {
     // collapse); Change Folders brings them back without leaving it.
     property bool foldersOpen: false
     // (no chapter yet in the project, 2026-11-12: folded too -- the picker says "Pick a chapter")
-    readonly property bool chapterMode: ip.hasProject && (ip.chapterNum >= 0 || ip.needsChapter)
+    // One state for every tab of the stage, V1, V2 and M2S alike (user, 2026-12-28: "i want it to affect all models")
+    readonly property bool chapterMode: engineCtl.hasProject && (engineCtl.chapterNum >= 0 || engineCtl.needsChapter)
     // Manual paths: put away by Hide Folders, remembered (user, 2026-09-30)
     readonly property bool manualHidden: !!Shell.foldersHidden["inpainting"]
     readonly property bool pathsFolded: chapterMode ? !foldersOpen : manualHidden
@@ -54,9 +62,9 @@ Item {
     // heading and Open Console need a little more (840 left Open Console
     // 4px past the panel's edge).
     // the settings (v1's width) and Upcoming Jobs beside them (user, 2026-10-10)
-    readonly property int settingsWidth: 760
+    readonly property int settingsWidth: 760         // the card's least: its two columns (V1Settings), v1's grid's width
     readonly property int listMin: 330
-    readonly property int requiredWidth: 36 + settingsWidth + Theme.gap + listMin
+    readonly property int requiredWidth: engineRail.room + 36 + settingsWidth + Theme.gap + listMin
     readonly property real requiredHeight: engine === 0
         ? v1.y + content.y + content.implicitHeight + Theme.gap + actionBar.implicitHeight + 12
         : engine === 2 && m2s.item ? m2s.y + m2s.item.requiredHeight
@@ -68,12 +76,6 @@ Item {
         angle: page.flipAngle
     }
 
-    component IpBox: TextBox { store: page.st; owner: page.ip }
-    component IpDrop: Dropdown { store: page.st }
-    component IpCheck: CheckField { store: page.st }
-    // One half of a v1 parameter row.
-    component Half: FieldRow { labelWidth: 150; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-    component Spacer: Item { Layout.fillWidth: true; Layout.preferredWidth: 1 }
     function help(k) { return page.ip.help[k] || "" }
 
     onActiveChanged: if (active) { ip.refreshImport(); ip.refreshChapters() }
@@ -112,24 +114,24 @@ Item {
         onAccepted: page.st.output_folder = Shell.urlToPath(selectedFolder).replace(/\\/g, "/")
     }
     FileDialog {
-        id: loadSettingsDlg; title: "Load Settings from File"
+        id: loadSettingsDlg; title: Tr.t("Load Settings from File")
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: page.ip.loadSettingsFrom(Shell.urlToPath(selectedFile))
     }
     FileDialog {
-        id: saveSettingsDlg; title: "Save Settings to File"
+        id: saveSettingsDlg; title: Tr.t("Save Settings to File")
         fileMode: FileDialog.SaveFile; defaultSuffix: "json"
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: page.ip.saveSettingsTo(Shell.urlToPath(selectedFile))
     }
     // V2's own (user, 2026-10-11: here in Settings as V1's are, off the V2 page)
     FileDialog {
-        id: loadV2SettingsDlg; title: "Load V2 Settings from File"
+        id: loadV2SettingsDlg; title: Tr.t("Load V2 Settings from File")
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: InpaintingV2.loadSettingsFrom(Shell.urlToPath(selectedFile))
     }
     FileDialog {
-        id: saveV2SettingsDlg; title: "Save V2 Settings to File"
+        id: saveV2SettingsDlg; title: Tr.t("Save V2 Settings to File")
         fileMode: FileDialog.SaveFile; defaultSuffix: "json"
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: InpaintingV2.saveSettingsTo(Shell.urlToPath(selectedFile))
@@ -138,26 +140,31 @@ Item {
     // M2S's own (personal/m2svid: InpaintingM2S only where it is)
     EncodingDialog { id: m2sEncodingDlg; ctl: typeof InpaintingM2S !== "undefined" ? InpaintingM2S : null }
 
-    // ---- engine switch: v1's sub-tab strip -----------------------------------
-    StageTabBar {
-        id: engineSwitch
-        objectName: "inpEngineSwitch"
-        subTabs: true          // the glow-dot row (StageTabBar.subTabs)
-        x: 14
-        y: 0
-        implicitHeight: 34
-        numbered: false
-        // the names: the release's, or the user's own copy's (personal/ui_names.py)
-        readonly property var names: Shell.personalInpaintingTabs.length >= 3 ? Shell.personalInpaintingTabs
-                                     : ["V1 (SVD)", "V2 (Wan VACE)", "M2SVid"]
-        model: page.bh["inp.v2_tab"] ? [names[0]]
-               : [names[0], names[1]].concat(page.m2sPage !== "" ? [names[2]] : [])
+    // ---- engine switch: vertical tabs down the page's left edge (EngineRail; user, 2026-12-21) ----
+    // the names: the release's, or the user's own copy's (personal/ui_names.py)
+    readonly property var tabNames: Shell.personalInpaintingTabs.length >= 3 ? Shell.personalInpaintingTabs
+                                    : ["V1 (SVD)", "V2 (Wan VACE)", "M2SVid"]
+    readonly property var engineNames: page.bh["inp.v2_tab"] ? [tabNames[0]]
+                                       : [tabNames[0], tabNames[1]].concat(page.m2sShown ? [tabNames[2]] : [])
+    readonly property string engineSwitchName: "inpEngineSwitch"
+    EngineRail {
+        id: engineRail
+        objectName: page.engineSwitchName
+        x: 12
+        y: 6
+        z: 6
+        // the short of each: "V2 (Wan VACE)" is V2, the whole name its tooltip
+        model: page.engineNames.map(n => String(n).replace(/\s*\(.*\)\s*$/, ""))
+        tips: page.engineNames
         currentIndex: page.engine
         onActivated: (i) => page.engine = i
     }
+    // V2's name: a gold sheen glides over it every few seconds (user, 2026-12-11: "make it look new"; still while a
+    // job runs)
+    TabSheen { bar: engineRail; index: 1 }
 
-    // Encoding Options (user, 2026-10-30): out of Settings, at the right end of the engine tabs --
-    // Splatting's and Merging's solid accent button, thinner to sit in this row
+    // Encoding Options (user, 2026-10-30): V1's and V2's in their Progress foot's "..." menu since 2026-12-21; M2S's
+    // page keeps its button, on a line above it
     AccentButton {
         id: encodingButton
         objectName: "encodingButton"
@@ -165,9 +172,11 @@ Item {
         readonly property bool forM2s: page.engine === 2 && m2sEncodingDlg.ctl !== null
         text: "Encoding Options…"
         iconGlyph: Theme.icon.video
+        kind: "outline"         // raised glass (user, 2026-12-05)
         height: 24
         font.pixelSize: Theme.buttonSize - 1
-        anchors.verticalCenter: engineSwitch.verticalCenter
+        visible: page.engine === 2
+        y: 4
         anchors.right: parent.right
         anchors.rightMargin: 18
         onClicked: (encodingButton.forM2s ? m2sEncodingDlg : encodingDlg).open()
@@ -179,11 +188,23 @@ Item {
         }
     }
 
+    // the feet's "..." menus: Encoding Options (V1's and V2's alike) and Restore Finished
+    readonly property var moreActionsV1: [
+        { name: "encodingMenu", text: "Encoding Options...", run: () => encodingDlg.open() },
+        { name: "v1RestoreFinished", text: "Restore Finished...", enabled: page.idle, run: () => page.askRestore() }]
+    function openEncoding() { encodingDlg.open() }
+    function askRestore() {
+        page.confirm("Restore Finished Files",
+                     "Are you sure you want to move all processed videos from the 'finished' folders back to their respective input directories?",
+                     "Restore", () => page.ip.restoreFinished())
+    }
+
     // ---- V1 ------------------------------------------------------------------
     Item {
         id: v1
-        y: engineSwitch.y + engineSwitch.height
-        width: page.width
+        x: engineRail.room
+        y: 0
+        width: page.width - x
         height: page.height - y
         opacity: page.engine === 0 ? 1 : 0
         visible: opacity > 0
@@ -196,76 +217,16 @@ Item {
             x: 18
             y: 6
             width: parent.width - 36
+            height: Math.max(implicitHeight, actionBar.y - Theme.gap - y)    // down to the foot (as V2's)
             spacing: Theme.gap
 
-            Section {
-                id: foldersSection
-                title: "Folders"
-                bodyShown: !page.pathsFolded
-                enabled: page.idle
-                headerRight: [
-                    AccentButton {
-                        visible: page.ip.importDescription.length > 0
-                        text: "Import from Splatting"
-                        kind: "tonal"
-                        iconGlyph: Theme.icon.importIcon
-                        onClicked: page.ip.importFromSplatting()
-                        HoverTip {
-                            tip: "Fill this stage's folders from the most recent completed Splatting job, "
-                                 + "whichever ran last on this machine: in a project, its chapter's folders, Output too.\n"
-                                 + "Clicking replaces whatever those fields currently hold.\n\n"
-                                 + (page.ip.hasProject ? "Fills:\n" : "Most recent job:\n") + page.ip.importDescription
-                        }
-                    },
-ChangeFoldersButton {
-                        open: !page.pathsFolded
-                        manual: !page.chapterMode
-                        onClicked: page.toggleFolders()
-                        paths: [{ label: "Lo-Res Blend Folder", value: page.st.input_folder },
-                                { label: "Hi-Res Blend Folder", value: page.st.hires_blend_folder },
-                                { label: "Output Folder", value: page.st.output_folder }]
-                                .filter(function (p) { return !(p.label === "Hi-Res Blend Folder" && page.st.skip_hires_blend) })
-                    },
-                    ChapterPicker { visible: page.ip.hasProject; dc: page.ip; onPicked: page.foldersOpen = false }
-                ]
-                FieldRow {
-                    visible: !page.pathsFolded
-                    label: "Lo-Res Blend Folder"
-                    help: page.help("input_folder")
-                    labelWidth: 150
-                    RowLayout {
-                        width: parent.width
-                        spacing: 8
-                        IpBox { key: "input_folder"; numeric: false; Layout.fillWidth: true }
-                        AccentButton { objectName: "browseLoRes"; text: "Browse"; kind: "outline"; onClicked: loFolderDlg.open()
-                                       HoverTip { tip: "Pick a folder to inpaint every clip in it, or a single clip to inpaint just that one." } }
-                    }
-                }
-                FieldRow {
-                    visible: !page.pathsFolded && !page.st.skip_hires_blend
-                    label: "Hi-Res Blend Folder"
-                    help: page.help("hires_blend_folder")
-                    labelWidth: 150
-                    RowLayout {
-                        width: parent.width
-                        spacing: 8
-                        IpBox { key: "hires_blend_folder"; numeric: false; Layout.fillWidth: true }
-                        AccentButton { objectName: "browseHiRes"; text: "Browse"; kind: "outline"; onClicked: hiFolderDlg.open()
-                                       HoverTip { tip: "Pick the hi-res blend folder, or a single hi-res clip." } }
-                    }
-                }
-                FieldRow {
-                    visible: !page.pathsFolded
-                    label: "Output Folder"
-                    help: page.help("output_folder")
-                    labelWidth: 150
-                    RowLayout {
-                        width: parent.width
-                        spacing: 8
-                        IpBox { key: "output_folder"; numeric: false; Layout.fillWidth: true }
-                        AccentButton { text: "Browse Folder"; kind: "outline"; onClicked: outFolderDlg.open() }
-                    }
-                }
+            // the paths: InpaintingPage's shared Folders (user, 2026-12-03: one set of boxes for V1 and V2 that
+            // stays put when the engine changes; M2S keeps its own); this keeps its room
+            Item {
+                id: foldersRoom
+                objectName: "sharedPathsRoom"
+                Layout.fillWidth: true
+                implicitHeight: page.sharedPathsHeight
             }
 
             // The settings in v1's width on the left, Upcoming Jobs on the right (user,
@@ -274,149 +235,44 @@ ChangeFoldersButton {
                 id: settingsRow
                 objectName: "settingsAndQueue"
                 Layout.fillWidth: true
+                Layout.fillHeight: true
                 spacing: Theme.gap
-                ColumnLayout {
-                    Layout.preferredWidth: page.settingsWidth
-                    Layout.maximumWidth: page.settingsWidth
-                    Layout.alignment: Qt.AlignTop
-                    spacing: Theme.gap
-
-                    // v1's Parameters grid, same pairings row for row.
-                    Section {
-                        title: "Parameters"
-                        enabled: page.idle
-                        PairRow {
-                            Half { label: "Inference Steps"; help: page.help("num_inference_steps"); IpBox { key: "num_inference_steps" } }
-                            Half { label: "Original Input Bias"; help: page.help("original_input_blend_strength"); IpBox { key: "original_input_blend_strength" } }
-                        }
-                        // Guidance Scale under Original Input Bias (user, 2026-10-10: on the page, not in
-                        // Settings; hidden in Beginner Mode, its cell left empty); the right column moved
-                        // down a row, each pair kept together
-                        PairRow {
-                            Half { label: "Tile Number"; help: page.help("tile_num"); IpBox { key: "tile_num" } }
-                            Spacer { visible: !!page.bh["inp.guidance_scale"] }
-                            Half {
-                                objectName: "guidanceScaleRow"
-                                label: "Guidance Scale"; visible: !page.bh["inp.guidance_scale"]; help: page.help("guidance_scale")
-                                IpBox { objectName: "guidanceScaleBox"; key: "guidance_scale" }
-                            }
-                        }
-                        PairRow {
-                            Half { label: "Frames Chunk"; help: page.help("frames_chunk"); IpBox { key: "frames_chunk" } }
-                            Half { label: "Frame Overlap"; help: page.help("frame_overlap"); IpBox { key: "frame_overlap" } }
-                        }
-                        PairRow {
-                            Half {
-                                label: "Inpaint Direction"; help: page.help("inpaint_direction")
-                                IpDrop { key: "inpaint_direction"; model: page.ip.choices.inpaint_direction; boxWidth: 130 }
-                            }
-                            Half {
-                                label: "CPU Offload"; help: page.help("offload_type")
-                                IpDrop { key: "offload_type"; model: page.ip.choices.offload_type; boxWidth: 130 }
-                            }
-                        }
-                        PairRow {
-                            // v1 hides Process Length in Beginner Mode: the row goes with it
-                            shown: !page.bh["inp.process_length"]
-                            Half { label: "Process Length"; help: page.help("process_length"); IpBox { key: "process_length" } }
-                            Spacer {}
-                        }
-                        PairRow {
-                            // Torch Compile where Single Clip ID was (user, 2026-10-11: Upcoming Jobs'
-                            // Inpaint This Clip Now does one clip better); it was File > Optimise Model.
-                            // TensorRT beside it (user, 2026-10-29): the two don't go together, so either
-                            // one ticked hides the other (both shown if a saved config has both on)
-                            RowLayout {
-                                Layout.fillWidth: true; Layout.preferredWidth: 1
-                                spacing: 16
-                                IpCheck {
-                                    key: "use_compile"; text: "Torch Compile"
-                                    // hidden with SageAttention 1 (RTX 20): its Triton 3.2 breaks it
-                                    shown: !Theme.sage1 && (!page.st.use_tensorrt || !!page.st.use_compile)
-                                    help: "Compiles the model for this GPU when a run starts: each chunk is about 13% faster (with SageAttention), but the first chunk of each run takes about 10 minutes longer while it compiles. Worth it for long unattended runs such as a whole chapter, not for a clip or two. TensorRT is hidden while this is on: the two don't go together."
-                                }
-                                IpCheck {
-                                    key: "use_tensorrt"; text: "TensorRT"
-                                    shown: Theme.sage1 || !page.st.use_compile || !!page.st.use_tensorrt
-                                    // not installed: to Settings > Studio > Models to install it (user, 2026-10-29)
-                                    guard: () => Theme.needModel("tensorrt", "TensorRT isn't installed yet",
-                                                                 "Install NVIDIA TensorRT here, then tick TensorRT again.")
-                                    help: "Runs the model through NVIDIA TensorRT: chunks are about 1.5 to 1.8 times faster, against Torch Compile's 13%. The first chunk at a new frame or tile size waits a few minutes while its engines are built (about 3 GB of disk per size, kept in trt_engines and reused).\n\nThe normal way (PyTorch with SageAttention, compiled or not) is slightly more accurate. TensorRT works in half precision, so its fill comes out a touch different: on average under half a level out of 255 inside the holes, about a fifth of a level along their edges. That is far below what the eye can see, even flipping between the two, and the rest of the frame is untouched.\n\nNeeds TensorRT installed once (Settings > Studio > Models: NVIDIA TensorRT, Install); without it Inpainting runs the normal way. Torch Compile is hidden while this is on: the two don't go together."
-                                }
-                            }
-                            Half { label: "Inpaint Pre Thresh"; shown: !page.bh["inp.pre_thresh"]; help: page.help("inpaint_mask_initial_threshold"); IpBox { key: "inpaint_mask_initial_threshold" } }
-                        }
-                        PairRow {
-                            shown: !page.bh["inp.post_thresh"] || !page.bh["inp.morph_close"]
-                            Half { label: "Inpaint Post Thresh"; help: page.help("inpaint_mask_post_threshold"); IpBox { key: "inpaint_mask_post_threshold" } }
-                            Half { label: "Inpaint Morph Close"; help: page.help("inpaint_mask_morph_kernel_size"); IpBox { key: "inpaint_mask_morph_kernel_size" } }
-                        }
-                        PairRow {
-                            shown: !page.bh["inp.dilate_kernel"] || !page.bh["inp.blur_kernel"]
-                            Half { label: "Inpaint Dilate Kernel"; help: page.help("inpaint_mask_dilate_kernel_size"); IpBox { key: "inpaint_mask_dilate_kernel_size" } }
-                            Half { label: "Inpaint Blur Kernel"; help: page.help("inpaint_mask_blur_kernel_size"); IpBox { key: "inpaint_mask_blur_kernel_size" } }
-                        }
-                    }
-
-                    // Post-Processing beside Current Clip Info (v1's 3 : 2; Clip Info a set width now)
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.gap
-
-                        Section {
-                            title: "Post-Processing"
-                            enabled: page.idle
-                            Layout.alignment: Qt.AlignTop
-                            Layout.fillWidth: true
-                            // the checkboxes in one column (user, 2026-10-10: side by side they
-                            // ran out of room beside Upcoming Jobs)
-                            // no Post-Inpainting Blend (user, 2026-10-11): Merging blends the
-                            // fill in with more control. Its mask rows went with it.
-                            IpCheck { key: "enable_color_transfer"; shown: !page.bh["inp.color_transfer"]; text: "Enable Color Transfer"; help: page.help("enable_color_transfer") }
-                            IpCheck { key: "keep_inpaint_cache"; shown: !page.bh["inp.keep_cache"]; text: "Keep Inpaint Cache For Re-Merge"; help: page.help("keep_inpaint_cache") }
-                            IpCheck { key: "skip_hires_blend"; text: "Skip Hi-Res Blend"; help: "Skips the hi-res blending step: the output is the low-res inpaint, and no hi-res clip is read. Turn it on for long clips that run out of RAM in the hi-res finish." }
-                            IpCheck { key: "move_to_finished"; text: "Resume"; help: page.help("move_to_finished") }
-                        }
-
-                        ClipInfo {
-                            Layout.alignment: Qt.AlignTop
-                            // a set width (2026-10-10): beside Upcoming Jobs, a 3 : 2 split cut
-                            // Post-Processing's checkboxes off
-                            Layout.fillWidth: false
-                            Layout.preferredWidth: 330         // its heading and Open Console
-                            labelWidth: 108
-                            consoleRef: page.consoleRef
-                            rows: [
-                                { label: "Name", value: page.ip.clipName },
-                                { label: "Resolution", value: page.ip.clipResolution },
-                                { label: "Frames", value: page.ip.clipFrames },
-                                { label: "Overlap", value: page.ip.clipOverlap },
-                                { label: "Input Bias", value: page.ip.clipBias },
-                                { label: "Batch Progress", value: page.ip.progressCount || " ", help: page.help("processing_clip_count") }
-                            ]
-                        }
-                    }
+                // one card, as V2's (user, 2026-12-14: "redesign inpaint v1's page to be similar to v2"): the
+                // settings list and the Hole Mask drawer; its VRAM estimate and the clip's facts are the Progress foot's
+                V1Settings {
+                    id: v1Settings
+                    page: page
+                    queue: ipQueue
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 3
+                    Layout.minimumWidth: page.settingsWidth
+                    Layout.fillHeight: true
                 }
                 // Upcoming Jobs' place in the row: the list itself is laid over it (below), so it
                 // can run on down to the Progress box without making the page ask for more height
                 Item {
                     id: queueSlot
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 2
                     Layout.fillHeight: true
                     Layout.minimumWidth: page.listMin
+                    Layout.minimumHeight: 370
                 }
             }
         }
 
         JobQueue {
+            id: ipQueue
             objectName: "ipJobQueue"
+            compactHead: true
+            // a click on a clip prices it in the VRAM estimate (as V2's, user 2026-12-14)
+            pickRows: true
             // over its slot in the row; down to the Progress box when the window has the room
             // (user, 2026-10-10), never shorter than the settings
             x: content.x + settingsRow.x + queueSlot.x
             y: content.y + settingsRow.y
             width: queueSlot.width
-            height: Math.max(queueSlot.height, actionBar.y - Theme.gap - y)
-            clip: true
+            height: Math.max(180, actionBar.y - Theme.gap - y)
             source: page.ip.jobClips
             ctl: page.ip
             busy: page.ip.busy
@@ -426,6 +282,16 @@ ChangeFoldersButton {
             progress: typeof JobStats !== "undefined" && JobStats.stage === "inpainting" && JobStats.owner === "v1"
                       ? JobStats.fraction : 0
             countText: page.ip.progressCount || ""
+            // the same, as icon buttons on each row while the window is enlarged (user, 2026-11-25)
+            // the still plays its Lo-Res splat before the job, Inpainting's result after (user, 2026-11-30)
+            thumbPlays: true
+            thumbPlayLabel: "Play the Lo-Res splat"
+            thumbPlayDoneLabel: "Play the inpainted result"
+            rowButtons: [{ id: "play", glyph: Theme.icon.play, tip: "Play the splat" },
+                         { id: "explore", glyph: Theme.icon.openFolder, tip: "Open the splat in Explorer" },
+                         { id: "rerun", glyph: Theme.icon.undo, tip: "Rerun in Splatting" },
+                         { id: "finished", glyph: Theme.icon.toFolder, tip: "Move to Finished" },
+                         { id: "run", glyph: Theme.icon.bolt, tip: "Inpaint This Clip Now" }]
             rowActions: [{ id: "run", text: "Inpaint This Clip Now" }, { id: "test", text: "Test Render" },
                          { id: "finished", text: "Move to Finished" },
                          { id: "rerun", text: "Rerun in Splatting", back: true },
@@ -440,6 +306,7 @@ ChangeFoldersButton {
         }
 
         ActionBar {
+            consoleRef: page.consoleRef     // Open Console in the slab's corner (user, 2026-12-05)
             id: actionBar
             statsStage: "inpainting"
             statsOwner: "v1"        // V1's job only: V2 and M2S show their own (user, 2026-10-24)
@@ -450,14 +317,27 @@ ChangeFoldersButton {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 12
+            anchors.leftMargin: 18; anchors.rightMargin: 18     // in line with the cards
             busy: page.ip.busy
             done: page.ip.progressDone
             total: page.ip.progressTotal
             status: page.ip.status
             jobTime: false      // "Processing completed in ..." says it already
-            title: "Progress"
+            // one row, the VRAM estimate in it while no job runs (user, 2026-12-21)
+            compact: true
+            estimate: v1Settings.calc
+            pickedPath: ipQueue.pickedPath
+            estimateClip: v1Settings.clipShown ? v1Settings.clipLabel : ""
+            estimateSettings: JSON.stringify(["frames_chunk", "frame_overlap", "process_length", "tile_num", "offload_type", "num_inference_steps",
+                                               "use_compile", "use_tensorrt", "skip_hires_blend"].map(k => page.st[k]))
+            clipFacts: [page.ip.clipName, page.ip.clipResolution, page.ip.clipFrames && page.ip.clipFrames !== "N/A" ? page.ip.clipFrames + " frames" : "",
+                        page.ip.clipOverlap && page.ip.clipOverlap !== "N/A" ? "overlap " + page.ip.clipOverlap : "",
+                        page.ip.clipBias && page.ip.clipBias !== "N/A" ? "bias " + page.ip.clipBias : "",
+                        page.ip.progressCount ? "clip " + page.ip.progressCount : ""]
+            onOpenOutput: page.ip.openOutputFolder()
+            moreActions: page.moreActionsV1
 
-            AccentButton { text: "Start"; iconGlyph: Theme.icon.play; enabled: page.idle; onClicked: page.ip.start() }
+            QueueStart { objectName: "ipStart"; stage: "inpainting"; idle: page.idle; onStart: page.ip.start() }
             AccentButton {
                 objectName: "ipStop"
                 text: "Stop"; kind: "outline"; enabled: page.ip.busy
@@ -478,17 +358,6 @@ ChangeFoldersButton {
                          + "left for the next Start. Click again to carry on instead."
                 }
             }
-            AccentButton { text: "Exit"; kind: "outline"; onClicked: page.Window.window.close() }
-
-            trailing: [
-                // Never disabled: checking finished clips mid-batch is the point (v1).
-                AccentButton {
-                    text: "View Output Folder"
-                    kind: "outline"
-                    onClicked: page.ip.openOutputFolder()
-                    HoverTip { tip: page.help("open_output_folder") }
-                }
-            ]
         }
     }
 
@@ -496,8 +365,11 @@ ChangeFoldersButton {
     InpaintingV2Page {
         id: v2
         objectName: "inpaintingV2Page"
-        y: engineSwitch.y + engineSwitch.height
-        width: page.width
+        onOpenEncoding: page.openEncoding()
+        sharedPathsHeight: page.sharedPathsHeight
+        x: engineRail.room
+        y: 0
+        width: page.width - x
         height: page.height - y
         prompt: page.prompt
         consoleRef: page.consoleRef
@@ -513,11 +385,13 @@ ChangeFoldersButton {
         objectName: "inpaintingM2sPage"
         active: page.m2sPage !== "" && page.m2sOpened
         source: page.m2sPage
-        y: engineSwitch.y + engineSwitch.height
-        width: page.width
+        x: engineRail.room
+        y: 28                   // under its Encoding Options
+        width: page.width - x
         height: page.height - y
         onLoaded: {
             item.prompt = Qt.binding(() => page.prompt)
+            item.stage = page           // Hide Folders goes for V1, V2 and M2S alike (user, 2026-12-28)
             // V1's foot on it (user, 2026-10-24): Inpainting's tips and the console's Open Console
             item.tips = Tips.forStage("inpainting")
             item.consoleRef = Qt.binding(() => page.consoleRef)
@@ -528,13 +402,13 @@ ChangeFoldersButton {
         transform: Translate { x: page.engine === 2 ? 0 : 40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
     }
 
-    // v1's menus for this stage. Main puts them on the menu bar after the
-    // Studio / View / GPU menus while this tab is showing.
-    readonly property var stageMenus: [fileMenu, helpMenu]
+    // v1's menus for this stage, as sections of Settings > Inpainting: V1's and V2's apart (user, 2026-11-28:
+    // "a better differentiation of the v1 and v2 settings"), each under its own heading
+    readonly property var stageMenus: [fileMenu, v2Menu, helpMenu]
 
     StudioMenu {
         id: fileMenu
-        title: "File"
+        title: "Inpainting V1"
         MenuItem { text: "Load Settings..."; enabled: page.idle; onTriggered: loadSettingsDlg.open() }
         MenuItem { text: "Save Settings..."; enabled: page.idle; onTriggered: saveSettingsDlg.open() }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: Theme.border } }
@@ -560,13 +434,76 @@ ChangeFoldersButton {
                                       "Are you sure you want to move all processed videos from the 'finished' folders back to their respective input directories?",
                                       "Restore", () => page.ip.restoreFinished())
         }
-        // v1's shell appends V2's own toggle here ("(for V2)": V1's is above).
-        MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: Theme.border } }
+    }
+
+    // Inpainting V2's settings (they were V1's File menu's "(for V2)" items; user, 2026-11-28)
+    StudioMenu {
+        id: v2Menu
+        title: "Inpainting V2"
         MenuItem {
-            text: "Use " + Theme.sageName + " (for V2)"
+            text: "Use " + Theme.sageName
             checkable: true
             checked: !!InpaintingV2.settings.use_sageattention
             onTriggered: InpaintingV2.settings.use_sageattention = checked
+        }
+        // V2's switches that were on its page (user, 2026-11-23: the page cleaned up; Close Holes on by default)
+        MenuItem {
+            objectName: "v2CloseHoles"
+            text: "Close Holes"
+            property string tip: "Fills the thin lines of real picture that run through a splat's holes, then grows each "
+                                 + "hole a few pixels, before the model sees it -- as M2SVid does. Without it the model can "
+                                 + "keep those lines and draw a coloured seam along the hole's far edge. Sizes follow the "
+                                 + "splat's width: 9 px closing, 3 px grow at 1184 wide; 15 and 5 at 1920."
+            checkable: true
+            checked: !!InpaintingV2.settings.close_holes
+            onTriggered: InpaintingV2.settings.close_holes = checked
+        }
+        MenuItem {
+            objectName: "v2SteadyContext"
+            text: "Steady Context"
+            property string tip: "Each chunk starts with the last few frames the chunk before it made. Without this the "
+                                 + "model may paint those frames' holes again, so the fill can jump where a chunk starts "
+                                 + "(stray hairs change, an edge moves). With it, those frames count as finished picture."
+            checkable: true
+            checked: !!InpaintingV2.settings.steady_context
+            onTriggered: InpaintingV2.settings.steady_context = checked
+        }
+        // the Fewer-Steps LoRA (user, 2026-11-28: on by default, only turned off here; its strength here too)
+        MenuItem {
+            objectName: "v2DistillLora"
+            text: "Fewer-Steps LoRA"
+            property string tip: "Folds lightx2v's step-distillation LoRA into the model when it loads, so V2 denoises in "
+                                 + "3 to 6 steps instead of 15 or more, at about the same quality. On by default; off, "
+                                 + "V2 takes at least 15 steps. With it comes the Clean Edges LoRA (trained for Studio, "
+                                 + "2026-12-08): holes beside people and things are filled with what's behind them, "
+                                 + "without the thin line traced along hair or a glow off a face, and at the "
+                                 + "background's own colour. Changing it reloads the model at the next Start. Not "
+                                 + "downloaded yet: Start asks, and opens the Models page to get it."
+            checkable: true
+            checked: !!InpaintingV2.settings.use_distill_lora
+            onTriggered: InpaintingV2.settings.use_distill_lora = checked
+        }
+        MenuItem {
+            objectName: "v2LoraStrength"
+            text: "Fewer-Steps LoRA strength"
+            // Settings draws a number box for it (SettingsDialog.ValueRow)
+            property var valueStore: InpaintingV2.settings
+            property var valueOwner: InpaintingV2
+            property string valueKey: "distill_lora_strength"
+            property string tip: "How much of the LoRA is folded in, 0 to 2: 1.0 is as it was made. Less keeps more of "
+                                 + "the model's own look and wants more steps. Changing it reloads the model at the next Start."
+            enabled: !!InpaintingV2.settings.use_distill_lora
+        }
+        MenuItem {
+            objectName: "v2LcmSampler"
+            text: "LCM"
+            property string tip: "Steps the way lightx2v trained the Fewer-Steps LoRA for: each step takes the finished "
+                                 + "picture the model predicts and adds fresh noise for the next, instead of the usual "
+                                 + "Euler step. With it, 3 steps hold up. Only with the Fewer-Steps LoRA on."
+            enabled: !!InpaintingV2.settings.use_distill_lora
+            checkable: true
+            checked: !!InpaintingV2.settings.use_lcm_sampler
+            onTriggered: InpaintingV2.settings.use_lcm_sampler = checked
         }
         MenuItem {
             text: "Load V2 Settings..."
@@ -607,11 +544,135 @@ Version: 1.0
     }
 
     // drag and drop (user, 2026-10-25): Drop Zones over the folders
-    DropZones {
-        over: foldersSection
-        store: page.st
-        targets: [{ key: "input_folder", label: "Lo-Res Blend", folder: true, files: ["mp4", "mov", "mkv"] },
-                  { key: "hires_blend_folder", label: "Hi-Res Blend", folder: true, files: ["mp4", "mov", "mkv"] },
-                  { key: "output_folder", label: "Output Folder", folder: true }]
+    // ---- Folders, shared by V1 and V2 (user, 2026-12-03) -----------------------------------------------
+    // One set of path boxes over both engines' pages: it stays put while they fade and slide, and the
+    // Lo-Res Blend and Output Folder set in it -- or by either engine (Import from Splatting, a chapter) --
+    // are both engines'. V2 has no Hi-Res Blend: its box goes while V2 shows. M2S needs a different splat and
+    // keeps its own paths; the shared section fades out over it.
+    readonly property bool sharedOn: engine <= 1
+    readonly property var engineCtl: engine === 1 ? v2.wan : ip
+    readonly property var pathSettings: [ip.settings, v2.st]
+    readonly property bool anyInpaintBusy: ip.busy || v2.wan.busy
+    readonly property real sharedPathsHeight: sharedPaths.height
+    readonly property var inputTypes: engine === 1 ? ["mp4", "mkv", "mov", "avi", "webm"] : ["mp4", "mov", "mkv"]
+    function sharePath(key, v) {
+        v = String(v || "")
+        for (const s of pathSettings) if (s && String(s[key] || "") !== v) s[key] = v
+    }
+    QtObject {
+        id: pathSync
+        property string v1In: page.st.input_folder || ""
+        property string v2In: v2.st.input_folder || ""
+        property string v1Out: page.st.output_folder || ""
+        property string v2Out: v2.st.output_folder || ""
+        onV1InChanged: page.sharePath("input_folder", v1In)
+        onV2InChanged: page.sharePath("input_folder", v2In)
+        onV1OutChanged: page.sharePath("output_folder", v1Out)
+        onV2OutChanged: page.sharePath("output_folder", v2Out)
+    }
+    Component.onCompleted: {
+        // Studio starts on the tab used last (user, 2026-12-28), where it is still there
+        const last = Shell.lastInpaintModel
+        if (!bh["inp.v2_tab"] && (last === 1 || last === 2 && m2sShown)) engine = last
+        const s = page.ip.settings
+        page.sharePath("input_folder", s.input_folder)
+        page.sharePath("output_folder", s.output_folder)
+    }
+    FolderPicker {
+        id: sharedInDlg
+        objectName: "sharedInputPicker"
+        title: "Lo-Res Blend: a folder, or a single clip to inpaint"
+        allowFiles: true
+        fileTypes: page.inputTypes
+        currentFolder: page.st.input_folder
+        onAccepted: page.sharePath("input_folder", selectedPath.replace(/\\/g, "/"))
+    }
+    FolderPicker {
+        id: sharedOutDlg
+        objectName: "sharedOutputPicker"
+        title: "Output Folder"
+        currentFolder: Shell.pathToUrl(page.st.output_folder)
+        onAccepted: page.sharePath("output_folder", Shell.urlToPath(selectedFolder).replace(/\\/g, "/"))
+    }
+    Section {
+        sunk: true                          // the folders: sunk in, the fields raised (user, 2026-12-04)
+        id: sharedPaths
+        objectName: "sharedFolders"
+        x: 18 + engineRail.room
+        y: 6
+        width: page.width - 36 - engineRail.room
+        z: 5
+        title: "Folders"
+        // Import and the chapter on the heading, over the boxes, as Merging's (user, 2026-12-21; it was one row)
+        bodyShown: !page.pathsFolded
+        enabled: !page.anyInpaintBusy
+        opacity: page.sharedOn ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.dur(260) } }
+        headerRight: [
+            ImportButton {
+                objectName: "importFromSplatting"
+                visible: page.engineCtl.importDescription.length > 0
+                text: "Import from Splatting"
+                onClicked: page.engineCtl.importFromSplatting()
+                about: "Fill this stage's folders from the most recent completed Splatting job, "
+                         + "whichever ran last on this machine: in a project, its chapter's folders, Output too.\n"
+                         + "Clicking replaces whatever those fields currently hold.\n\n"
+                         + (page.engineCtl.hasProject ? "Fills:\n" : "Most recent job:\n") + page.engineCtl.importDescription
+            },
+            ChangeFoldersButton {
+                iconOnly: true
+                open: !page.pathsFolded
+                manual: !page.chapterMode
+                onClicked: page.toggleFolders()
+                paths: [{ label: "Lo-Res Blend Folder", value: page.st.input_folder },
+                        { label: "Hi-Res Blend Folder", value: page.st.hires_blend_folder },
+                        { label: "Output Folder", value: page.st.output_folder }]
+                        .filter(function (p) { return !(p.label === "Hi-Res Blend Folder"
+                                                        && (page.engine === 1 || page.st.skip_hires_blend)) })
+            },
+            ChapterPicker { visible: page.engineCtl.hasProject || Shell.markers.any; dc: page.engineCtl; onPicked: page.foldersOpen = false }
+        ]
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            PathBox {
+                owner: page.engineCtl
+                objectName: "inpLoResBox"
+                slim: true
+                key: "input_folder"
+                label: "Lo-Res Blend"
+                path: page.st.input_folder || ""
+                files: page.inputTypes
+                help: page.help("input_folder")
+                onPicked: (p) => page.sharePath("input_folder", p)
+                onBrowse: sharedInDlg.open()
+            }
+            PathBox {
+                owner: page.engineCtl
+                objectName: "inpHiResBox"
+                slim: true
+                key: "hires_blend_folder"
+                visible: page.engine === 0 && !page.st.skip_hires_blend
+                label: "Hi-Res Blend"
+                path: page.st.hires_blend_folder || ""
+                files: ["mp4", "mov", "mkv"]
+                help: page.help("hires_blend_folder")
+                onPicked: (p) => page.st.hires_blend_folder = p
+                onBrowse: hiFolderDlg.open()
+            }
+            PathBox {
+                owner: page.engineCtl
+                objectName: "inpOutputBox"
+                slim: true
+                key: "output_folder"
+                label: "Output Folder"
+                path: page.st.output_folder || ""
+                progressOf: page.st.input_folder || ""  // its input's clips done (2026-12-03)
+                help: page.help("output_folder")
+                onPicked: (p) => page.sharePath("output_folder", p)
+                onBrowse: sharedOutDlg.open()
+            }
+        }
     }
 }

@@ -101,6 +101,9 @@ class GpuJobs(QObject):
         super().__init__(parent)
         # (stage id, display name, controller); stage ids repeat for V1/V2.
         self._stages: List[Tuple[str, str, Any]] = []
+        # (job id, display name, owner): jobs that claim without being a stage -- Auto Convert's own steps
+        # (choosing each scene's 3D settings, the final join). Busy while their owner is; one per owner.
+        self._guests: List[Tuple[str, str, Any]] = []
         self._restore: List[Any] = []          # controllers whose preview was evicted
         self._claimant: Optional[Any] = None
         self._pending: List[Tuple[str, Any]] = []   # (stage name, Event) releases still under way
@@ -115,23 +118,32 @@ class GpuJobs(QObject):
         controller.jobs = self
 
     def running(self) -> Optional[Tuple[str, str, Any]]:
-        for entry in self._stages:
+        for entry in self._stages + self._guests:
             if _busy(entry[2]):
                 return entry
         return None
 
-    def claim(self, stage_id: str, controller=None) -> bool:
+    def claim(self, stage_id: str, controller=None, name: str = "", keep=()) -> bool:
         """v1 request_job. Call once a start has passed its own validation,
-        right before the job begins. False: refused (the warning is shown)."""
-        for sid, name, ctl in self._stages:
-            if sid != stage_id and _busy(ctl):
+        right before the job begins. False: refused (the warning is shown).
+
+        `name`: a job that isn't a registered stage (Auto Convert's steps, user 2026-11-19: they ran
+        unclaimed, so a stage job started by hand competed with them for the GPU). Its `controller` is
+        then the owner whose is_busy() says the job runs: while it does, every other claim is refused.
+        `keep`: stage ids NOT asked to let go (Fill Reach's Track Person, 2026-11-25: Splatting's own preview
+        stays loaded, the window it's tracked from)."""
+        for sid, other, ctl in self._stages + self._guests:
+            if sid != stage_id and ctl is not controller and _busy(ctl):
                 self.refused.emit("Another stage is running",
-                                  f"{name} is currently processing. Wait for it to finish "
+                                  f"{other} is currently processing. Wait for it to finish "
                                   f"before starting another stage.")
                 return False
+        if name and controller is not None and not any(c is controller for _s, _n, c in self._stages):
+            self._guests = [g for g in self._guests if g[2] is not controller and _busy(g[2])]
+            self._guests.append((stage_id, name, controller))
         released, stuck = [], []
         for sid, name, ctl in self._stages:
-            if sid == stage_id or not hasattr(ctl, "release_gpu"):
+            if sid == stage_id or sid in keep or not hasattr(ctl, "release_gpu"):
                 continue
             try:
                 holds = bool(ctl.holds_gpu()) if hasattr(ctl, "holds_gpu") else False

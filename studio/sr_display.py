@@ -37,9 +37,10 @@ and a context with only the lens hint leaves it off. So, by state:
 
 Keep Eye Tracking On (Shell.glassesKeepTracking; user, 2026-10-17: "so it doesn't
 have to find me after every fullscreen or clip change"): while a Glasses-Free 3D
-preview is wanted (a page or Full Preview showing that source), hidden and frozen
-are "held" instead -- the context and weaver kept, nothing drawn, the camera on
-(SR Loom's keep-alive does the same). A different window (Full Preview) gets a new
+preview is wanted (a page or Full Preview showing that source), hidden is "held"
+instead -- the context and weaver kept, nothing drawn, the camera on (SR Loom's
+keep-alive does the same). Not while a job runs (user, 2026-12-26): a job starting
+turns tracking off whatever the box says; after it the live view starts it again. A different window (Full Preview) gets a new
 weaver on the same context, so the camera never stops. Nothing wanted any more,
 the box unticked or Studio closing: closed as above.
 
@@ -537,6 +538,7 @@ class _Renderer(threading.Thread):
             elif want == "lens":
                 self._start_lens()
         if self._mode != "live" or not visible:
+            self._diag_last = None               # DIAGNOSTIC: not drawn on purpose -- no stall
             return
         surf = self._surface
         surf.sync_size()
@@ -547,8 +549,16 @@ class _Renderer(threading.Thread):
                     self._rt.weaver_input(self._weaver, surf.srv)
                 self._shown_key = key
         if self._shown_key is None:
+            self._diag_last = None               # DIAGNOSTIC: nothing to weave yet -- no stall
             return
         t0 = time.perf_counter()
+        # DIAGNOSTIC (2026-12-06, temporary): a gap between weaves -- the eyes not followed for that long
+        _last = getattr(self, "_diag_last", None)
+        if _last is not None and t0 - _last > 0.1:
+            import threading
+            logger.info("Glasses-Free 3D: weave stalled %.0f ms (threads: %d)", (t0 - _last) * 1000,
+                        threading.active_count())
+        self._diag_last = t0
         surf.bind()
         self._rt.weave(self._weaver, surf.w, surf.h)
         hr = surf.present()
@@ -734,7 +744,7 @@ class GlassesFree3D(QObject):
     ``release(stage)`` -- the stage's view is gone.
     ``calm`` -- a job runs (Theme.calm): frozen, no redraws, no tracking.
     ``want(key, on)`` -- a view (page or Full Preview) wants Glasses-Free 3D or not: with
-    Shell.glassesKeepTracking on, tracking is held while any does."""
+    Shell.glassesKeepTracking on, tracking is held while any does and no job runs."""
 
     availableChanged = Signal()
     calmChanged = Signal()
@@ -804,6 +814,7 @@ class GlassesFree3D(QObject):
         if on == self._calm:
             return
         self._calm = on
+        self._push_hold()                # first: the box holds no tracking through a job
         if self._renderer is not None:
             self._renderer.set_live(not on)
         self.calmChanged.emit()
@@ -827,7 +838,7 @@ class GlassesFree3D(QObject):
 
     def _push_hold(self) -> None:
         if self._renderer is not None:
-            self._renderer.set_hold(self._keep and bool(self._wanting))
+            self._renderer.set_hold(self._keep and bool(self._wanting) and not self._calm)
 
     # -- availability --
     def _on_probed(self, info) -> None:
@@ -928,15 +939,31 @@ class GlassesFree3D(QObject):
         self._child = None
         self._shown = False
 
+    # DIAGNOSTIC (2026-12-06, temporary; user: "why does glasses free 3d keep dipping in and out"): why a view
+    # let go, logged once per change -- remove once the cause is found
+    _last_note = ""
+
+    @Slot(str, str)
+    def note(self, stage: str, why: str) -> None:
+        text = f"{stage}: {why}"
+        if text != self._last_note:
+            self._last_note = text
+            logger.info("Glasses-Free 3D: view off -- %s", text)
+
     @Slot(str, QObject, QRectF, "QVariantList", "QVariantList")
     def place(self, stage: str, window, rect: QRectF, crop, holes) -> None:
         if not self._available or window is None or not self._on_sr_screen(window):
+            self.note(stage, "not available" if not self._available else "no window" if window is None else
+                      f"window not on the SR screen ({window.screen().name() if window.screen() else None} "
+                      f"vs {self._screen})")
             self.release(stage)
             return
         geo = QRect(round(rect.x()), round(rect.y()), round(rect.width()), round(rect.height()))
         if geo.width() < 8 or geo.height() < 8:
+            self.note(stage, f"picture too small ({geo.width()}x{geo.height()})")
             self.release(stage)
             return
+        self._last_note = ""
         crop = tuple(float(c) for c in (crop or (0, 0, 1, 1)))
         child = self._ensure_child(window)
         if not _native_ok(child, window):
@@ -950,6 +977,7 @@ class GlassesFree3D(QObject):
         moved = (stage, geo, crop) != (self._owner, self._geo, self._crop)
         if self._calm and (moved or not self._shown):
             # frozen: nothing can be re-woven -- the page's own (2D) picture shows
+            self.note(stage, "a job is running (calm) and the picture moved" if moved else "a job is running (calm)")
             self._hide()
             return
         if moved or not self._shown:

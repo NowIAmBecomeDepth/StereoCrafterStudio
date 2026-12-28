@@ -1655,7 +1655,8 @@ def start_ffmpeg_pipe_process(
     if forced_tags:
         out_matrix = "bt2020" if forced_tags["color_space"].startswith("bt2020") else "bt709"
     out_range = forced_tags["color_range"] if forced_tags else "tv"
-    cmd.extend(["-vf", _build_output_filters(content_width, content_height, out_matrix, pad_to_16_9, out_range)])
+    cmd.extend(["-vf", _build_output_filters(content_width, content_height, out_matrix, pad_to_16_9, out_range,
+                                             output_format_str)])
 
     cmd.extend(["-c:v", codec])
 
@@ -1735,32 +1736,59 @@ _FORCED_COLOR_TAGS = {
 }
 
 
+def _even_px(x: float) -> int:
+    n = int(round(x))
+    return n + n % 2
+
+
+def pad_16_9_filter(content_width: int, content_height: int, output_format_str: str = "") -> str:
+    """The filter that puts each EYE in a 16:9 picture (black bars, never a crop); "" when it is 16:9 already.
+    `output_format_str`: Merging's output format -- two eyes side by side ("Full SBS", "Full SBS Cross-eye",
+    "Half SBS", "Double SBS") or one picture (anaglyph, one eye, ""). A Full SBS eye is half the frame; a Half or
+    Double SBS eye is shown stretched to the frame's width. Bars above and below span both eyes alike; bars at
+    the sides go round each eye (user, 2026-12-19: the whole SBS frame was padded to 16:9, 3840x816 -> 3840x2160)."""
+    w, h = int(content_width), int(content_height)
+    if w <= 0 or h <= 0:
+        return ""
+    fmt = str(output_format_str or "")
+    two = "SBS" in fmt
+    full = two and fmt.startswith("Full")
+    shown_w = w / 2 if full else w             # the eye's width as it is shown
+    if abs(shown_w / h - 16 / 9) * h < 1.0:
+        return ""
+    if shown_w / h > 16 / 9:                   # wider: letterbox, the bars span the whole frame
+        target_h = _even_px(shown_w * 9 / 16)
+        return f"pad={w}:{target_h}:0:(oh-ih)/2:color=black" if target_h != h else ""
+    eye_shown = _even_px(h * 16 / 9)           # narrower: pillarbox each eye
+    if not two:
+        return f"pad={eye_shown}:{h}:(ow-iw)/2:0:color=black"
+    eye_w = eye_shown if full else _even_px(eye_shown / 2)
+    if eye_w * 2 <= w:
+        return ""
+    return (f"split=2[pl][pr];[pl]crop=iw/2:ih:0:0,pad={eye_w}:ih:(ow-iw)/2:0:color=black[ql];"
+            f"[pr]crop=iw/2:ih:iw/2:0,pad={eye_w}:ih:(ow-iw)/2:0:color=black[qr];[ql][qr]hstack=2")
+
+
 def _build_output_filters(
-    content_width: int, content_height: int, out_matrix: str, pad_to_16_9: bool, out_range: str = "tv"
+    content_width: int, content_height: int, out_matrix: str, pad_to_16_9: bool, out_range: str = "tv",
+    output_format_str: str = "",
 ) -> str:
     """Build the -vf chain shared by both encoder paths.
 
-    Always starts with the colour-matrix conversion; appends a pad filter when
-    16:9 padding is requested and the frame is not already 16:9.
+    Always starts with the colour-matrix conversion; appends pad_16_9_filter when
+    16:9 padding is requested and an eye is not already 16:9.
 
     One chain, not two -vf arguments: ffmpeg honours only the last -vf given,
     so appending a second one would silently discard the colour conversion and
     produce dark / colour-shifted output.
     """
     filters = [f"scale=out_color_matrix={out_matrix}:out_range={out_range}"]
-    if pad_to_16_9 and content_width > 0 and content_height > 0:
-        target_w, target_h = content_width, round(content_width * 9 / 16)
-        if target_h < content_height:
-            # Taller than 16:9 -- pillarbox by widening, never crop.
-            target_w, target_h = round(content_height * 16 / 9), content_height
-        target_w += target_w % 2   # even dimensions required by chroma subsampling
-        target_h += target_h % 2
-        if (target_w, target_h) != (content_width, content_height):
-            filters.append(f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:color=black")
-            logger.info(
-                "Padding output to 16:9: %dx%d -> %dx%d",
-                content_width, content_height, target_w, target_h,
-            )
+    if pad_to_16_9:
+        pad = pad_16_9_filter(content_width, content_height, output_format_str)
+        if pad:
+            filters.append(pad)
+            logger.info("Padding each eye to 16:9 (%dx%d, %s).", content_width, content_height,
+                        output_format_str or "one picture")
     return ",".join(filters)
 
 
@@ -1792,6 +1820,7 @@ def start_ffmpeg_pipe_process_dnxhr(
     pad_to_16_9: bool = False,
     comment: Optional[str] = None,
     timecode: Optional[str] = None,
+    output_format_str: str = "",
 ) -> Optional[subprocess.Popen]:
     """Start an FFmpeg process for high-quality DNxHR output via pipe.
 
@@ -1842,7 +1871,7 @@ def start_ffmpeg_pipe_process_dnxhr(
         # pixels that decode darker / color-shifted when players and DaVinci
         # interpret the HD file as BT.709 (which they always do).
         "-vf",
-        _build_output_filters(content_width, content_height, "bt709", pad_to_16_9),
+        _build_output_filters(content_width, content_height, "bt709", pad_to_16_9, "tv", output_format_str),
         "-c:v",
         "dnxhd",
         "-profile:v",

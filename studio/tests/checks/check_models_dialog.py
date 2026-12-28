@@ -76,13 +76,25 @@ def named(n): return find(root, lambda c: c.objectName() == n)
 def row(key): return next(r for r in models.property("rows") if r["key"] == key)
 def _row_built(key):   # the list builds only the rows in view (DVD's row pushed SAM 3 out): scroll to it
     from PySide6.QtCore import Q_ARG
-    _i = [m.key for m in C.MODELS].index(key)
+    _i = [m.key for m in C.MODELS if C.listed(m)].index(key)
     QMetaObject.invokeMethod(named("modelsList"), "positionViewAtIndex", Q_ARG(int, _i), Q_ARG(int, 0)); pump(0.3)
     return named("modelsRow_" + key) is not None
 check("a row for every model listed on this PC (Sage 1: RTX 20 only)", named("modelsList").property("count") == sum(1 for m in C.MODELS if C.listed(m))
       and all(_row_built(k) for k in ("depthcrafter", "svd", "sam3")),
       str(named("modelsList").property("count")))
+heads = [r["heading"] for r in models.property("rows") if r["heading"]]
+check("grouped by stage, each heading once, in order", heads == [s for s, _k in C.STAGES], str(heads))
+_row_built("inpainting_v2")      # its rows from the top: the LoRA a row or two under it
+_h = [c for c in named("modelsRow_inpainting_v2").childItems() if c.objectName() == "modelsHeading"]
+check("...the heading over the stage's first row only", _h and _h[0].isVisible() and _h[0].property("text") == "Inpainting V2"
+      and not [c for c in named("modelsRow_distill_lora").childItems() if c.objectName() == "modelsHeading" and c.isVisible()])
+_nd = find(named("modelsRow_inpainting_v2"), lambda c: c.objectName() == "modelsNeed")
+check("...each row says when it's needed", _nd is not None and _nd.isVisible() and str(_nd.property("text")).startswith("Required for Inpainting V2"))
+if os.environ.get("STUDIO_CHECK_SHOT"):
+    for _n, _k in enumerate(("svd", "depthcrafter", "inpainting_v2", "sea_raft")):
+        _row_built(_k); win.grabWindow().save(os.environ["STUDIO_CHECK_SHOT"].replace(".png", f"_g{_n}.png"))
 check("the folder shown", named("modelsFolderPath").property("text") == str(tmp / "weights"))
+_row_built("depthcrafter")
 check("nothing here yet: DepthCrafter missing, 3.0 GB",
       row("depthcrafter")["state"] == "missing" and row("depthcrafter")["size"] == "3.0 GB"
       and named("modelsState_depthcrafter").property("text") == "Missing")
@@ -99,6 +111,7 @@ check("signed in", wait(lambda: named("modelsAccount").property("text") == "Sign
 check("the gated rows know their access", wait(lambda: row("sam3")["access"] == "request" and row("svd")["access"] == "ok"),
       f"{row('sam3')['access']} {row('svd')['access']}")
 pump(0.3)
+_row_built("sam3")          # in view: the list builds only the rows near what it shows
 sam_dl = named("modelsDownload_sam3")
 check("no Download where access must be asked for first", sam_dl is not None and not sam_dl.isVisible())
 
@@ -120,7 +133,7 @@ check("...and signing in again works", wait(lambda: named("modelsAccount").prope
 
 # ---- a download
 # the list builds only the rows in view: scroll to it
-_ix = [m.key for m in C.MODELS].index("omnishotcut")
+_ix = [m.key for m in C.MODELS if C.listed(m)].index("omnishotcut")
 QMetaObject.invokeMethod(named("modelsList"), "positionViewAtIndex", Q_ARG(int, _ix), Q_ARG(int, 0)); pump(0.4)
 dl = named("modelsDownload_omnishotcut")
 check("OmniShotCut has a Download", dl is not None and dl.isVisible())
@@ -138,7 +151,7 @@ check("...and the row says Installed", named("modelsState_omnishotcut").property
 _real_ready = C.packages_ready
 C.packages_ready = lambda m: False
 models.refresh(); pump(0.3)
-_ix = [m.key for m in C.MODELS].index("tensorrt")
+_ix = [m.key for m in C.MODELS if C.listed(m)].index("tensorrt")
 QMetaObject.invokeMethod(named("modelsList"), "positionViewAtIndex", Q_ARG(int, _ix), Q_ARG(int, 0)); pump(0.4)
 inst = named("modelsDownload_tensorrt")
 check("TensorRT missing: an Install button", inst is not None and inst.isVisible() and inst.property("text") == "Install",

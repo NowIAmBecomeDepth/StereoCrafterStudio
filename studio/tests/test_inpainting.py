@@ -34,6 +34,24 @@ except ImportError:
     gen = None
 
 
+class CardSettingsTest(unittest.TestCase):
+    """V1's card (user, 2026-12-14): its sliders write "25.0", which Start's int() refuses -- whole numbers load as
+    whole; Tiles stop at 3 x 3 as V2's (a saved 4 loads as 3)."""
+
+    def test_whole_numbers_and_tiles(self):
+        from studio.stages.inpainting import settings as S
+        self.assertEqual(S.coerce("frames_chunk", 25.0), "25")
+        self.assertEqual(S.coerce("frames_chunk", "25.0"), "25")
+        self.assertEqual(S.coerce("frame_overlap", "5"), "5")
+        self.assertEqual(S.coerce("num_inference_steps", 10), "10")
+        self.assertEqual(S.coerce("process_length", "-1"), "-1")
+        self.assertEqual(S.coerce("original_input_blend_strength", 0.1), "0.1")    # a fraction stays as it is
+        self.assertEqual(S.coerce("tile_num", "4"), "3")
+        self.assertEqual(S.coerce("tile_num", 2.0), "2")
+        s = S.normalise({"frames_chunk": 25.0, "frame_overlap": 5.0, "num_inference_steps": 10.0, "tile_num": 4})
+        self.assertIsNotNone(S.validate(s)[0], S.validate(s)[1])
+
+
 @unittest.skipUnless(studio.tests.PROTOTYPE, studio.tests.NO_PROTOTYPE)
 class SyncTest(unittest.TestCase):
     def test_engine_matches_v1(self):
@@ -41,8 +59,8 @@ class SyncTest(unittest.TestCase):
 
         Fails when inpainting_gui.py's engine has changed since engine.py was
         generated: re-run studio.tools.gen_inpainting_engine."""
-        fresh = gen.build().replace("\n", "\r\n").encode("utf-8")
-        self.assertEqual(fresh, gen.TARGET.read_bytes(),
+        fresh = gen.build().encode("utf-8")
+        self.assertEqual(fresh, gen.TARGET.read_bytes().replace(b"\r\n", b"\n"),
                          "engine.py is stale; re-run: python -m studio.tools.gen_inpainting_engine")
 
 

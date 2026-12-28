@@ -14,10 +14,10 @@ import "tips.js" as Tips
 //   the preview: scrubber, v1's two control lines (Preview Brightness on
 //   the second), the picture
 //   Mask Processing Parameters  | Film Grain (Inpainted Fills) | Options
-//   (8 sliders, Highlight,      | Current Clip Info            |
+//   (8 sliders, Highlight,      | (wide: in the left rail)     |
 //    Reset to Defaults)         |                              |
 //   Progress
-//   [Start Blending] [Stop] [Process Current Clip] [Move to Finish]   [View Output Folder]
+//   batch ring | the clip's bar | [Start] [Stop] [...: Process Current Clip, Move to Finish, Fill Edges, Merge All] [Output] [Console]
 //
 // The batch is v1's own (stages/merging/engine.py, generated), and so is the
 // preview (stages/merging/preview.py), with Save Preview, Move to Finish and
@@ -58,8 +58,8 @@ Item {
     readonly property int preferredPictureHeight: 360
 
     // Two shapes, as Splatting (user, 2026-09-26):
-    //   wide:     left rail (mask, shadow) | the preview, full height | right
-    //             rail (film grain, clip info, options in two columns)
+    //   wide:     left rail (mask, shadow, film grain) | the preview, full height | right
+    //             rail (options in two columns, upcoming jobs)
     //   compact:  the preview across the top, the columns under it
     // Wide whenever the page is wide enough for both rails and the preview's
     // control lines; compact is the narrowest nothing clips at (measured).
@@ -108,22 +108,53 @@ Item {
                           shadow_opacity_decay: "shadow_opacity_decay",
                           shadow_min_opacity: "shadow_opacity_min" }[modelData.key])
     }
-    // Current Clip Info: in the left rail when wide, under Film Grain compact.
-    component MergeClipInfo: ClipInfo {
+    // Film Grain: in the left rail when wide, where Current Clip Info was; beside Options compact (user, 2026-12-22)
+    component MergeGrain: Section {
         Layout.fillWidth: true
-        labelWidth: 110
-        consoleRef: page.consoleRef
-        rows: [
-            { label: "File:", value: page.mg.clipName },
-            { label: "Res:", value: page.mg.clipResolution },
-            { label: "Frames:", value: page.mg.clipFrames, help: page.help("current_total_frames") },
-            { label: "Borders:", value: page.mg.clipBorders },
-            { label: "Flip:", value: page.mg.clipFlip }
-        ]
+        title: "Film Grain (Inpainted Fills)"
+        enabled: page.idle
+        MCheck {
+            shown: !page.bh["merge.grain_enable"]
+            key: "grain_enable"; text: "Add matching grain to inpainted fills"
+            help: "Adds 35mm-style grain ONLY where the blend mask is active (the\n"
+                  + "inpainted disocclusion fills of the right eye), weighted by the\n"
+                  + "feathered mask so it fades exactly where the blend fades.\n"
+                  + "The original left eye and un-inpainted pixels are never touched.\n"
+                  + "The main Blended Image preview does NOT show grain, colour correction\n"
+                  + "or red-flare reduction -- those are applied on export and in the\n"
+                  + "Grain Match Preview only, so judge them there.\n"
+                  + "Tune amount/size/falloff/chroma/seed in the Grain Match Preview window.\n"
+                  + "Sidecar keys grain_enable / grain_amount / grain_size /\n"
+                  + "grain_luma_falloff / grain_chroma / grain_seed override these values per clip."
+        }
+        // v1 _toggle_grain_widgets: these follow the grain switch.
+        MCheck {
+            key: "grain_automatch"; text: "Auto-match grain per clip on render"
+            // Beginner Mode: Auto-match IS the grain switch, so it stays (v1).
+            shown: !!page.st.grain_enable || !!page.bh["merge.grain_enable"]
+            help: "Before each clip renders, measures the master's grain σ against the\n"
+                  + "ungrained fill on the 8 frames with the most inpainted area, and uses\n"
+                  + "the MEDIAN solved Amount for the whole clip. Same solver as the Grain\n"
+                  + "Match Preview's Auto-Match button.\n\n"
+                  + "Clips whose sidecar already carries a grain_amount are SKIPPED —\n"
+                  + "hand-tuning always wins, so a re-run never clobbers your corrections.\n"
+                  + "The solved amount is written back to each clip's sidecar, which means\n"
+                  + "a second run over the same folder finds them hand-tuned and skips them.\n\n"
+                  + "Clips with no source video to measure against, or with almost no fill,\n"
+                  + "fall through to the Amount slider rather than a guessed number."
+        }
+        AccentButton {
+            objectName: "grainPreviewButton"
+            text: "Grain Match Preview…"; kind: "outline"
+            visible: !!page.st.grain_enable && !page.bh["merge.grain_preview"]
+            onClicked: grainWin.openFor()
+            HoverTip { tip: "Tune the fill grain against the master's own grain: the clip's blended eye with grain "
+                            + "on the fills, magnified crops, and the measured grain \u03c3 of master vs fill." }
+        }
     }
     component MDrop: Dropdown { store: page.st }
     component Caption: Text {
-        color: parent && parent.enabled === false ? Theme.fgFaint : Theme.fg
+        color: parent && parent.enabled === false ? Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null) : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         Layout.alignment: Qt.AlignVCenter
@@ -136,7 +167,11 @@ Item {
             // the clip list picks up new files each time the stage is shown
             if (idle && pv && pv.jobClips) pv.jobClips.rescan()
         }
-        else pv.pause()                  // v1: playback never runs off-screen
+        else {
+            pv.pause()                  // v1: playback never runs off-screen
+            // another stage shown from a control out there (a rerun, Fill Edges): it is under the full screen
+            if (stereoControls.visible) fullPreview.close()
+        }
     }
 
     // ---- v1's preview keys (video_previewer: arrows, Ctrl+arrows, Up/Down,
@@ -164,7 +199,86 @@ Item {
     FullPreviewWindow {
         id: fullPreview; pv: page.pv; provider: "mergepreview"
         stage: "merging"; glasses: String(page.st.preview_source) === "Glasses-Free 3D"
+        controlsOpen: stereoControls.visible
+        onControlsToggled: page.toggleControls()
     }
+    // Meta Quest: the page's controls as a panel in the headset (quest_display.py). While it shows,
+    // the page lends it its two rails -- Mask Processing / Put Back / Shadow, and Film Grain / Clip
+    // Info / Options with the clip list (user, 2026-11-08) -- and has them back when it goes.
+    StereoControlsWindow {
+        id: headsetControls; headset: true; pv: page.pv; stage: "merging"; host: page.Window.window
+        idle: page.idle; ffStep: page.ffStep; loopStore: page.st
+        needWidth: stereoControls.needWidth; openWidth: stereoControls.openWidth
+        tools: stereoControls.tools
+    }
+    readonly property bool inHeadset: headsetControls.visible
+    // The controls in a window of their own beside Full Preview, as Splatting's (user, 2026-12-24)
+    StereoControlsWindow {
+        id: stereoControls; pv: page.pv; stage: "merging"; preview: fullPreview
+        idle: page.idle; ffStep: page.ffStep; loopStore: page.st
+        needWidth: 1150; openWidth: 1240
+        tools: Component {
+            RowLayout {
+                spacing: 6
+                Caption { text: Tr.t("Front:") }
+                Dropdown {
+                    objectName: "stereoFront"
+                    store: Shell; key: "mergeFlipFront"
+                    model: previewPanel.sources; measure: true; boxWidth: Math.min(170, fitWidth)
+                    disabledItems: previewPanel.offItems
+                    disabledTips: previewPanel.offTips
+                    HoverTip { tip: "The preview source on the front of the card. Flip turns it over." }
+                }
+                Caption { text: Tr.t("Back:") }
+                Dropdown {
+                    objectName: "stereoBack"
+                    store: Shell; key: "mergeFlipBack"
+                    model: previewPanel.sources; measure: true; boxWidth: Math.min(170, fitWidth)
+                    disabledItems: previewPanel.offItems
+                    disabledTips: previewPanel.offTips
+                    HoverTip { tip: "The preview source on the back of the card. Flip turns it over." }
+                }
+                AccentButton {
+                    objectName: "stereoFlip"
+                    text: "Flip"; kind: "outline"
+                    enabled: page.pv.loaded && !page.pv.wiggling
+                    onClicked: flipCard.flip()
+                    HoverTip { tip: "Turns the full-screen picture over to the other view. Now: " + flipCard.facing }
+                }
+                MSlider {
+                    key: "preview_brightness"; label: "Brightness:"; labelWidth: 78
+                    from: 0.25; to: 3.0; step: 0.05; decimals: 2; defaultValue: 1.0; doubleClickResets: true
+                    help: page.help("preview_brightness")
+                    Layout.preferredWidth: 230
+                    Layout.leftMargin: 6
+                }
+            }
+        }
+    }
+    HeadsetLoan { item: leftCol; column: stereoControls.slotA; on: stereoControls.visible; fill: true }
+    HeadsetLoan { item: rightGroup; column: stereoControls.slotB; on: stereoControls.visible; fill: true }
+    Binding { when: stereoControls.visible; target: rightGroup; property: "columns"; value: 1; restoreMode: Binding.RestoreBindingOrValue }
+    // ...the page behind keeps its shape meanwhile: its height, and the preview panel's place and size (the lent
+    // blocks set both: Studio's window would resize, and Preview Scale's Fit with it)
+    property real heldBody: 0
+    property rect heldPanel: Qt.rect(0, 0, 0, 0)
+    function toggleControls() {
+        if (stereoControls.visible) { stereoControls.close(); return }
+        if (page.inHeadset) return              // the headset's panel has them
+        heldBody = body.implicitHeight
+        heldPanel = Qt.rect(previewPanel.x, previewPanel.y, previewPanel.width, previewPanel.height)
+        stereoControls.openBeside()
+    }
+    Binding { when: stereoControls.out; target: body; property: "implicitHeight"; value: page.heldBody; restoreMode: Binding.RestoreBindingOrValue }
+    Binding { when: stereoControls.out; target: previewPanel; property: "x"; value: page.heldPanel.x; restoreMode: Binding.RestoreBindingOrValue }
+    Binding { when: stereoControls.out; target: previewPanel; property: "width"; value: page.heldPanel.width; restoreMode: Binding.RestoreBindingOrValue }
+    Binding { when: stereoControls.out; target: previewPanel; property: "height"; value: page.heldPanel.height; restoreMode: Binding.RestoreBindingOrValue }
+    onInHeadsetChanged: if (inHeadset) stereoControls.close()
+    // a question from a control out there is asked out there: Studio's window is under the full screen
+    readonly property var asker: stereoControls.visible ? stereoControls.prompt : page.inHeadset ? headsetControls.prompt : prompt
+    HeadsetLoan { item: leftCol; column: headsetControls.slotA; on: page.inHeadset && !stereoControls.out; fill: true }
+    HeadsetLoan { item: rightGroup; column: headsetControls.slotB; on: page.inHeadset && !stereoControls.out; fill: true }
+    Binding { when: page.inHeadset && !stereoControls.out; target: rightGroup; property: "columns"; value: 1; restoreMode: Binding.RestoreBindingOrValue }
     GrainMatchWindow { id: grainWin; objectName: "grainWin"; pv: page.pv; st: page.st; prompt: page.prompt }
 
     // File > Save Preview Frame / as SBS: v1 suggests the name, QML asks where.
@@ -181,7 +295,7 @@ Item {
         target: page.pv
         function onSaveSuggested(sbs, name) {
             page.saveSbs = sbs
-            savePreviewDlg.title = sbs ? "Save SBS Preview Frame As..." : "Save Preview Frame As..."
+            savePreviewDlg.title = Tr.t(sbs ? "Save SBS Preview Frame As..." : "Save Preview Frame As...")
             const folder = String(page.st.output_folder || "")
             savePreviewDlg.currentFolder = Shell.pathToUrl(folder)
             savePreviewDlg.selectedFile = Shell.fileUrl(folder, name)
@@ -197,11 +311,16 @@ Item {
         target: page.mg
         function onToast(kind, title, message) { Theme.toast(kind, title, message) }
         function onMessage(kind, title, text) {
-            page.prompt.ask({ title: title, message: text, buttons: [{ text: "OK", code: 1, kind: "filled" }] })
+            // Auto Convert driving: its adapter reads (and logs) it; no dialog is left open in the window
+            if (typeof AutoConvert !== "undefined" && AutoConvert.driving) return
+            page.asker.ask({ title: title, message: text, buttons: [{ text: "OK", code: 1, kind: "filled" }] })
         }
         // no original for some clips (user, 2026-10-09): ask before merging them right eye only
         function onMissingOriginals(title, text) {
-            page.prompt.ask({
+            // Auto Convert driving: its adapter fails those clips and cancels; a dialog here would answer again
+            if (typeof AutoConvert !== "undefined" && AutoConvert.driving) return
+            if (StageQueue.answering) return      // started from the queue: it leaves those clips out
+            page.asker.ask({
                 title: title, message: text,
                 buttons: [{ text: "Continue (right eye only)", code: 1, kind: "filled" },
                           { text: "Cancel", code: 0, kind: "ghost" }],
@@ -210,7 +329,7 @@ Item {
         }
     }
     function confirm(title, message, yesText, action) {
-        page.prompt.ask({
+        page.asker.ask({
             title: title, message: message,
             buttons: [{ text: yesText, code: 1, kind: "filled" }, { text: "Cancel", code: 0, kind: "ghost" }],
             onDone: (code) => { if (code === 1) action() }
@@ -240,12 +359,12 @@ Item {
         browseKey = key; folderDlg.title = title; folderDlg.allowFiles = !!files; folderDlg.open()
     }
     FileDialog {
-        id: loadSettingsDlg; title: "Load Settings from File"
+        id: loadSettingsDlg; title: Tr.t("Load Settings from File")
         nameFilters: ["Merge Config Files (*.mergecfg)", "All files (*)"]
         onAccepted: page.mg.loadSettingsFrom(Shell.urlToPath(selectedFile))
     }
     FileDialog {
-        id: saveSettingsDlg; title: "Save Settings to File"
+        id: saveSettingsDlg; title: Tr.t("Save Settings to File")
         fileMode: FileDialog.SaveFile; defaultSuffix: "mergecfg"
         nameFilters: ["Merge Config Files (*.mergecfg)", "All files (*)"]
         onAccepted: page.mg.saveSettingsTo(Shell.urlToPath(selectedFile))
@@ -253,24 +372,18 @@ Item {
     EncodingDialog { id: encodingDlg; ctl: page.mg; mergeAll: true }
     MergeAllDialog { id: mergeAllDlg; mg: page.mg }
 
-    component PathRow: FieldRow {
-        id: pr
-        property string key
+    // A path as a drop box (user, 2026-12-03): a click browses, a drop or Paste Path sets it.
+    component MPathBox: PathBox {
+        owner: page.mg
+        id: mpb
+        slim: true                      // Depth Map's boxes on every stage (user, 2026-12-28)
         property string fileTitle: ""
-        labelWidth: 170
-        visible: !page.pathsFolded
-        RowLayout {
-            width: parent.width
-            spacing: 8
-            MBox { key: pr.key; numeric: false; Layout.fillWidth: true }
-            AccentButton {
-                objectName: "browsePath"
-                text: "Browse"; kind: "outline"
-                onClicked: page.browse(pr.key, pr.label + (pr.fileTitle.length > 0 ? ": a folder, or a single clip" : ""),
-                                       pr.fileTitle.length > 0)
-                HoverTip { tip: pr.fileTitle.length > 0 ? "Pick a folder, or a single clip for a single merge." : "Pick a folder." }
-            }
-        }
+        path: page.st[mpb.key] || ""
+        files: fileTitle.length > 0 ? ["mp4", "mov", "mkv"] : []
+        help: page.help(mpb.key)
+        onPicked: (p) => page.st[mpb.key] = p
+        onBrowse: page.browse(mpb.key, mpb.label + (mpb.fileTitle.length > 0 ? ": a folder, or a single clip" : ""),
+                              mpb.fileTitle.length > 0)
     }
 
     ColumnLayout {
@@ -284,14 +397,17 @@ Item {
         spacing: Theme.gap
 
         Section {
+            sunk: true                          // the folders: sunk in, the fields raised (user, 2026-12-04)
             id: foldersSection
             title: "Folders"
             enabled: page.idle
+            bodyShown: !page.pathsFolded       // the folder boxes in a drawer (Section, 2026-12-05)
             headerRight: [
                 AccentButton {
                     visible: page.mg.importDescription.length > 0
                     text: "Import from Inpainting"
                     kind: "tonal"
+                    glassFace: true             // raised glass, as Hide Folders (2026-12-05)
                     iconGlyph: Theme.icon.importIcon
                     onClicked: page.mg.importFromInpainting()
                     HoverTip {
@@ -307,6 +423,7 @@ Item {
                     visible: page.mg.importV2Description.length > 0
                     text: "Import from Inpainting V2"
                     kind: "tonal"
+                    glassFace: true             // raised glass, as Hide Folders (2026-12-05)
                     iconGlyph: Theme.icon.importIcon
                     onClicked: page.mg.importFromInpaintingV2()
                     HoverTip {
@@ -318,6 +435,7 @@ Item {
                     }
                 },
                 ChangeFoldersButton {
+                    iconOnly: true
                     open: !page.pathsFolded
                     manual: !page.chapterMode
                     onClicked: page.toggleFolders()
@@ -326,30 +444,41 @@ Item {
                             { label: "Mask Folder", value: page.st.mask_folder },
                             { label: "Output Folder", value: page.st.output_folder }]
                 },
-                ChapterPicker { visible: page.mg.hasProject; dc: page.mg; onPicked: page.foldersOpen = false }
+                ChapterPicker { visible: page.mg.hasProject || Shell.markers.any; dc: page.mg; onPicked: page.foldersOpen = false }
             ]
-            PathRow { label: "Inpainted Video Folder:"; key: "inpainted_folder"; help: page.help("inpainted_folder"); fileTitle: "Select Inpainted Video File" }
-            PathRow { label: "Original Video Folder:"; key: "original_folder"; help: page.help("original_folder"); fileTitle: "Select a single original (left-eye) clip" }
-            PathRow { label: "Mask Folder:"; key: "mask_folder"; help: page.help("mask_folder"); fileTitle: "Select a single splatted file" }
-            PathRow { label: "Output Folder:"; key: "output_folder"; help: page.help("output_folder") }
-            // v1 _build_encoding_preset_row: Encoding Options..., then the preset
-            // toggle; "Custom" lights neither half and says so.
             RowLayout {
-                spacing: 8
-                // styled as Start Blending, with a film icon (user, 2026-09-27)
-                AccentButton { objectName: "encodingButton"; text: "Encoding Options..."; iconGlyph: Theme.icon.video; onClicked: encodingDlg.open() }
-                Caption { text: "Use Preset:" }
-                SegmentedControl {
-                    id: presetSeg
-                    compact: true
-                    controlled: true
-                    model: page.mg.presetNames
-                    currentIndex: page.mg.presetNames.indexOf(page.mg.encodingPreset)
-                    onActivated: (i) => page.mg.applyEncodingPreset(page.mg.presetNames[i])
-                    HoverTip { tip: page.mg.presetTooltip }
-                }
-                Caption { text: "Custom encoding settings used"; visible: presetSeg.currentIndex < 0 }
+                objectName: "mergePathBoxes"
+                Layout.fillWidth: true
+                spacing: 10
+                MPathBox { label: "Inpainted Video"; key: "inpainted_folder"; fileTitle: "Select Inpainted Video File" }
+                MPathBox { label: "Original Video"; key: "original_folder"; fileTitle: "Select a single original (left-eye) clip" }
+                MPathBox { label: "Mask"; key: "mask_folder"; fileTitle: "Select a single splatted file" }
+                MPathBox { label: "Output Folder"; key: "output_folder"; progressOf: page.st.inpainted_folder || "" }  // its input's clips done (2026-12-03)
             }
+        }
+        // on the bare ground between the folders and the body (user, 2026-12-03)
+        // v1 _build_encoding_preset_row: Encoding Options..., then the preset
+        // toggle; "Custom" lights neither half and says so.
+        RowLayout {
+            objectName: "mergeEncodingRow"
+            enabled: page.idle
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.sectionInset
+            Layout.rightMargin: Theme.sectionInset
+            spacing: 10              // as Splatting's (user, 2026-12-04)
+            // styled as Start, with a film icon (user, 2026-09-27)
+            AccentButton { objectName: "encodingButton"; text: "Encoding Options..."; iconGlyph: Theme.icon.video; kind: "outline"; onClicked: encodingDlg.open() }   // raised glass (2026-12-05)
+            Caption { text: Tr.t("Use Preset:"); color: Theme.groundInk }
+            SegmentedControl {
+                id: presetSeg
+                compact: true
+                controlled: true
+                model: page.mg.presetNames
+                currentIndex: page.mg.presetNames.indexOf(page.mg.encodingPreset)
+                onActivated: (i) => page.mg.applyEncodingPreset(page.mg.presetNames[i])
+                HoverTip { tip: page.mg.presetTooltip }
+            }
+            Caption { text: Tr.t("Custom encoding settings used"); color: Theme.groundInk; visible: presetSeg.currentIndex < 0 }
         }
 
         // ---- the body: preview + the settings, in Splatting's two shapes -------
@@ -375,20 +504,42 @@ Item {
                 height: page.wide ? body.height : body.height - Theme.gap - body.bandHeight
                 implicitHeight: previewCol.implicitHeight + 20
                 // Its control lines' natural width: what the wide shape must leave it.
-                readonly property real minWidth: previewCol.implicitWidth + 20
+                // with the column's real side margins: they grow under the Apple look (Theme.sectionInset), and
+                // a fixed 20 here asked for 20 px less than the panel had every frame -- the window squeezed
+                // itself down to its minimum at every start (user, 2026-12-03)
+                readonly property real minWidth: previewCol.implicitWidth + previewCol.anchors.leftMargin
+                                                 + previewCol.anchors.rightMargin
                 radius: 12
-                color: Theme.panel
-                border.width: Theme.outlineWidth
+                // Liquid Glass (user, 2026-12-03): the preview panel is glass like the sections; its picture
+                // area is glass too, the picture itself untouched (below)
+                color: Theme.liquid ? "transparent" : Theme.panel
+                border.width: Theme.liquid ? 0 : Theme.outlineWidth
                 border.color: Theme.outline
                 clip: true
+                // its text's ink from the spot under it (Theme.inkAt, as a Section's; user, 2026-12-10: the hint
+                // read dark over a dark backdrop)
+                readonly property string localInk: panelGlass.visible && !panelGlass.viaWindow
+                    ? Theme.inkAt(panelGlass.origin.x, panelGlass.origin.y, width, height, panelGlass.tint,
+                                  panelGlass.tintAmount) : ""
+                LiquidGlass { id: panelGlass; z: -1; radius: previewPanel.radius; pressed: panelPull.active }
+                // grab its glass and it gives a little, then springs back (GlassPull) -- while no preview is loaded:
+                // with one the whole panel stays put (user, 2026-12-26), the other sections still pull
+                GlassPull { id: panelPull; glass: previewPanel.pv.loaded ? null : panelGlass }
+                transform: Translate { x: panelPull.pullX; y: panelPull.pullY }
 
                 readonly property var pv: page.pv
                 // the Front / Back choices: Glasses-Free 3D always listed, greyed out (with why) unless
                 // an SR display is connected and this window is on it (user, 2026-10-11)
                 readonly property bool hasGlasses: typeof Glasses3D !== "undefined" && Glasses3D !== null
-                readonly property var sources: hasGlasses ? page.mg.choices.preview_source.concat(["Glasses-Free 3D"])
-                                                          : page.mg.choices.preview_source
+                // ...and Meta Quest, greyed out (with why) without pyopenxr or a PC VR runtime (quest_display.py)
+                readonly property bool hasQuest: typeof Quest !== "undefined" && Quest !== null
+                readonly property var sources: (hasGlasses ? page.mg.choices.preview_source.concat(["Glasses-Free 3D"])
+                                                           : page.mg.choices.preview_source)
+                                               .concat(hasQuest ? ["Meta Quest"] : [])
                 readonly property string glassesWhyNot: Glasses.whyNot(hasGlasses ? Glasses3D : null, Window.window)
+                readonly property string questWhyNot: hasQuest ? Quest.whyNot : ""
+                readonly property var offItems: (glassesWhyNot ? ["Glasses-Free 3D"] : []).concat(questWhyNot ? ["Meta Quest"] : [])
+                readonly property var offTips: ({ "Glasses-Free 3D": glassesWhyNot, "Meta Quest": questWhyNot })
                 // Image pixels 1:1 on the screen, as v1's canvas shows them:
                 // Preview Scale is a percentage of the CLIP.
                 readonly property real pxToItem: 1 / ((Screen.devicePixelRatio || 1) * (Window.window && Window.window.zoom ? Window.window.zoom : 1))
@@ -397,6 +548,9 @@ Item {
                     id: previewCol
                     anchors.fill: parent
                     anchors.margins: 10
+                    // clear of the round corners under the Apple look (Theme.sectionInset)
+                    anchors.leftMargin: Theme.sectionInset - 4
+                    anchors.rightMargin: Theme.sectionInset - 4
                     spacing: 6
 
                     // Frame scrubber (v1: "Frame: n / N")
@@ -405,8 +559,8 @@ Item {
                         spacing: 10
                         enabled: previewPanel.pv.loaded
                         Caption {
-                            text: "Frame: " + (previewPanel.pv.loaded ? (scrub.pressed ? Math.round(scrub.value) + 1 : previewPanel.pv.frame + 1) : 0)
-                                  + " / " + previewPanel.pv.frameCount
+                            text: Tr.t("Frame: " + (previewPanel.pv.loaded ? (scrub.pressed ? Math.round(scrub.value) + 1 : previewPanel.pv.frame + 1) : 0)
+                                  + " / " + previewPanel.pv.frameCount)
                             font.features: { "tnum": 1 }
                             Layout.preferredWidth: 110
                         }
@@ -455,8 +609,8 @@ Item {
                         Text {
                             objectName: "flipBadge"
                             visible: previewPanel.pv.loaded && !previewPanel.pv.loading
-                            text: ((flipCard.backUp ? "Back" : "Front") + "  ·  " + (flipCard.facing === "Blended Image" ? "Blended Right Eye" : flipCard.facing)).toUpperCase() + "  ·  click or drag an edge to flip"
-                            color: Theme.fgMuted
+                            text: Tr.t(((flipCard.backUp ? "Back" : "Front") + "  ·  " + (flipCard.facing === "Blended Image" ? "Blended Right Eye" : flipCard.facing)).toUpperCase() + "  ·  click or drag an edge to flip")
+                            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.tabFont
                             font.pixelSize: Theme.smallSize
                             font.letterSpacing: 1
@@ -475,26 +629,27 @@ Item {
                         // v1's Preview Source, as the flip card's two sides (user,
                         // 2026-09-26): the side facing you is the preview source; a
                         // click on the picture turns it over to the other.
-                        Caption { text: "Front:" }
+                        Caption { text: Tr.t("Front:") }
                         Dropdown {
                             objectName: "flipFront"
                             store: Shell; key: "mergeFlipFront"
                             model: previewPanel.sources; measure: true; boxWidth: fitWidth
-                            disabledItems: previewPanel.glassesWhyNot ? ["Glasses-Free 3D"] : []
-                            disabledTip: previewPanel.glassesWhyNot
+                            disabledItems: previewPanel.offItems
+                            disabledTips: previewPanel.offTips
                             Layout.fillWidth: true; Layout.minimumWidth: 112; Layout.maximumWidth: boxWidth
                             HoverTip { tip: "The preview source on the front of the card. Click the picture to turn it over." }
                         }
-                        Caption { text: "Back:" }
+                        Caption { text: Tr.t("Back:") }
                         Dropdown {
                             objectName: "flipBack"
                             store: Shell; key: "mergeFlipBack"
                             model: previewPanel.sources; measure: true; boxWidth: fitWidth
-                            disabledItems: previewPanel.glassesWhyNot ? ["Glasses-Free 3D"] : []
-                            disabledTip: previewPanel.glassesWhyNot
+                            disabledItems: previewPanel.offItems
+                            disabledTips: previewPanel.offTips
                             Layout.fillWidth: true; Layout.minimumWidth: 112; Layout.maximumWidth: boxWidth
                             HoverTip { tip: "The preview source on the back of the card. Click the picture to turn it over." }
                         }
+                        // (the 10-bit box went, user 2026-12-14: always on -- HiBitView)
                         CheckField {
                             objectName: "keepTracking"
                             // Keep Eye Tracking On (user, 2026-10-17; sr_display.py): only beside the choice
@@ -504,9 +659,9 @@ Item {
                                    && (Shell.mergeFlipFront === "Glasses-Free 3D" || Shell.mergeFlipBack === "Glasses-Free 3D")
                             Layout.fillWidth: false
                             help: "Keeps the 3D monitor's eye tracking (and its camera) on while a Glasses-Free 3D preview is open: "
-                              + "between clips, in and out of Full Preview, and while a job runs -- so it does not have to find "
-                              + "you again each time. Off: the camera is on only while the 3D picture is live. Either way it goes "
-                              + "off when no preview shows Glasses-Free 3D, on another tab, and when Studio closes."
+                              + "between clips and in and out of Full Preview -- so it does not have to find you again each time. "
+                              + "Off: the camera is on only while the 3D picture is live. Either way it goes off while a job runs, "
+                              + "when no preview shows Glasses-Free 3D, on another tab, and when Studio closes."
                         }
                         AccentButton {
                             text: "Clear Preview"
@@ -516,13 +671,13 @@ Item {
                             HoverTip { tip: "Releases the currently loaded preview and frees its GPU memory. Use this to "
                                             + "reclaim VRAM without closing the app -- e.g. before starting a render." }
                         }
-                        Caption { text: "Preview Scale:"; Layout.leftMargin: 6 }
+                        Caption { text: Tr.t("Preview Scale:"); Layout.leftMargin: 6 }
                         // Fit first, as Splatting's (user, 2026-10-18): the largest scale the room allows,
                         // kept as the window or the clip changes; a percentage picked here, the wheel or a
                         // double-click zoom stands instead
                         Dropdown {
                             objectName: "previewScaleBox"
-                            boxWidth: 84
+                            boxWidth: Tr.on ? 104 : 84
                             model: ["Fit"].concat(page.mg.choices.preview_size || [])
                             currentIndex: page.previewFitOn ? 0 : model.indexOf(String(page.st.preview_size))
                             displayText: page.previewFitOn ? "Fit" : String(page.st.preview_size)
@@ -545,25 +700,25 @@ Item {
                         Layout.maximumWidth: parent.width
                         spacing: 8
                         AccentButton {
-                            text: "‹ Prev"; kind: "outline"
+                            text: "Prev"; iconGlyph: Theme.icon.left; kind: "outline"
                             enabled: page.idle && previewPanel.pv.loaded && previewPanel.pv.videoIndex > 0 && !previewPanel.pv.loading
                             onClicked: previewPanel.pv.step(-1)
                             HoverTip { tip: "Load the previous video in the list for preview." }
                         }
                         AccentButton {
-                            text: "Next ›"; kind: "outline"
+                            text: "Next"; iconGlyph: Theme.icon.right; iconAfter: true; kind: "outline"
                             enabled: page.idle && previewPanel.pv.loaded && previewPanel.pv.videoIndex < previewPanel.pv.videoCount - 1 && !previewPanel.pv.loading
                             onClicked: previewPanel.pv.step(1)
                             HoverTip { tip: "Load the next video in the list for preview." }
                         }
                         Caption {
-                            text: "Video: " + (previewPanel.pv.videoCount > 0 ? previewPanel.pv.videoIndex + 1 : 0) + " / " + previewPanel.pv.videoCount
+                            text: Tr.t("Video: " + (previewPanel.pv.videoCount > 0 ? previewPanel.pv.videoIndex + 1 : 0) + " / " + previewPanel.pv.videoCount)
                             font.features: { "tnum": 1 }
                             HoverTip { tip: page.help("current_video_count") }
                         }
                         AccentButton {
                             objectName: "playButton"
-                            text: previewPanel.pv.playing && !previewPanel.pv.fastForward ? "❚❚" : "▶"
+                            text: ""; iconGlyph: previewPanel.pv.playing && !previewPanel.pv.fastForward ? Theme.icon.pause : Theme.icon.play
                             implicitWidth: 40; kind: "outline"
                             enabled: previewPanel.pv.loaded
                             onClicked: previewPanel.pv.togglePlay()
@@ -571,7 +726,7 @@ Item {
                                             + "is slower -- every frame is shown. Shortcut: Spacebar" }
                         }
                         AccentButton {
-                            text: previewPanel.pv.fastForward ? "❚❚" : "»"
+                            text: ""; iconGlyph: previewPanel.pv.fastForward ? Theme.icon.pause : Theme.icon.fastForward
                             implicitWidth: 40; kind: "outline"
                             enabled: previewPanel.pv.loaded
                             onClicked: previewPanel.pv.toggleFastForward(page.ffStep)
@@ -585,7 +740,7 @@ Item {
                             HoverTip { tip: "Select the number of frames to skip during Fast Forward." }
                         }
                         AccentButton {
-                            text: "⟲"; implicitWidth: 36
+                            text: ""; iconGlyph: Theme.icon.loop; implicitWidth: 36
                             kind: previewPanel.pv.loop ? "tonal" : "ghost"
                             onClicked: previewPanel.pv.toggleLoop()
                             HoverTip { tip: "Loop playback. When reaching the end, wrap to the first frame and continue." }
@@ -620,7 +775,11 @@ Item {
                         Layout.fillHeight: true
                         implicitHeight: page.minPictureHeight
                         radius: 8
-                        color: Theme.alpha(Theme.fg, 0.04)
+                        // under Liquid Glass: glass through it, loaded or not -- only the picture itself is untouched
+                        // (it draws opaque over this, film grain kept off it by its GrainHole; user, 2026-12-06: "can we
+                        // make the background glass so only the frame itself is untouched"; solid while loaded before)
+                        color: !Theme.liquid ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.04)
+                             : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.03)
                         clip: true
 
                         Flickable {
@@ -722,6 +881,28 @@ Item {
                             wanted: page.active && String(page.st.preview_source) === "Glasses-Free 3D"
                                     && flipCard.angle === 0 && !flipCard.busy && !fullPreview.visible
                         }
+                        // Meta Quest: the picture on a movie screen in the headset (quest_display.py); the page
+                        // keeps the left eye, with a line saying where the headset stands
+                        // the picture at 10 bits: a 10-bit window over it (hibit_display.py; user, 2026-12-12)
+                        HiBitView {
+                            objectName: "hiBitView"
+                            stage: "merging"
+                            pv: previewPanel.pv
+                            picture: shown
+                            area: stageArea
+                            extraHoles: [fullscreenBtn]
+                            frames: page.active && String(page.st.preview_source) !== "Glasses-Free 3D"
+                                    && String(page.st.preview_source) !== "Meta Quest"
+                            wanted: flipCard.angle === 0 && !flipCard.busy && !fullPreview.visible
+                                    && !previewPanel.pv.wiggling
+                        }
+                        QuestView {
+                            objectName: "questView"
+                            anchors.fill: parent
+                            stage: "merging"
+                            wanted: page.active && String(page.st.preview_source) === "Meta Quest"
+                                    && flipCard.angle === 0 && !flipCard.busy
+                        }
                         // Full screen: an icon in the picture's top-right corner (user, 2026-10-15: in place of
                         // the Full Preview button)
                         FullscreenButton {
@@ -777,7 +958,10 @@ Item {
                                 else Shell.mergeFlipFront = src
                                 facing = src
                             }
-                            Component.onCompleted: { adopt(); show(); Qt.callLater(() => { show(); live = true }) }
+                            // front up at start-up, always: no adopt() here (since the pages are built after
+                            // Merging's settings load, 2026-12-04, an adopt() here found the saved Blended Image and
+                            // opened the card back up -- before, the settings weren't there yet and it did nothing)
+                            Component.onCompleted: { show(); Qt.callLater(() => { show(); live = true }) }
                             // A write from Python (Load Settings, a clip's sidecar) sends no
                             // valueChanged -- the property's own notify still arrives.
                             // Not during start-up: the card opens front up, as it always has.
@@ -988,8 +1172,8 @@ Item {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 objectName: "previewHint"
-                                text: previewPanel.pv.loading ? "Loading preview…"
-                                      : "Pick a clip in Upcoming Jobs to preview it -- or click here for the first one."
+                                text: Tr.t(previewPanel.pv.loading ? "Loading preview…"
+                                      : "Pick a clip in Upcoming Jobs to preview it -- or click here for the first one.")
                                 // no Load Preview button any more (user, 2026-09-27): the
                                 // clip list loads what is picked; this covers a list with
                                 // no room to show
@@ -998,13 +1182,21 @@ Item {
                                     onTapped: previewPanel.pv.load()
                                 }
                                 HoverHandler { cursorShape: previewPanel.pv.loading ? Qt.ArrowCursor : Qt.PointingHandCursor }
-                                color: Theme.fgMuted
+                                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.bodySize
                             }
                         }
                     }
                 }
+            }
+
+            ControlsAwayNote {
+                visible: stereoControls.visible
+                x: page.wide ? 0 : (body.width - width) / 2
+                y: page.wide ? 0 : page.heldPanel.height + Theme.gap
+                width: page.leftRail
+                onBack: stereoControls.close()
             }
 
                 // Mask Processing holds the three mask dials; the five shadow ones
@@ -1126,9 +1318,9 @@ Item {
                                 spacing: 8
                                 Text {
                                     Layout.fillWidth: true
-                                    text: "Original merge: " + (putBackSection.pb.eyesFound
-                                          || (putBackSection.pb.eyes ? "none found there" : "not chosen"))
-                                    color: Theme.fg
+                                    text: Tr.t("Original merge: " + (putBackSection.pb.eyesFound
+                                          || (putBackSection.pb.eyes ? "none found there" : "not chosen")))
+                                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                     font.pixelSize: Theme.smallSize
                                     elide: Text.ElideMiddle
                                 }
@@ -1145,7 +1337,7 @@ Item {
                                 objectName: "putBackProblem"
                                 Layout.fillWidth: true
                                 visible: !!putBackSection.pb.depthMapProblem
-                                text: putBackSection.pb.depthMapProblem || ""
+                                text: Tr.t(putBackSection.pb.depthMapProblem || "")
                                 color: Theme.warning
                                 font.pixelSize: Theme.smallSize
                                 wrapMode: Text.WordWrap
@@ -1263,7 +1455,7 @@ Item {
                             Item { Layout.fillWidth: true }
                         }
                     }
-                    MergeClipInfo { visible: page.wide }
+                    MergeGrain { visible: page.wide }
                     // wide: the sections stacked at the top like the right rail's (user, 2026-12-03), the room
                     // left over goes here, not between them
                     Item { Layout.fillHeight: true; visible: page.wide }
@@ -1304,7 +1496,7 @@ Item {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: -Theme.gap + 4
                         visible: page.mg.sidecarOwn
-                        text: "This clip's own (sidecar)"
+                        text: Tr.t("This clip's own (sidecar)")
                     }
                     // Compact, Upcoming Jobs lives here: under Options the right-hand
                     // column is already the tallest, and the page must still fit a
@@ -1315,8 +1507,19 @@ Item {
                         Layout.fillWidth: true
                         pv: page.pv
                         ctl: page.mg
-                        legendKinds: ["sidecar", "erased"]   // Merging's badges: the sidecar, an object removed (Put Back)
+                        legendKinds: ["sidecar", "erased", "v2"]   // Merging's badges: the sidecar, an object removed (Put Back), Inpainting V2's clip
                         // right-click a clip (user, 2026-10-10)
+                        // the same, as icon buttons on each row while the window is enlarged (user, 2026-11-25)
+                        // the still plays its inpainted clip before the job, the merge after (user, 2026-11-30)
+                        thumbPlays: true
+                        thumbPlayLabel: "Play the inpainted clip"
+                        thumbPlayDoneLabel: "Play the merged result"
+                        rowButtons: [{ id: "play", glyph: Theme.icon.play, tip: "Play the inpainted clip" },
+                                     { id: "explore", glyph: Theme.icon.openFolder, tip: "Open the inpainted clip in Explorer" },
+                                     { id: "rerun", glyph: Theme.icon.undo, tip: "Rerun in Inpainting" },
+                                     { id: "rerunV2", glyph: Theme.icon.undo, tip: "Rerun in Inpainting V2" },
+                                     { id: "finished", glyph: Theme.icon.toFolder, tip: "Move to Finished" },
+                                     { id: "merge", glyph: Theme.icon.bolt, tip: "Merge This Clip Now" }]
                         rowActions: [{ id: "merge", text: "Merge This Clip Now" }, { id: "test", text: "Test Render" }, { id: "filledges", text: "Fill Edges" }, { id: "finished", text: "Move to Finished" },
                                      { id: "rerun", text: "Rerun in Inpainting", back: true },
                                      { id: "rerunV2", text: "Rerun in Inpainting V2", back: true }]
@@ -1342,8 +1545,7 @@ Item {
                     }
             }
 
-            // -- the right rail: Film Grain, Clip Info, then Options (under them
-            //    wide, beside them compact)
+            // -- the right rail: Options and Upcoming Jobs; compact, Film Grain beside them
             GridLayout {
                 id: rightGroup
                 objectName: "mergeRightRail"
@@ -1357,75 +1559,36 @@ Item {
                 rowSpacing: Theme.gap
 
                 ColumnLayout {
+                    visible: !page.wide         // wide, Film Grain is in the left rail
                     Layout.alignment: Qt.AlignTop
-                    Layout.fillWidth: page.wide
                     Layout.preferredWidth: 330
-                    Layout.maximumWidth: page.wide ? page.rightRail : 330
+                    Layout.maximumWidth: 330
                     spacing: Theme.gap
 
-                    Section {
-                        title: "Film Grain (Inpainted Fills)"
-                        enabled: page.idle
-                        MCheck {
-                            shown: !page.bh["merge.grain_enable"]
-                            key: "grain_enable"; text: "Add matching grain to inpainted fills"
-                            help: "Adds 35mm-style grain ONLY where the blend mask is active (the\n"
-                                  + "inpainted disocclusion fills of the right eye), weighted by the\n"
-                                  + "feathered mask so it fades exactly where the blend fades.\n"
-                                  + "The original left eye and un-inpainted pixels are never touched.\n"
-                                  + "The main Blended Image preview does NOT show grain, colour correction\n"
-                                  + "or red-flare reduction -- those are applied on export and in the\n"
-                                  + "Grain Match Preview only, so judge them there.\n"
-                                  + "Tune amount/size/falloff/chroma/seed in the Grain Match Preview window.\n"
-                                  + "Sidecar keys grain_enable / grain_amount / grain_size /\n"
-                                  + "grain_luma_falloff / grain_chroma / grain_seed override these values per clip."
-                        }
-                        // v1 _toggle_grain_widgets: these follow the grain switch.
-                        MCheck {
-                            key: "grain_automatch"; text: "Auto-match grain per clip on render"
-                            // Beginner Mode: Auto-match IS the grain switch, so it stays (v1).
-                            shown: !!page.st.grain_enable || !!page.bh["merge.grain_enable"]
-                            help: "Before each clip renders, measures the master's grain σ against the\n"
-                                  + "ungrained fill on the 8 frames with the most inpainted area, and uses\n"
-                                  + "the MEDIAN solved Amount for the whole clip. Same solver as the Grain\n"
-                                  + "Match Preview's Auto-Match button.\n\n"
-                                  + "Clips whose sidecar already carries a grain_amount are SKIPPED —\n"
-                                  + "hand-tuning always wins, so a re-run never clobbers your corrections.\n"
-                                  + "The solved amount is written back to each clip's sidecar, which means\n"
-                                  + "a second run over the same folder finds them hand-tuned and skips them.\n\n"
-                                  + "Clips with no source video to measure against, or with almost no fill,\n"
-                                  + "fall through to the Amount slider rather than a guessed number."
-                        }
-                        AccentButton {
-                            objectName: "grainPreviewButton"
-                            text: "Grain Match Preview…"; kind: "outline"
-                            visible: !!page.st.grain_enable && !page.bh["merge.grain_preview"]
-                            onClicked: grainWin.openFor()
-                            HoverTip { tip: "Tune the fill grain against the master's own grain: the clip's blended eye with grain "
-                                            + "on the fills, magnified crops, and the measured grain \u03c3 of master vs fill." }
-                        }
-                    }
-
-                    // Here compact; wide it sits in the left rail (the rails even out).
-                    MergeClipInfo { visible: !page.wide }
+                    MergeGrain { visible: !page.wide }
                 }
 
                 // Options, then Upcoming Jobs under it (user, 2026-09-27)
                 ColumnLayout {
                     Layout.alignment: Qt.AlignTop
-                    Layout.fillWidth: page.wide
+                    Layout.fillWidth: page.wide || stereoControls.visible
                     Layout.fillHeight: true
                     spacing: Theme.gap
-                Section {
+                FoldSection {
                     objectName: "mergeOptions"
                     title: "Options"
-                    enabled: page.idle
+                    // a drawer (user, 2026-12-21), as Shadow's: it opens and shuts during a job too, only the settings wait
+                    chevron: true
+                    open: Shell.mergeOptionsOpen
+                    onToggled: (on) => Shell.mergeOptionsOpen = on
                     Layout.alignment: Qt.AlignTop
-                    Layout.fillWidth: page.wide
+                    Layout.fillWidth: page.wide || stereoControls.visible
                     Layout.preferredWidth: 260
-                    Layout.maximumWidth: page.wide ? page.rightRail : 260
+                    // (in the Stereo Controls window: its column's width, as the clip list under it)
+                    Layout.maximumWidth: stereoControls.visible ? rightGroup.width : page.wide ? page.rightRail : 260
                     // Two columns in the rail (user, 2026-09-26), one when compact.
                     GridLayout {
+                        enabled: page.idle
                         Layout.fillWidth: true
                         columns: page.wide ? 2 : 1
                         columnSpacing: 12
@@ -1437,10 +1600,14 @@ Item {
                         columns: page.wide ? 2 : 1          // compact: the label over the box, as v1
                         columnSpacing: 8
                         rowSpacing: 4
-                        Caption { text: "Output Format:" }
+                        Caption { text: Tr.t("Output Format:") }
                         Dropdown { store: page.st; key: "output_format"; model: page.mg.choices.output_format; boxWidth: page.wide ? 210 : 230; HoverTip { tip: page.help("output_format") } }
                     }
                     MCheck { key: "enable_color_transfer"; shown: !page.bh["merge.color_transfer"]; text: "Enable Color Transfer"; help: page.help("enable_color_transfer") }
+                    // Inpainting V2's clips only (user, 2026-11-25): shown when the list holds one (a ".v2" inpaint)
+                    MCheck { objectName: "mgLocalColorMatch"; key: "local_color_match"
+                             shown: !page.bh["merge.color_transfer"] && !!page.pv.jobClips && page.pv.jobClips.anyV2
+                             text: "Local Color Match"; help: page.help("local_color_match") }
                     MCheck { key: "pad_to_16_9"; text: "Pad to 16:9"; help: page.help("pad_to_16_9") }
                     MCheck { key: "add_borders"; text: "Add Borders"; help: page.help("add_borders") }
                     MCheck { key: "resume"; text: "Resume"; help: page.help("resume") }
@@ -1466,7 +1633,9 @@ Item {
                         objectName: "mgSplitCopyLeft"
                         key: "split_lr_copy_left"; text: "Copy Left Eye"
                         Layout.leftMargin: page.wide ? 0 : 22
+                        // not with DNxHR: a copied left eye beside a DNxHR right one drifted in DaVinci (user, 2026-12-09)
                         shown: String(page.st.output_format).indexOf("Full SBS") === 0 && !!page.st.split_lr
+                               && !page.st.dnxhr_fullres_split
                         help: "The _L file is the original clip itself, copied without encoding it again, when\n"
                               + "nothing in the merge changed the left eye (no Flip, Put Back, Frame Break or left\n"
                               + "border) and the original matches the SBS (size, frame count, not HDR). Otherwise\n"
@@ -1477,7 +1646,7 @@ Item {
                         Layout.columnSpan: page.wide ? 2 : 1
                         Layout.topMargin: 6
                         spacing: 5
-                        Caption { text: "Batch Chunk Size:" }
+                        Caption { text: Tr.t("Batch Chunk Size:") }
                         MBox { key: "batch_chunk_size"; boxWidth: 55; HoverTip { tip: page.help("batch_chunk_size") } }
                     }
                     MCheck {
@@ -1494,8 +1663,19 @@ Item {
                     Layout.fillWidth: true
                     pv: page.pv
                     ctl: page.mg
-                    legendKinds: ["sidecar", "erased"]   // Merging's badges: the sidecar, an object removed (Put Back)
+                    legendKinds: ["sidecar", "erased", "v2"]   // Merging's badges: the sidecar, an object removed (Put Back), Inpainting V2's clip
                     // right-click a clip (user, 2026-10-10)
+                    // the same, as icon buttons on each row while the window is enlarged (user, 2026-11-25)
+                    // the still plays its inpainted clip before the job, the merge after (user, 2026-11-30)
+                    thumbPlays: true
+                    thumbPlayLabel: "Play the inpainted clip"
+                    thumbPlayDoneLabel: "Play the merged result"
+                    rowButtons: [{ id: "play", glyph: Theme.icon.play, tip: "Play the inpainted clip" },
+                                 { id: "explore", glyph: Theme.icon.openFolder, tip: "Open the inpainted clip in Explorer" },
+                                 { id: "rerun", glyph: Theme.icon.undo, tip: "Rerun in Inpainting" },
+                                 { id: "rerunV2", glyph: Theme.icon.undo, tip: "Rerun in Inpainting V2" },
+                                 { id: "finished", glyph: Theme.icon.toFolder, tip: "Move to Finished" },
+                                 { id: "merge", glyph: Theme.icon.bolt, tip: "Merge This Clip Now" }]
                     rowActions: [{ id: "merge", text: "Merge This Clip Now" }, { id: "test", text: "Test Render" }, { id: "filledges", text: "Fill Edges" }, { id: "finished", text: "Move to Finished" },
                                      { id: "rerun", text: "Rerun in Inpainting", back: true },
                                      { id: "rerunV2", text: "Rerun in Inpainting V2", back: true }]
@@ -1525,6 +1705,7 @@ Item {
     }
 
     ActionBar {
+        consoleRef: page.consoleRef     // Open Console in the slab's corner (user, 2026-12-05)
         id: actionBar
         anchors.left: parent.left
         anchors.right: parent.right
@@ -1532,19 +1713,49 @@ Item {
         tips: Tips.forStage("merging")      // studio/qml/Studio/tips.js: Settings > Tips lists them all
         anchors.bottom: parent.bottom
         anchors.margins: 12
+        anchors.leftMargin: 18; anchors.rightMargin: 18     // in line with the cards
+        // one row, as the Depth Map and Inpainting pages' (user, 2026-12-21: "make the merging progress glass rounded
+        // like the rest, and compact the button controls too"): the ring is the batch, the bar the clip's part running
+        compact: true
+        passName: page.mg.busy && page.mg.clipCount && page.mg.clipCount !== "N/A" ? String(page.mg.clipCount) : "batch"
+        // what Current Clip Info listed, for the preview's clip too (the box went 2026-12-22)
+        clipFacts: [page.mg.clipName, page.mg.clipResolution,
+                    page.mg.clipFrames && page.mg.clipFrames !== "N/A" ? page.mg.clipFrames + " frames" : "",
+                    page.mg.clipBorders && page.mg.clipBorders !== "N/A" ? "borders " + page.mg.clipBorders : "",
+                    page.mg.clipFlip === "Yes" ? "flipped" : ""]
+        onOpenOutput: page.mg.openOutputFolder()
+        moreActions: [
+            { name: "mgProcessCurrent", text: "Process Current Clip", enabled: page.idle && page.pv.loaded,
+              run: () => page.mg.processCurrentClip(),
+              tip: page.help("process_current_clip") || "Merge only the clip shown in the preview." },
+            { name: "mgMoveToFinish", text: "Move to Finish", enabled: page.idle && page.pv.loaded,
+              run: () => page.pv.moveToFinish(false),
+              tip: page.help("move_to_finish") || "Move the clip shown in the preview (and its sidecars) to the finished folders without merging it." },
+            // refills the strip at a frame's edge (user, 2026-10-13): Extra > Edge Fill on this stage's Output and Mask
+            { name: "mgFillEdges", text: "Fill Edges", enabled: page.idle, tip: page.help("fill_edges"),
+              run: () => {
+                  EdgeFill.useFolders(String(page.mg.settings.output_folder || ""), String(page.mg.settings.mask_folder || ""))
+                  Shell.openStage(4, 2)
+              } },
+            // the whole movie back together (user, 2026-10-11; studio/merge_all.py); no project: it joins the Output
+            // folder's merged clips (a tester, 2026-11-03/06)
+            { name: "mgMergeAll", text: "Merge All to One Video", enabled: page.idle, tip: page.help("merge_all"),
+              run: () => mergeAllDlg.begin() }
+        ].filter(a => a.name !== "mgMoveToFinish" || !page.bh["merge.move_to_finish"])
         busy: page.mg.busy
         phaseStage: "merging"
         done: Math.round(page.mg.progressValue)
         total: Math.round(page.mg.progressMaximum)
         status: page.mg.status
-        title: "Progress"
+        ownEta: page.mg.batchEtaShown       // the whole batch's, more than one clip (user, 2026-12-12)
+        ownEtaSeconds: page.mg.batchEta
 
-        AccentButton {
+        QueueStart {
             objectName: "mgStart"
-            text: "Start Blending"; iconGlyph: Theme.icon.play
-            enabled: page.idle
-            onClicked: page.mg.start()
-            HoverTip { tip: page.help("start_blending") }
+            stage: "merging"
+            idle: page.idle
+            tip: page.help("start_blending")
+            onStart: page.mg.start()
         }
         AccentButton {
             objectName: "mgStop"
@@ -1568,54 +1779,6 @@ Item {
                      + "left for the next Start. Click again to carry on instead."
             }
         }
-        AccentButton {
-            objectName: "mgProcessCurrent"
-            text: "Process Current Clip"; kind: "outline"
-            enabled: page.idle && page.pv.loaded
-            onClicked: page.mg.processCurrentClip()
-            HoverTip { tip: page.help("process_current_clip") || "Merge only the clip shown in the preview." }
-        }
-        AccentButton {
-            objectName: "mgMoveToFinish"
-            visible: !page.bh["merge.move_to_finish"]
-            text: "Move to Finish"; kind: "outline"
-            enabled: page.idle && page.pv.loaded
-            onClicked: page.pv.moveToFinish(false)
-            HoverTip { tip: page.help("move_to_finish") || "Move the clip shown in the preview (and its sidecars) to the finished folders without merging it." }
-        }
-
-        trailing: [
-            // ROSE refills the strip at a frame's edge (user, 2026-10-13): Extra > Edge Fill on
-            // this stage's Output and Mask folders (its own page since 2026-10-14)
-            AccentButton {
-                objectName: "mgFillEdges"
-                text: "Fill Edges"
-                kind: "outline"
-                enabled: page.idle
-                onClicked: {
-                    EdgeFill.useFolders(String(page.mg.settings.output_folder || ""), String(page.mg.settings.mask_folder || ""))
-                    Shell.openStage(4, 2)
-                }
-                HoverTip { tip: page.help("fill_edges") }
-            },
-            // the whole movie back together (user, 2026-10-11; studio/merge_all.py)
-            AccentButton {
-                objectName: "mgMergeAll"
-                text: "Merge All to One Video"
-                kind: "outline"
-                // no project: it joins the Output folder's merged clips (a tester, 2026-11-03/06)
-                enabled: page.idle
-                onClicked: mergeAllDlg.begin()
-                HoverTip { tip: page.help("merge_all") }
-            },
-            // Never disabled: checking finished clips mid-batch is the point (v1).
-            AccentButton {
-                text: "View Output Folder"
-                kind: "outline"
-                onClicked: page.mg.openOutputFolder()
-                HoverTip { tip: page.help("open_output_folder") }
-            }
-        ]
     }
 
     // v1's menus for this stage (shell mode: Options is empty there, so absent).
@@ -1662,15 +1825,5 @@ Item {
             onTriggered: page.prompt.ask({ title: "About Merging", message: page.mg.aboutText,
                                            buttons: [{ text: "OK", code: 1, kind: "filled" }] })
         }
-    }
-
-    // drag and drop (user, 2026-10-25): Drop Zones over the folders
-    DropZones {
-        over: foldersSection
-        store: page.st
-        targets: [{ key: "inpainted_folder", label: "Inpainted", folder: true, files: ["mp4", "mov", "mkv"] },
-                  { key: "original_folder", label: "Original", folder: true, files: ["mp4", "mov", "mkv"] },
-                  { key: "mask_folder", label: "Mask", folder: true, files: ["mp4", "mov", "mkv"] },
-                  { key: "output_folder", label: "Output Folder", folder: true }]
     }
 }

@@ -17,6 +17,8 @@ from studio.legacy import install; install()
 import studio.settings_store as ss; ss.CONFIG_DIR = tmp / "config"
 import core.ui.job_handoff as jh; jh._RECORD_PATH = str(tmp / "last_jobs.json")
 ss.CONFIG_DIR.mkdir(parents=True)
+import studio.shell as _shell
+_shell.personal_hide_auto3d = lambda: False     # the release's page (the user's copy hides it: personal/tests)
 from PySide6.QtCore import QCoreApplication, QEventLoop, QMetaObject, Q_ARG
 from PySide6.QtGui import QGuiApplication
 from studio import app as A

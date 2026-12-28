@@ -26,6 +26,18 @@ Item {
     // popup.y keeps the asked-for place even when Qt pushes it back in).
     readonly property Item bubble: popup ? popup.background : null
     property bool dismissed: false
+    // The control is held (a dial or slider dragged): hidden, and kept hidden until the pointer leaves. The control
+    // takes the press itself, so the PointHandler below never saw it and the tip sat over the picture for the whole
+    // drag (user, 2026-11-24, Fill Reach's Depth Tolerance).
+    property bool held: false
+    // an item above it says its tips are off (`tipsOff: true`): Auto Mode's setup while Advanced settings covers it --
+    // the HoverHandler under a modal drawer never hears the pointer leave (user, 2026-12-14: a tip stayed up over it)
+    readonly property bool hostOff: {
+        for (let p = root.parent; p; p = p.parent)
+            if (p.tipsOff === true) return true
+        return false
+    }
+    onHeldChanged: if (held) dismissed = true
     readonly property int maxWidth: 340
     // Only over these (user, 2026-09-30: not from anywhere on the row's line):
     // the label's own text and the control itself. Empty: the whole parent.
@@ -50,7 +62,7 @@ Item {
         id: hover
         parent: root.parent
         onHoveredChanged: {
-            if (!hovered) root.dismissed = false
+            if (!hovered && !root.held) root.dismissed = false
             else if (!root.popup && root.tip.length > 0) root.popup = tipComponent.createObject(root)
         }
     }
@@ -71,7 +83,7 @@ Item {
     ToolTip {
         id: popup
         parent: root.parent
-        visible: hover.hovered && root.overHot && !root.dismissed && root.tip.length > 0
+        visible: hover.hovered && root.overHot && !root.dismissed && !root.held && !root.hostOff && root.tip.length > 0
         delay: 600
         // Beginner Mode: v1's plain-language text for the same help (beginner.py).
         text: typeof Beginner !== "undefined" && Beginner.on ? Beginner.tip(root.tip) : root.tip
@@ -99,9 +111,16 @@ Item {
         // Text is the unwrapped line: cap the POPUP, and the text wraps inside.
         width: Math.min(implicitWidth, root.maxWidth)
         transformOrigin: Popup.TopLeft
+        // counted while shown: Main makes the window's picture for the tips' glass only then
+        // counted while shown, and let go if destroyed while shown (user, 2026-12-06): a tip whose owner went
+        // while it showed (a row rebuilt on a clip load) kept the count up for good -- the window's glass picture
+        // stayed on, and its layer cut the whole Glasses-Free 3D picture out until a restart
+        property bool tipCounted: false
+        onVisibleChanged: if (visible !== tipCounted) { tipCounted = visible; Theme.tipsShowing = Math.max(0, Theme.tipsShowing + (visible ? 1 : -1)) }
+        Component.onDestruction: if (tipCounted) Theme.tipsShowing = Math.max(0, Theme.tipsShowing - 1)
         contentItem: Text {
-            text: popup.text
-            color: Theme.fg
+            text: Tr.t(popup.text)
+            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: 13
             // a word wider than the tip (a file name: Edge Fill's tiles, user 2026-11-03) breaks
@@ -109,10 +128,15 @@ Item {
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         }
         background: Rectangle {
-            radius: 8
-            color: Theme.field
-            border.width: 1
+            // under Liquid Glass round as the Apple look's glass (user, 2026-12-03), a capsule when it is one line
+            radius: tipGlass.visible ? Math.min(18, height / 2) : 8
+            // under Liquid Glass (user, 2026-12-03): frosted glass with refractive edges over what is under the tip;
+            // solid while a job runs (no picture of the window is made then)
+            color: tipGlass.visible ? "transparent" : Theme.field
+            border.width: tipGlass.visible ? 0 : 1
             border.color: Theme.borderStrong
+            LiquidGlass { id: tipGlass; z: -1; variant: "tip"; useWindow: true; radius: parent.radius; margin: 10; hoverable: false
+                          inkGuard: 0 }        // just the frost: nothing darkened under the text (user, 2026-12-03)
             // Too tall to fit either side, Qt keeps it inside the window, over
             // the pointer: a click on it hides it like a click on the row.
             TapHandler { onPressedChanged: if (pressed) root.dismissed = true }

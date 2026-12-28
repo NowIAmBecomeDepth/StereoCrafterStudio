@@ -59,6 +59,9 @@ theme = engine.singletonInstance("Studio", "Theme")
 bell = named("notificationBell")[0]
 gear = named("settingsButton")[0]
 vram = named("vramPill")
+# the VRAM pill sits in the custom caption (2026-12-14); in the tab row, Switch to Auto Mode is the right-most then
+if vram and abs(vram[0].mapToScene(QPointF(0, vram[0].height() / 2)).y() - bell.mapToScene(QPointF(0, bell.height() / 2)).y()) > 4:
+    vram = named("studioAutoMode")
 x = lambda it: it.mapToScene(QPointF(0, 0)).x()        # noqa: E731
 check("the bell sits right of Settings" + (" and left of the VRAM pill" if vram and vram[0].isVisible() else ""),
       x(bell) > x(gear) and (not vram or not vram[0].isVisible() or x(bell) + bell.width() <= x(vram[0])),

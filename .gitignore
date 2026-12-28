@@ -145,7 +145,7 @@ torchinductor_cache/
 trt_engines/
 
 # The manual's one-page phone copy: built from docs/manual by build_offline.py
-docs/manual/StereoCrafter-Studio-Manual.html
+docs/manual/StereoCrafter-Studio-Manual*.html
 
 # the user's own tools, not released (personal/README.md)
 personal/
@@ -219,3 +219,4 @@ promo/
 /README_preview.html
 /social_preview.png
 /dc-clip-order-fix.patch
+v2_profile_report.txt

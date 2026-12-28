@@ -65,6 +65,39 @@ class Fp8LinearTest(unittest.TestCase):
         self.assertEqual(y.dtype, torch.bfloat16)
         self.assertLess(self.err(y), 0.06)
 
+    def test_a_tiles_odd_row_count_still_runs_fp8(self):
+        """V2's tile is 20,664 rows -- 8 over a multiple of 16. Unpadded, every multiply went bf16 and FP8 Math did
+        nothing (2026-11-22: the step profile showed bf16 gemms only)."""
+        M.set_enabled(True)
+        x = torch.randn(1, 2072, 512, device="cuda", dtype=torch.bfloat16)       # 2072 = 16 x 129 + 8
+        n = M.calls
+        with torch.no_grad():
+            y = F.linear(x, self.q.qweight, self.q.bias)
+            ref = F.linear(x, self.w, self.q.bias).float()
+        self.assertEqual(M.calls, n + 1)
+        self.assertEqual(y.shape, (1, 2072, 768))
+        self.assertLess(((y.float() - ref).norm() / ref.norm()).item(), 0.06)
+
+    def test_int8_weights_go_straight_in(self):
+        """2026-11-28: the int8 values into FP8 with quanto's row scales in the kernel -- no bf16 copy of the
+        weight, no max scan of it -- and at least as close to bf16 as the tensor-scaled path."""
+        M.set_enabled(True)
+        x = torch.randn(1, 2072, 512, device="cuda", dtype=torch.bfloat16)
+        with torch.no_grad():
+            ref = F.linear(x, self.w, self.q.bias).float()
+            fast = M.fp8_linear_q(x, self.q.qweight, self.q.bias)
+            old = M.fp8_linear(x, self.q.qweight.dequantize().to(torch.bfloat16), self.q.bias)
+        if fast is None and M._rowwise_ok is False:
+            # torch 2.13 on an RTX 50 (sm_120): "Rowwise scaling is not currently supported on your device" --
+            # that card takes MXFP8 instead (MxLinearTest)
+            self.skipTest("the row-scaled kernel refuses on this card")
+        self.assertIsNotNone(fast, "the row-scaled kernel refused on this card")
+        self.assertTrue(M._rowwise_ok)
+        e_fast = ((fast.float() - ref).norm() / ref.norm()).item()
+        e_old = ((old.float() - ref).norm() / ref.norm()).item()
+        self.assertLess(e_fast, 0.06)
+        self.assertLessEqual(e_fast, e_old * 1.1)
+
     def test_off_the_normal_way(self):
         M.set_enabled(True)
         M.set_enabled(False)
@@ -95,11 +128,108 @@ class Fp8LinearTest(unittest.TestCase):
         self.assertFalse(M.enabled())
 
 
+@unittest.skipUnless(_fp8_card(), "needs an RTX 40 / 50 series card")
+class Fp8TensorScaledIntTest(unittest.TestCase):
+    """2026-12-07: where the row-scaled kernel is refused (sm_120 for certain; likely RTX 40 too) and MXFP8 isn't
+    there, FP8 Math no longer rebuilds each weight in bf16: the int8 values straight in, quanto's row scale after."""
+
+    setUp = Fp8LinearTest.setUp
+    tearDown = Fp8LinearTest.tearDown
+    err = Fp8LinearTest.err
+
+    def test_int8_straight_in_as_close_as_the_bf16_rebuild(self):
+        x = torch.randn(1, 2072, 512, device="cuda", dtype=torch.bfloat16)      # a tile's odd row count
+        with torch.no_grad():
+            ref = F.linear(x, self.w, self.q.bias).float()
+            t = M.fp8_linear_t(x, self.q.qweight, self.q.bias)
+            old = M.fp8_linear(x, self.q.qweight.dequantize().to(torch.bfloat16), self.q.bias)
+        self.assertIsNotNone(t)
+        self.assertEqual(t.shape, (1, 2072, 768))
+        e_t = ((t.float() - ref).norm() / ref.norm()).item()
+        e_old = ((old.float() - ref).norm() / ref.norm()).item()
+        self.assertLess(e_t, 0.06)
+        self.assertLessEqual(e_t, e_old * 1.5)
+
+    def test_the_path_a_card_without_rowwise_or_mxfp8_takes(self):
+        M.set_enabled(True)
+        M._mx_ok, M._rowwise_ok = False, False          # an RTX 40 that refuses the row-scaled kernel
+        seen = []
+        orig = M.fp8_linear
+        M.fp8_linear = lambda *a, **k: seen.append(1) or orig(*a, **k)
+        try:
+            n = M.calls
+            with torch.no_grad():
+                y = F.linear(self.x, self.q.qweight, self.q.bias)
+        finally:
+            M.fp8_linear = orig
+        self.assertEqual(M.calls, n + 1)
+        self.assertEqual(seen, [], "the weight was rebuilt in bf16 (the old fallback)")
+        self.assertLess(self.err(y), 0.06)
+
+
+@unittest.skipUnless(M.mx_supported(), "needs a Blackwell card (RTX 50)")
+class MxLinearTest(unittest.TestCase):
+    """2026-12-07: on Blackwell FP8 Math multiplies in MXFP8 -- 1.25x a V2 step on the 5060 Ti, where the row-scaled
+    kernel never ran (torch refuses it on sm_120) and every multiply rebuilt its weight in bf16."""
+
+    setUp = Fp8LinearTest.setUp
+    tearDown = Fp8LinearTest.tearDown
+    err = Fp8LinearTest.err
+
+    def test_blackwell_multiplies_in_mxfp8(self):
+        M.set_enabled(True)
+        n = M.calls
+        x = torch.randn(1, 2072, 512, device="cuda", dtype=torch.bfloat16)      # a tile's odd row count
+        with torch.no_grad():
+            y = F.linear(x, self.q.qweight, self.q.bias)
+            ref = F.linear(x, self.w, self.q.bias).float()
+        self.assertEqual(M.calls, n + 1)
+        self.assertTrue(M._mx_ok, "MXFP8 didn't run on this Blackwell card")
+        self.assertEqual(y.shape, (1, 2072, 768))
+        self.assertEqual(y.dtype, torch.bfloat16)
+        self.assertLess(((y.float() - ref).norm() / ref.norm()).item(), 0.06)
+
+    def test_as_close_as_the_fp8_it_replaces(self):
+        M.set_enabled(True)
+        with torch.no_grad():
+            mx = M.mx_linear_q(self.x, self.q.qweight, self.q.bias)
+            old = M.fp8_linear(self.x, self.q.qweight.dequantize().to(torch.bfloat16), self.q.bias)
+        self.assertIsNotNone(mx)
+        self.assertLess(self.err(mx), self.err(old) * 1.5)
+        self.assertLess(self.err(mx), 0.06)
+
+    def test_a_refusing_kernel_falls_back_to_fp8(self):
+        M.set_enabled(True)
+        orig = F.scaled_mm
+
+        def refuse(*a, **k):
+            raise RuntimeError("not on this card")
+        F.scaled_mm = refuse
+        try:
+            n = M.calls
+            with torch.no_grad():
+                y = F.linear(self.x, self.q.qweight, self.q.bias)
+        finally:
+            F.scaled_mm = orig
+        self.assertIs(M._mx_ok, False)
+        self.assertEqual(M.calls, n + 1)                    # still FP8 Math, by the FP8 path
+        self.assertLess(self.err(y), 0.06)
+
+    def test_small_batches_untouched(self):
+        M.set_enabled(True)
+        n = M.calls
+        with torch.no_grad():
+            small = F.linear(self.x[:, :3], self.q.qweight)
+        self.assertEqual(M.calls, n)
+        self.assertEqual(small.shape, (2, 3, 768))
+
+
 class SettingTest(unittest.TestCase):
-    def test_off_by_default_and_a_bool(self):
-        self.assertIs(S.DEFAULTS["use_fp8_matmul"], False)
-        self.assertIs(S.normalise({"use_fp8_matmul": "true"})["use_fp8_matmul"], True)
-        self.assertIs(S.normalise({})["use_fp8_matmul"], False)
+    def test_on_by_default_and_a_bool(self):
+        """On by default since 2026-11-22 (the official settings); a card without FP8 refuses it below."""
+        self.assertIs(S.DEFAULTS["use_fp8_matmul"], True)
+        self.assertIs(S.normalise({"use_fp8_matmul": "false"})["use_fp8_matmul"], False)
+        self.assertIs(S.normalise({})["use_fp8_matmul"], True)
 
     def test_refused_without_an_fp8_card(self):
         saved = M.supported

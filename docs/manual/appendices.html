@@ -44,17 +44,21 @@
      the others are where to start on other cards.</span></div>
   <div class="note"><b>Starting points</b><span>Every movie is different, and long or high-resolution clips
      need more memory than short ones. Use these as a place to start: if a stage runs out of memory, turn
-     the next setting in its list down one step and try again. The <b>VRAM</b> meter at the top right
+     the next setting in its list down one step and try again. DepthCrafter's and Inpainting's pages estimate it before you start. The <b>VRAM</b> meter at the top right
      (<a href="part4.html#gpu">Part 4</a>) shows how close a job comes to the limit.</span></div>
+
+  <div class="note"><b>12 GB or more</b><span>12 GB of VRAM or more is highly recommended. An 8 GB card runs Studio,
+     but its depth may be less stable: DepthCrafter has to work on fewer frames at a time, so the depth is more likely
+     to shift during a shot, above all when someone close to the camera leaves the picture.</span></div>
 
   <h3>How much each stage needs</h3>
   <table class="keys">
     <tr><td><b>Scene Cut</b></td><td>Light. Any RTX card.</td></tr>
-    <tr><td><b>DepthCrafter</b></td><td>Heavy. Grows with the Resolution Preset and the Window Size.</td></tr>
+    <tr><td><b>DepthCrafter</b></td><td>Heavy. Grows with the Size and the Window Size.</td></tr>
     <tr><td><b>Splatting</b></td><td>Moderate. Grows with the Batch size.</td></tr>
-    <tr><td><b>Inpainting (V1)</b></td><td>Heavy. Grows with the frame size and Frames Chunk.</td></tr>
-    <tr><td><b>Inpainting V2</b></td><td>Very heavy. Needs 20 GB or more on the card, or lots of
-      system memory instead (below).</td></tr>
+    <tr><td><b>Inpainting (V1)</b></td><td>Heavy. Grows with the frame size and Frames / chunk.</td></tr>
+    <tr><td><b>Inpainting V2</b></td><td>Very heavy, but its default offload mode streams the model from
+      system memory: 12 GB cards run it at its defaults, 8 GB cards with Tiles 3x3, with 32 GB of RAM (below).</td></tr>
     <tr><td><b>Merging</b></td><td>Light to moderate -- unless <b>Use GPU for Mask Processing</b> is on with a
       large <b>Batch Chunk Size</b>: then it can hold most of a 16 GB card for the whole batch. Off, it stays
       at a couple of GB, and most of a merge is the encode anyway.</td></tr>
@@ -64,12 +68,12 @@
 
   <h3>16 GB: the defaults</h3>
   <ul>
-    <li><b>DepthCrafter</b>: the <b>768</b> presets, <span class="set">CPU Offload Mode</span>
+    <li><b>DepthCrafter</b>: the <b>768</b> presets, <span class="set">CPU Offload</span>
       <b>model</b>.</li>
     <li><b>Splatting</b>: a full-size <span class="set">Batch</span> of <b>10</b> is safe; up to about
       <b>20</b> works, and about <b>30</b> for the low-res pass.</li>
-    <li><b>Inpainting</b>: <span class="set">Frames Chunk</span> <b>25</b>,
-      <span class="set">Tile Number</span> <b>2</b> (the defaults).</li>
+    <li><b>Inpainting</b>: <span class="set">Frames / chunk</span> <b>25</b>,
+      <span class="set">Tiles / axis</span> <b>2x2</b> (the defaults).</li>
   </ul>
 
   <h3>12 GB and less</h3>
@@ -77,18 +81,30 @@
   <ul>
     <li><b>DepthCrafter</b>
       <ol>
-        <li><span class="set">CPU Offload Mode</span> to <b>sequential</b> (slower, much less memory).</li>
+        <li><span class="set">CPU Offload</span> to <b>sequential</b> (slower, much less memory).</li>
         <li>Turn on <span class="set">Process as Segments</span> (the low-VRAM mode,
           <a href="part2.html#dc-segments">Part 2</a>), and lower the <span class="set">Window Size</span>.</li>
-        <li>Stay on the <b>768</b> presets.</li>
-      </ol></li>
+        <li>Stay on the <b>768</b> presets with 12 GB; with 8 GB use a smaller size, as below.</li>
+      </ol>
+      Auto Mode sets the Window, the Overlap and, with 8 GB, the size for you. They are good starting points in Studio
+      Mode too, with CPU Offload on <b>model</b> (Window / Overlap):
+      <table class="keys">
+        <tr><td><b>Card</b></td><td><b>Picture</b></td><td><b>Size</b></td><td><b>TensorRT on</b></td><td><b>TensorRT off</b></td></tr>
+        <tr><td>12 GB</td><td>16:9, 1.85</td><td>768x448</td><td>60 / 50</td><td>40 / 33</td></tr>
+        <tr><td>12 GB</td><td>2.39</td><td>768x320</td><td>80 / 66</td><td>52 / 43</td></tr>
+        <tr><td>12 GB</td><td>4:3</td><td>768x576</td><td>44 / 36</td><td>28 / 23</td></tr>
+        <tr><td>8 GB</td><td>16:9, 1.85</td><td>704x384</td><td>32 / 26</td><td>28 / 23</td></tr>
+        <tr><td>8 GB</td><td>2.39</td><td>768x320</td><td>36 / 30</td><td>30 / 25</td></tr>
+        <tr><td>8 GB</td><td>4:3</td><td>576x448</td><td>32 / 26</td><td>28 / 23</td></tr>
+      </table>
+      They leave room for Windows and little else: close games and other programs that use the graphics card.</li>
     <li><b>Splatting</b>: lower the full-size <span class="set">Batch</span>, halving it each time
       until it runs; a smaller low-res size helps too.</li>
     <li><b>Inpainting</b>
       <ol>
         <li><span class="set">CPU Offload</span> to <b>sequential</b>.</li>
-        <li>Lower <span class="set">Frames Chunk</span> below 25.</li>
-        <li>Raise <span class="set">Tile Number</span> above 2 (3 fills each frame in nine pieces).</li>
+        <li>Lower <span class="set">Frames / chunk</span> below 25.</li>
+        <li>Set <span class="set">Tiles / axis</span> to 3x3 (each frame is filled in nine pieces).</li>
       </ol></li>
     <li><b>Depth Map Editor</b>: unload SAM 3 (<b>Settings</b> → <b>SAM 3</b>) before starting another
       stage's job, so its 4 GB are free.</li>
@@ -96,17 +112,16 @@
 
   <h3>24 GB and more</h3>
   <ul>
-    <li><b>DepthCrafter</b>: <span class="set">CPU Offload Mode</span> <b>none</b> (no offloading) is the
+    <li><b>DepthCrafter</b>: <span class="set">CPU Offload</span> <b>none</b> (no offloading) is the
       fastest. Don't go to the bigger presets just because they fit: 768 still gives the best depth for
       most scenes (<a href="part2.html#depthcrafter">Part 2</a>).</li>
     <li><b>Splatting</b>: bigger batches, if the job gets faster with them.</li>
-    <li><b>Inpainting</b>: stay on V1. V2 is experimental on any card, even a 32 GB RTX 5090: use it
-      only for problem scenes V1 can't handle, never for a whole conversion.</li>
+    <li><b>Inpainting</b>: V1 for most of a movie, V2 for the scenes V1 can't handle. A 20-24 GB card can keep V2's
+      model on the card (<b>FP8 resident</b>), and a 32 GB one all of it (<b>None</b>).</li>
   </ul>
 
   <h3>Inpainting V2's offload modes</h3>
-  <p>For the problem scenes you try it on (V2 is experimental, <a href="part2.html#inp-v2">Part 2</a>),
-     V2's <b>VRAM / Performance</b> panel decides where its big model lives while it works. Pick by your
+  <p>V2's <span class="set">Offload mode</span> (<a href="part2.html#inp-v2">Part 2</a>) decides where its big model lives while it works. Pick by your
      card, and by your system memory (RAM):</p>
   <table class="keys">
     <tr><td><b>None</b></td><td>Everything on the card. The fastest, but needs about <b>28 GB</b> of
@@ -132,8 +147,8 @@
   <h3>System memory (RAM)</h3>
   <p>Offloading moves work from the graphics card to your computer's own memory, so a card with less
      VRAM leans on RAM more. If the whole computer slows to a crawl during a job, it has run out of RAM:
-     close other programs, or offload less. Inpainting V2's streaming modes want <b>48 GB</b> of RAM or
-     more.</p>
+     close other programs, or offload less. Inpainting V2's MMGP streaming runs with <b>32 GB</b> of RAM; <b>48 GB</b>
+     or more leaves it room.</p>
 </section>
 
 <!-- ======================================================================== -->
@@ -305,6 +320,9 @@
       while a job runs.</td></tr>
     <tr><td><b>Glasses-Free 3D</b></td><td>Real 3D on a glasses-free 3D monitor, each eye at full
       resolution. Read the section below before you rely on it.</td></tr>
+    <tr><td><b>Meta Quest</b></td><td>Real 3D in a Meta Quest headset, on a movie screen you can size
+      from a monitor to a cinema, each eye at full resolution
+      (<a href="#views-quest">below</a>).</td></tr>
   </table>
 
   <h3>Looking at the pieces (Splatting)</h3>
@@ -344,8 +362,8 @@
       layout).</td></tr>
     <tr><td><b>Mesh Warp</b></td><td>As in Splatting, for comparison.</td></tr>
   </table>
-  <p>Merging also has the anaglyphs, Side-by-Side, Wigglegram and Glasses-Free 3D, built from the original
-     left eye and the blended right eye.</p>
+  <p>Merging also has the anaglyphs, Side-by-Side, Wigglegram, Glasses-Free 3D and Meta Quest, built from
+     the original left eye and the blended right eye.</p>
 
   <h3>Overlays</h3>
   <p><span class="set">Crosshair</span> (with <span class="set">White</span> and
@@ -397,6 +415,81 @@
   <div class="note"><b>For checking, not grading</b><span>Glasses-Free 3D is the closest thing to watching
      the result, but judge colour and fine detail in 2D, and check the final files on the screen they are
      made for.</span></div>
+
+  <h3 id="views-quest">Meta Quest</h3>
+  <p>In a Meta Quest headset this view shows the preview on a movie screen floating in front of you,
+     each eye at full resolution. The screen can be as small as a computer monitor on your desk or as big
+     as a cinema screen, so you can see how the same 3D plays at the size it will be watched. It is in
+     Splatting and Merging.</p>
+  <ul>
+    <li><b>What it needs.</b> The headset connected to the PC by Quest Link (a USB cable), Air Link or
+      Virtual Desktop, with that app's OpenXR runtime active (in the Meta Horizon Link app: Settings &gt;
+      General &gt; OpenXR Runtime). Without a runtime the view is greyed out, and its
+      tip says what's missing. Studio starts nothing until you choose the view.</li>
+    <li><b>Putting it on.</b> Choose the view and the preview says <i>Put on your headset</i>. Once you
+      do, the screen appears in front of you, and a <b>Headset Controls</b> window opens over Studio.</li>
+    <li><b>The Headset Controls window</b> is the same controls window Full Preview uses: the clip, play and the
+      frame slider, the views, and the page's own controls (its settings, Special FX and the clip list in
+      Splatting; both columns of settings in Merging). They are the page's real controls, moved into the window
+      while you wear the headset and put back when it closes. In the headset the window floats below the screen
+      on a panel of dark, see-through glass, always with white text, whatever theme Studio is in. Use the mouse on
+      it as usual; you see the mouse's arrow on the panel. While the headset is on, the mouse stays inside the
+      window so it can't wander off to a screen you can't see. <kbd>Esc</kbd> lets it go until you take the
+      headset off and put it back on.</li>
+    <li><b>The controllers</b> move and size the screen and the panel; Studio's own controls stay with the mouse.
+      Point at the screen or the panel and its edge lights up blue. <b>Grip</b> carries what you point
+      at (the screen when you point at nothing). <b>Both grips</b> on the same one and pull your hands
+      apart or together to size it. The <b>thumbstick</b> pointed at the panel reshapes the Headset
+      Controls window (left/right: narrower/wider, up/down: shorter/taller) and its controls rearrange;
+      pointed anywhere else it moves the screen nearer or further (up/down) and makes it bigger or
+      smaller (left/right). Hold the panel with <b>Grip</b> and the same stick works on the panel itself: left
+      makes it smaller, right bigger, forward pushes it away and back brings it closer. <b>A</b> or <b>X</b>
+      brings the screen and panel back in front of you, as does <span class="set">Recenter</span>.</li>
+    <li><b>Convergence by pointing</b> (Splatting). Point at something in the picture, a dot shows where, and
+      press the <b>trigger</b>: Convergence moves so that part sits on the screen, as
+      <span class="btn">Pick Convergence</span> does with a click. It turns Auto-Converge off.</li>
+    <li><b>Screen sizes.</b> <span class="set">Monitor</span> is a 27-inch monitor at 70 cm,
+      <span class="set">TV</span> a 65-inch TV at 2.5 m and <span class="set">Theater</span> a 12 m cinema
+      screen at 15 m. The size you leave it at is kept for next time.</li>
+    <li><b>Background.</b> Click a picture at the foot of the window to choose what is around you.
+      <span class="set">Midnight Blue</span>, <span class="set">Violet Tide</span>, <span class="set">Ember Glow</span>,
+      <span class="set">Teal Drift</span> and <span class="set">Silk Ribbon</span> are dark streaks of light all the way
+      round, dimmer behind the screen. <span class="set">Black</span> puts the screen in darkness, as in a cinema.</li>
+    <li><b>Passthrough</b>, the last picture, shows your room around the screen through the headset's cameras, so
+      you can see your desk and keyboard. Over Quest Link, passthrough needs <b>Developer Runtime
+      Features</b> and <b>Passthrough over Meta Quest Link</b> turned on in the Meta Horizon Link app
+      (Settings &gt; Beta); without them the window says so and the surround stays black.</li>
+    <li><b>Finishing.</b> <span class="btn">End VR Preview</span>, at the foot of the controls window and on the
+      preview while the headset is off, closes the session, frees the graphics memory it used and puts the
+      preview back on the view it had. Choosing another view ends it too, after a second or two.</li>
+    <li><b>During a job</b> the headset session ends at once (nothing may slow a job) and the preview
+      says it's paused. It comes back when the job is done; put the headset back on.</li>
+  </ul>
+
+  <h4 id="views-quest-divergence">The divergence readout</h4>
+  <p>Under the controls the window shows the screen's size and how far away it is, and the most
+     <b>positive parallax</b> (depth behind the screen) your eyes can follow on it. A point far behind
+     the screen is drawn with its two pictures apart, the right one to the right; the further behind, the
+     further apart. Once they are further apart <i>on the screen</i> than your eyes are (your
+     <b>IPD</b>, about 63 mm), your eyes have to turn outward to fuse them, which they never do in real
+     life. That is <b>divergence</b>: it strains, then the picture splits in two.</p>
+  <p>The limit is your IPD as a share of the screen's width, so it shrinks as the screen grows: about
+     10% of the width on a 27-inch monitor, 4.4% on a 65-inch TV, and only 0.5% on a 12 m cinema screen.
+     The same clip that looks comfortable on a TV can split on a big screen. The readout gives the limit
+     as a percentage and in pixels of the frame, and how many millimetres one pixel is on the screen.
+     The headset measures your IPD (set by its lens spacing); until it has, 63 mm is assumed and
+     the readout says so.</p>
+  <p>In Splatting a second line weighs this clip against it. The farthest the 3D can go behind the
+     screen is where the depth map is black, at Convergence &times; Disparity (Depth Strength) &divide; 10
+     percent of the width (Convergence 0.5 and Disparity 30 make 1.5%), at the frame shown when they are
+     keyframed. It is <b>comfortable</b> (green) up to 80% of the limit, <b>close</b> (amber) up to the
+     limit, and the eyes <b>diverge</b> (red) past it. To pull the background in, lower Disparity (Depth
+     Strength), or lower Convergence to move the whole scene forward; or master a separate version for
+     big screens. It is the worst case: if the clip's depth map never reaches black, its background is
+     nearer than this.</p>
+  <div class="note"><b>Judge at the size it will be watched</b><span>Set the screen to where the film will
+     be seen (a TV for home viewing, Theater for a cinema) before you judge depth. The headset's screen is
+     drawn at a real size and distance, so parallax looks as it will there.</span></div>
 </section>
 
 <!-- ======================================================================== -->
@@ -419,6 +512,9 @@
       black is far. DepthCrafter makes them.</td></tr>
     <tr><td><b>Disparity</b></td><td>How far the two eyes' pictures are shifted apart: the strength of the
       3D.</td></tr>
+    <tr><td><b>Divergence</b></td><td>The eyes turning outward to fuse a point drawn further apart on the
+      screen than the eyes are. It strains and splits the picture; the bigger the screen, the sooner it
+      happens (<a href="#views-quest-divergence">Appendix D</a>).</td></tr>
     <tr><td><b>DNxHR</b></td><td>A video format made for editing that keeps the picture visually
       lossless. Very large files.</td></tr>
     <tr><td><b>Dual Eye</b></td><td>Building both eyes from your video, the shift split between them,
@@ -533,6 +629,8 @@
   addEventListener("scroll", f, { passive: true }); f();
   b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
 })();</script>
+<script src="manual.js"></script>
+<script src="glass.js"></script>
 <script src="search_index.js"></script>
 <script src="search.js"></script>
 </body>

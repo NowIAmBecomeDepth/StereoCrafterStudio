@@ -34,11 +34,18 @@ RowLayout {
         implicitHeight: Theme.rowHeight
         text: String(spin.value)
         horizontalAlignment: Text.AlignHCenter
-        color: Theme.fg
+        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         validator: IntValidator { bottom: spin.from; top: spin.to }
-        background: Rectangle { radius: 6; color: Theme.field; border.width: 1; border.color: field.activeFocus ? Theme.accent : Theme.border }
+        background: Rectangle {
+            radius: Theme.liquid ? Math.min(Theme.innerRadius, height / 2) : 6
+            // under Liquid Glass: frosted glass, always readable (the "field" glass below)
+            color: fieldGlass.visible ? "transparent" : Theme.field
+            border.width: 1
+            border.color: field.activeFocus ? Theme.accent : Theme.border
+            LiquidGlass { id: fieldGlass; z: -1; variant: "field"; radius: parent.radius; hoverable: false }
+        }
         // Left or Enter: written (clamped), and the field shows the setting
         // again. Not only on editingFinished: the validator calls an empty
         // field or a number below `from` unfinished, so that never came and

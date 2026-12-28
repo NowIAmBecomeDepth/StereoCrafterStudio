@@ -76,6 +76,7 @@ dependencies = [
     "triton-windows>=3.6.0.post25",
     "ttkthemes>=3.3.0",
     "customtkinter>=6.0.0",
+    "pyopenxr>=1.1.6501",
 ]
 
 [project.optional-dependencies]

@@ -115,7 +115,15 @@ bar = named("titleBar")[0]
 bar.setProperty("visible", True); bar.setProperty("height", 32)       # the custom caption, offscreen
 stage = named("stage")[0]
 host = named("toastHost")[0]
-chip = named("titleChapterChip")[0]
+chip = named("titleChapterChip")[0]           # gone from the caption (2026-12-14): the project popout has it
+picker = popup("projectPicker")
+def chapter_pick():
+    """The project popout open, and its Chapter for every stage drop-down."""
+    if not picker.property("opened"):
+        bar.centerClicked.emit(); pump(0.8)
+    return next((d for d in named("projectChapterPick") if d.isVisible()), None)
+def close_picker():
+    QMetaObject.invokeMethod(picker, "close"); pump(0.5)
 sp, dc, ip, mg = objs["Splatting"], objs["DepthCrafter"], objs["Inpainting"], objs["Merging"]
 pump(0.6)
 
@@ -147,28 +155,18 @@ texts = {c: (picker_of(c).property("displayText") if picker_of(c) else None) for
 check("every stage's picker reads Whole project", all(t == "Whole project" for t in texts.values()), list(texts.values()))
 check("Splatting's paths are the flat folders", norm(sp._map.value("input_depth_maps")).endswith("LaCasa/depth")
       and norm(sp._map.value("output_splatted")).endswith("LaCasa/splat"), sp._map.value("input_depth_maps"))
-check("the chip shows the common chapter", shown(chip) and chip.property("visible")
-      and bar.property("chipText") == "Whole project" == shell.property("commonChapter"), bar.property("chipText"))
-centre = named("titleCenter")[0]
-grab("chip", rect=(centre.mapToScene(QPointF(0, 0)).x() - 40, 0, centre.width() + chip.width() + 120, 34))
+check("no chapter chip in the caption any more", not chip.isVisible() and bar.property("chipText") == "")
+cp = chapter_pick()
+check("the project popout's Chapter for every stage shows the common chapter", cp is not None
+      and cp.property("displayText") == "Whole project" == shell.property("commonChapter"),
+      cp.property("displayText") if cp else "no drop-down")
 
-# the chip gives way in a narrow window, before the name does
-win.setWidth(560); pump(0.6)
-check("a narrow window: the chip hides, the name stays", not chip.isVisible() and centre.isVisible(),
-      (chip.isVisible(), win.width()))
-win.setWidth(1500); pump(0.6)
-check("...and it comes back", chip.isVisible())
-
-# ---- 2. the chip's popup, and Project Folders from it ----------------------------------------
-chip_popup = popup("chapterChipPopup")
-bar.chipClicked.emit(); pump(0.8)
-rows = [r for r in named("chapterChipRow") if r.isVisible()]
-check("the chip's popup lists the project's one entry, marked",
-      chip_popup.property("opened") and len(rows) == 1 and rows[0].property("current"), len(rows))
-grab("chip_popup", chip_popup.property("contentItem"), pad=16)
-btn = next(b for b in named("chipProjectFolders") if b.isVisible())
+# ---- 2. the project popout's chapter, and Project Folders from it ----------------------------
+check("...it lists the project's one entry", cp is not None and cp.property("count") == 1, cp.property("count") if cp else 0)
+grab("project_chapter", picker.property("contentItem"), pad=16)
+btn = next(b for b in named("projectFoldersButton") if b.isVisible())
 click(btn); pump(0.6)
-check("Project Folders… there opens the panel", panel.property("opened") and not chip_popup.property("opened"))
+check("Project Folders… there opens the panel", panel.property("opened") and not picker.property("opened"))
 prow = [r for r in named("projectFolderRow") if r.isVisible()]
 check("the panel lists five folders", len(prow) == 5, len(prow))
 counts = [next(c for c in walk(r) if c.objectName() == "projectFolderCount").property("text") for r in prow]
@@ -201,7 +199,10 @@ n, title, msg = toasts_during(lambda: switch(film))
 check("the chaptered project: one toast", n == 1 and title == "Project set" and msg.startswith("My Film:"), (n, msg))
 check("a stage there waits for a chapter", sp.property("needsChapter") and picker_of(sp).property("displayText") == "Pick a chapter",
       (sp.property("needsChapter"), picker_of(sp).property("displayText")))
-check("no common chapter: the chip hides", not chip.isVisible() and bar.property("chipText") == "", bar.property("chipText"))
+cp = chapter_pick()
+check("no common chapter: the project popout's drop-down asks for one", cp is not None
+      and cp.property("displayText") == "Pick a chapter", cp.property("displayText") if cp else "no drop-down")
+close_picker()
 check("no panel for a project that has its folders", not panel.property("visible"))
 show_stage(1)
 page = stage.property("pages").property(1).toQObject()
@@ -219,25 +220,27 @@ while sec is not None and not sec.metaObject().className().startswith("Section")
     sec = sec.parentItem()
 grab("pick_a_chapter", sec if sec is not None else spk, pad=8)
 
-# the chip popup moves every stage to one chapter
+# the project popout's drop-down moves every stage to one chapter
 n6 = next(c["num"] for c in shell.listChapters() if c["name"].startswith("Chapter 6"))
 shell.pickChapterForAll(-99); pump(0.2)                                    # an unknown key: nothing moves
 check("an unknown chapter moves nobody", sp.property("chapterNum") == -1)
 def pick6():
-    # the chip is hidden (no common chapter); its popup opens the same way from Main
-    QMetaObject.invokeMethod(chip_popup, "open"); pump(0.8)
-    grab("chip_popup_chapters", chip_popup.property("contentItem"), pad=16)
-    row = next(r for r in named("chapterChipRow") if r.isVisible() and r.property("modelData")["num"] == n6)
-    click(row)
+    cp = chapter_pick()
+    grab("project_chapters", picker.property("contentItem"), pad=16)
+    names = [c["name"] for c in shell.listChapters()]
+    cp.activated.emit(names.index(next(n for n in names if n.startswith("Chapter 6"))))
 n, title, msg = toasts_during(pick6)
 check("picking Chapter 6 there: one toast", n == 1 and title == "All stages on Chapter 6 - Six", (n, title))
 check("...every chaptered stage on it", all(c.property("chapterNum") == n6 for c in (dc, sp, ip, mg))
       and not sp.property("needsChapter"), [c.property("chapterNum") for c in (dc, sp, ip, mg)])
-check("...and the chip shows it", chip.isVisible() and bar.property("chipText") == "Chapter 6 - Six", bar.property("chipText"))
+check("...and the drop-down shows it", chapter_pick().property("displayText") == "Chapter 6 - Six"
+      and shell.property("commonChapter") == "Chapter 6 - Six", chapter_pick().property("displayText"))
+close_picker()
 n7 = next(c["num"] for c in shell.listChapters() if c["name"].startswith("Chapter 7"))
 sp.pickChapter(n7); pump(0.3)
-check("Splatting's own picker still overrides: the chip says Mixed", sp.property("chapterNum") == n7
-      and bar.property("chipText") == "Mixed", bar.property("chipText"))
+check("Splatting's own picker still overrides: the drop-down says Mixed", sp.property("chapterNum") == n7
+      and chapter_pick().property("displayText") == "Mixed", chapter_pick().property("displayText"))
+close_picker()
 shell.pickChapterForAll(n6); pump(0.3)
 
 # ---- 4. a field holding the other project's folder -------------------------------------------

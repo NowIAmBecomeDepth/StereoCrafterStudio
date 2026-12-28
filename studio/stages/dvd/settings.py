@@ -34,6 +34,9 @@ DEFAULTS: Dict[str, Any] = {
     "output_format": OUTPUT_FORMATS[0],     # core.vda.formats (user, 2026-11-13); the first: the maps as they were
     "move_to_finished": True,
     "use_tensorrt": False,          # the VAE on TensorRT (core.dvd.vae_trt; user, 2026-11-07)
+    # LightVAE Pro decodes (user, 2026-12-04; core/common/light_vae.py): the decode ~2.6x, a window ~30% quicker;
+    # the depth moves more than TensorRT's (edges, fine detail), so off by default
+    "use_lightvae": False,
 }
 DEFAULTS = _localize(DEFAULTS)
 

@@ -74,6 +74,12 @@ HELP: Dict[str, str] = {
                     "TensorRT installed "
                     "once (Settings > Studio > Models: NVIDIA TensorRT, Install); if anything goes wrong it says so "
                     "in the log and DVD runs the normal way.",
+    "use_lightvae": "Decodes DVD's depth with LightVAE Pro instead of Wan's own decoder: the decode about 2.6 times as "
+                    "fast, a whole clip about 25-30% quicker, in less graphics memory. With TensorRT on as well, "
+                    "TensorRT keeps the encode and Pro does the decode. The depth is NOT the same: on a test clip "
+                    "it moved about 2-3 10-bit codes on flat areas and much more along edges and in fine detail "
+                    "such as bare twigs (about 3 times TensorRT's difference) -- look at it in 3D before using it "
+                    "for finals. Needs LightVAE (Settings > Studio > Models); without it DVD decodes the normal way.",
     "normalise_mode": "Whole clip: one depth range for the whole clip, as DepthCrafter does -- a thing keeps its "
                       "depth however the rest of the shot changes. EMA (iw3's): the range follows the clip, "
                       "eased by EMA Decay and looking ahead EMA Buffer frames, so a long clip whose depth range "
@@ -146,6 +152,8 @@ class DvdController(QObject):
         self._map.valueChanged.connect(self._on_value_changed)
         from studio.clip_queue import ClipQueue
         self.queue = ClipQueue(STAGE, self._values, self)     # DepthCrafter's listing: the same keys
+        from studio import marker_mode
+        marker_mode.attach(self, STAGE, self.queue)      # Resolve marker colours (2026-12-05)
         QTimer.singleShot(0, self.queue.rescan)
 
         self._save_timer = QTimer(self)
@@ -304,9 +312,8 @@ class DvdController(QObject):
     @Property(str, notify=infoChanged)
     def progressCount(self):
         current = self._done + 1 if self._task else self._done
-        if self._total <= 1 or current <= 0:
-            return ""
-        return f"{min(current, self._total)} / {self._total}"
+        from studio import marker_run           # a colour's run: the whole run's count (2026-12-10)
+        return marker_run.count_text(self, current, self._total)
 
     @Slot(str)
     def _on_status(self, text):
@@ -353,21 +360,34 @@ class DvdController(QObject):
         if not picked:
             self.toast.emit("warning", "Process Selected", "Tick the clips to process in Upcoming Jobs first.")
             return
+        from studio import marker_run
+        if marker_run.intercept(self, picked, lambda p: self.start(p)):      # a marker colour: chapter by chapter (2026-12-05)
+            return
         self.start(picked)
 
     @Slot(str)
     def startClip(self, path: str) -> None:
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.startClip(p[0])):
+            return
         if path:
             self.start([path])
 
     @Slot(str)
     def testClip(self, path: str) -> None:
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.testClip(p[0]), test=True):
+            return
         if path:
             self.start([path], test=True)
 
     @Slot()
     def start(self, only=None, test: bool = False) -> None:
         """The batch -- or, from Upcoming Jobs, only the clips in `only`; `test`: a Test Render."""
+        if only is None and not test:
+            from studio import marker_run
+            if marker_run.intercept(self, None, lambda p: self.start(p)):      # a marker colour: chapter by chapter (2026-12-05)
+                return
         from studio.clip_queue import move_pending
         from studio.stages.depthcrafter.runner import InputError, discover_sources
         if project_memory.refuse_start(self) or move_pending(getattr(self, "queue", None), self.toast):
@@ -404,6 +424,8 @@ class DvdController(QObject):
             self._on_status("Ready")
             return
         self._test_run = bool(test)
+        from studio.stage_queue import note_clips     # what a stage queued behind this job takes (2026-12-28)
+        note_clips(self, [s["path"] for s in specs])
         self._runner = runner
         self._stop.clear()
         self._stop_now.clear()
@@ -482,6 +504,8 @@ class DvdController(QObject):
     @Slot()
     def stop(self) -> None:
         """Stop now: the clip running is cut off (its map isn't written; the old one stays)."""
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._thread is not None and self._thread.is_alive():
             logger.info("Stop requested: stopping now.")
             self._stop_now.set()
@@ -490,6 +514,8 @@ class DvdController(QObject):
 
     @Slot()
     def stopAfterClip(self) -> None:
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._thread is not None and self._thread.is_alive():
             logger.info("Stop requested: stopping after the current clip.")
             self._stop.set()
@@ -601,7 +627,9 @@ class DvdController(QObject):
                 self._last_good["input_dir_or_file_var"] = os.path.normpath(source)
                 self._maybe_leave_chapter()
                 self._save_timer.start()
-                self._on_status("Imported source clips from Scene Cut.")
+                unsure = project_memory.check_output(self)
+                self._on_status("Imported source clips from Scene Cut."
+                                + (" Pick its Output folder: the one set is a chapter's, or none." if unsure else ""))
         except Exception:
             logger.exception("Import from Scene Cut failed")
 
@@ -631,7 +659,8 @@ class DvdController(QObject):
 
     @Slot()
     def refreshChapters(self) -> None:
-        self._chapters = self._shell.listChapters()
+        from studio import marker_mode
+        self._chapters = marker_mode.stage_entries(self._shell)      # Resolve's marker colours first (2026-12-05)
         saved = self._shell.stageChapter(OWNER)
         nums = {c["num"] for c in self._chapters}
         self._chapter_num = saved.get("num", -1) if saved.get("num") in nums else -1
@@ -639,8 +668,14 @@ class DvdController(QObject):
             self._chapter_expected = self._shell.stagePaths(STAGE, self._chapter_num, saved.get("name", ""))
         self.chapterChanged.emit()
 
+    #: the folders a chapter fills (marker_mode reads it; pickChapter writes them itself)
+    _CHAPTER_FIELDS = (("input", "input_dir_or_file_var"), ("output", "output_dir"))
+
     @Slot(int)
     def pickChapter(self, num: int) -> None:
+        from studio import marker_mode
+        if marker_mode.pick(self, OWNER, num):      # a Resolve marker colour (2026-12-05)
+            return
         if num < 0:
             self._chapter_num = -1
             self._chapter_expected = {}

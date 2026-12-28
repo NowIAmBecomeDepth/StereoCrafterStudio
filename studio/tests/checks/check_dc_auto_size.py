@@ -133,7 +133,7 @@ stage = named("stage")[0]
 QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 0), Q_ARG("QVariant", True)); pump(0.8)
 dpage = stage.property("pages").property(0).toQObject()
 check("the page has the Auto Size switch",
-      any(c.property("text") == "Auto Size for the Loaded Clip" and c.property("key") == "auto_resolution_var"
+      any(c.property("text") == "Auto" and c.property("key") == "auto_resolution_var"
           for c in walk(dpage, [])))
 # nothing is built in (user, 2026-10-11): this temp config has no presets of its own
 check("nothing loaded: no columns, no note", dc.property("presets") == [] and dc.property("presetNote") == "",

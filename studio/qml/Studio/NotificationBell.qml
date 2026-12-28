@@ -42,6 +42,8 @@ Item {
         objectName: "bellButton"
         size: 34
         iconGlyph: Theme.icon.bell
+        tint: Theme.groundInk          // on the bare ground: the backdrop's ink under Liquid Glass
+        keyGlass: true                 // a round drop of the stage key's glass (user, 2026-12-14), as Settings
         onClicked: popup.opened ? popup.close() : popup.open()
         HoverTip { tip: root.unread > 0 ? root.unread + " new notification" + (root.unread === 1 ? "" : "s")
                                         : "Notifications: every message Studio has shown this session." }
@@ -61,7 +63,7 @@ Item {
         Text {
             id: badgeText
             anchors.centerIn: parent
-            text: root.unread > 99 ? "99+" : root.unread
+            text: Tr.t(root.unread > 99 ? "99+" : root.unread)
             color: Theme.accentFg
             font.family: Theme.bodyFont
             font.pixelSize: 9
@@ -80,30 +82,26 @@ Item {
         padding: 14
         modal: true
         focus: true
-        onVisibleChanged: Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
+        // clear glass at 95 % frost under Liquid Glass (user, 2026-12-03), as the theme popout
+        onVisibleChanged: {
+            Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
+            Theme.glassPopups = Math.max(0, Theme.glassPopups + (visible ? 1 : -1))
+        }
         onOpened: root.unread = 0
         Overlay.modal: Item {}
         transformOrigin: Popup.TopRight
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        enter: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
-                NumberAnimation { property: "scale"; from: 0.88; to: 1; duration: Theme.dur(300); easing.type: Easing.OutBack }
-            }
-        }
-        exit: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(140) }
-                NumberAnimation { property: "scale"; to: 0.94; duration: Theme.dur(140) }
-            }
-        }
+        enter: PopIn {}
+        exit: PopOut {}
         background: Rectangle {
-            PopupGrain { radius: 14 }
-            radius: 14
-            color: Theme.field
-            border.width: 1
+            PopupGrain { radius: 14; visible: !bellGlass.visible }
+            radius: bellGlass.visible ? 24 : 14
+            color: bellGlass.visible ? "transparent" : Theme.field
+            border.width: bellGlass.visible ? 0 : 1
             border.color: Theme.borderStrong
-            layer.enabled: true
+            LiquidGlass { id: bellGlass; objectName: "bellGlass"; z: -1; variant: "clear"; useWindow: true
+                          frostSet: 0.95; radius: parent.radius; margin: 10; hoverable: false; inkGuard: 0 }
+            layer.enabled: !bellGlass.visible
             layer.effect: MultiEffect {
                 shadowEnabled: true
                 shadowColor: "#000000"
@@ -121,8 +119,8 @@ Item {
                 id: head
                 Layout.fillWidth: true
                 Text {
-                    text: "NOTIFICATIONS"
-                    color: Theme.fg
+                    text: Tr.t("NOTIFICATIONS")
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.buttonFont
                     font.pixelSize: Theme.headingSize
                     font.weight: Font.Bold
@@ -162,7 +160,7 @@ Item {
                     width: ListView.view.width - 8
                     height: noteRow.implicitHeight + 16
                     radius: 10
-                    color: Theme.alpha(Theme.fg, 0.035)
+                    color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.035)
                     Rectangle {
                         x: 0; y: 8
                         width: 3; height: parent.height - 16; radius: 1.5
@@ -191,8 +189,8 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Text {
-                                    text: note.title
-                                    color: Theme.fg
+                                    text: Tr.t(note.title)
+                                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                     font.family: Theme.bodyFont
                                     font.pixelSize: Theme.bodySize
                                     font.weight: Font.DemiBold
@@ -200,8 +198,8 @@ Item {
                                     Layout.fillWidth: true
                                 }
                                 Text {
-                                    text: note.time
-                                    color: Theme.fgFaint
+                                    text: Tr.t(note.time)
+                                    color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                                     font.family: Theme.bodyFont
                                     font.pixelSize: Theme.smallSize
                                     font.features: { "tnum": 1 }
@@ -211,8 +209,8 @@ Item {
                             }
                             Text {
                                 visible: note.message !== ""
-                                text: note.message
-                                color: Theme.fgMuted
+                                text: Tr.t(note.message)
+                                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.smallSize + 1
                                 wrapMode: Text.WordWrap
@@ -226,8 +224,8 @@ Item {
             Text {
                 id: empty
                 visible: history.count === 0
-                text: "No notifications yet. Messages Studio shows -- a job finished, a folder set, a problem -- are kept here for the rest of the session."
-                color: Theme.fgFaint
+                text: Tr.t("No notifications yet. Messages Studio shows -- a job finished, a folder set, a problem -- are kept here for the rest of the session.")
+                color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
                 wrapMode: Text.WordWrap

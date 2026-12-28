@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Layouts
 import QtQuick.Shapes
 import Studio
@@ -28,27 +29,52 @@ Rectangle {
                     + (divider.height + 6 + body.implicitHeight + 2) * reveal
 
     radius: 12
-    color: Theme.panel
-    border.width: Theme.outlineWidth
+    // under Liquid Glass the section is the glass (below), with its own rim for an outline
+    // ...and see-through in the headset's controls, as Section
+    readonly property bool seeThrough: !!sec.Window.window && sec.Window.window.seeThrough === true
+    color: secGlass.visible ? "transparent" : seeThrough ? Theme.alpha(Theme.panel, 0.42) : Theme.panel
+    border.width: secGlass.visible ? 0 : Theme.outlineWidth
     border.color: Theme.outline
     Behavior on border.color { ColorAnimation { duration: Theme.dur(200) } }
-    clip: true
+    // clipped only while it folds (2026-12-03): open or shut, the floating card's shadow shows round it
+    clip: reveal > 0.001 && reveal < 0.999
+
+    // the ink this section's spot asks for under Liquid Glass (Theme.inkAt, as Section's; user, 2026-12-10: "splat settings not seeing darker colors too. check all section glass panes" -- with no
+    // localInk of its own its text took the theme's dark ink over a dark backdrop
+    readonly property string localInk: secGlass.visible && !secGlass.viaWindow
+        ? Theme.inkAt(secGlass.origin.x, secGlass.origin.y, sec.width, sec.height, secGlass.tint, secGlass.tintAmount, secGlass.target) : ""
+    LiquidGlass {                                               // none inside a popup
+        id: secGlass; z: -1; radius: sec.radius
+        margin: Theme.liquidLook.cardShadow !== undefined ? 16 : 0
+        shadowSet: Theme.liquidLook.cardShadow !== undefined ? Theme.liquidLook.cardShadow : -1
+        pressed: pull.active
+    }
+    // grab the glass and it gives a little, then springs back (GlassPull)
+    GlassPull { id: pull; glass: secGlass }
+    transform: Translate { x: pull.pullX; y: pull.pullY }
 
     Item {
         id: header
-        x: 14
+        x: Theme.sectionInset
         y: Theme.sectionPad - 2
-        width: parent.width - 28
+        width: parent.width - 2 * Theme.sectionInset
         height: 26
         Text {
+            objectName: "sectionTitle"
             anchors.verticalCenter: parent.verticalCenter
-            x: sec.centred ? (parent.width - width) / 2 - 12 : 0
-            text: Theme.headingText(sec.title)
-            color: Theme.fg
-            font.family: Theme.headingFont
-            font.pixelSize: Theme.headingSize
-            font.weight: Font.DemiBold
-            font.letterSpacing: 0.4
+            // centred, left, or (Liquid Glass) to the right, clear of the fold box / chevron there
+            x: sec.centred ? (parent.width - width) / 2 - 12
+             : Theme.sectionTitleRight ? parent.width - width - Theme.sectionTitleInset
+                                         - (box.visible ? box.width : vee.width + vee.anchors.rightMargin) - 10
+             : Theme.sectionTitleInset
+            text: Tr.t(Theme.headingText(sec.title))
+            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+            font.family: Theme.sectionTitleFont
+            font.pixelSize: Theme.sectionTitleSize
+            font.weight: Theme.sectionTitleWeight
+            font.letterSpacing: Theme.sectionTitleSpacing
+            font.variableAxes: Theme.sectionTitleAxes
+            font.capitalization: Theme.sectionTitleCaps ? Font.AllUppercase : Font.MixedCase
         }
         AnimCheck {
             id: box
@@ -74,7 +100,7 @@ Rectangle {
             rotation: sec.open ? 180 : 0
             Behavior on rotation { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.InOutCubic } }
             ShapePath {
-                strokeColor: headHover.hovered ? Theme.fg : Theme.fgMuted
+                strokeColor: headHover.hovered ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 strokeWidth: 2.2
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
@@ -97,18 +123,18 @@ Rectangle {
     }
     Rectangle {
         id: divider
-        x: 14
+        x: Theme.sectionInset
         y: header.y + header.height + 4
-        width: parent.width - 28
+        width: parent.width - 2 * Theme.sectionInset
         height: 1
         color: Theme.border
         opacity: sec.reveal
     }
     ColumnLayout {
         id: body
-        x: 14
+        x: Theme.sectionInset
         y: divider.y + divider.height + 6
-        width: parent.width - 28
+        width: parent.width - 2 * Theme.sectionInset
         spacing: Theme.rowGap
         opacity: sec.reveal
         visible: sec.reveal > 0.001

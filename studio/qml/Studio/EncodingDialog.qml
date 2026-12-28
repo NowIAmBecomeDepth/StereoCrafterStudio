@@ -34,22 +34,6 @@ Popup {
     component EBox: TextBox { store: dlg.st; owner: dlg.ctl; boxWidth: 90 }
     component EDrop: Dropdown { store: dlg.st; boxWidth: 190 }
     component ECheck: CheckField { store: dlg.st }
-    component PathPick: FieldRow {
-        id: pp
-        property string key
-        property bool file: false
-        labelWidth: 120
-        Layout.fillWidth: true
-        RowLayout {
-            width: parent.width
-            spacing: 8
-            TextBox { store: dlg.st; owner: dlg.ctl; key: pp.key; numeric: false; Layout.fillWidth: true }
-            AccentButton {
-                text: "Browse"; kind: "outline"
-                onClicked: dlg.browse(pp.key, pp.file)
-            }
-        }
-    }
     function help(k) { return dlg.ctl ? (dlg.ctl.help[k] || "") : "" }
 
     // Merge All's movie file and output folder
@@ -65,7 +49,7 @@ Popup {
     }
     function browse(key, file) {
         browseKey = key
-        picker.title = file ? "The movie file whose soundtrack goes in" : "Where Merge All writes the movie"
+        picker.title = Tr.t(file ? "The movie file whose soundtrack goes in" : "Where Merge All writes the movie")
         picker.allowFiles = !!file
         picker.open()
     }
@@ -77,7 +61,8 @@ Popup {
         enabled: dlg.mergeAll
     }
 
-    Overlay.modal: Rectangle { color: Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3) }
+    // no dimming under the glass: the glass shows the window as drawn and would sit in it like a hole
+    Overlay.modal: Rectangle { color: Theme.liquid && !Theme.calm ? "transparent" : Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3) }
     enter: Transition {
         ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
@@ -86,15 +71,7 @@ Popup {
     }
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(120) } }
 
-    background: Rectangle {
-        PopupGrain { radius: 14 }   // the window's film grain
-        radius: 14
-        color: Theme.field
-        border.width: 1
-        border.color: Theme.borderStrong
-        layer.enabled: true
-        layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 1.0; shadowOpacity: Theme.isDark ? 0.6 : 0.25; shadowVerticalOffset: 10 }
-    }
+    background: GlassPopupBack { shown: dlg.visible; glassName: "encodingGlass" }
 
     contentItem: ColumnLayout {
         spacing: 12
@@ -102,8 +79,8 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Text {
-                text: Theme.headingText("Encoding Settings")
-                color: Theme.fg
+                text: Tr.t(Theme.headingText("Encoding Settings"))
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.headingFont
                 font.pixelSize: Theme.headingSize
                 font.weight: Font.DemiBold
@@ -111,8 +88,8 @@ Popup {
             }
             Text {
                 visible: dlg.tab === 0
-                text: "Preset"
-                color: Theme.fgMuted
+                text: Tr.t("Preset")
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
             }
@@ -127,7 +104,7 @@ Popup {
             }
             Text {
                 visible: dlg.tab === 0
-                text: dlg.ctl && dlg.ctl.encodingPreset === "Custom" ? "Custom" : ""
+                text: Tr.t(dlg.ctl && dlg.ctl.encodingPreset === "Custom" ? "Custom" : "")
                 color: Theme.accentInk
                 font.family: Theme.bodyFont
                 font.pixelSize: 12
@@ -226,8 +203,8 @@ Popup {
                 Layout.alignment: Qt.AlignTop
                 spacing: Theme.rowGap
                 Text {
-                    text: Theme.headingText("NVENC")
-                    color: Theme.fgMuted
+                    text: Tr.t(Theme.headingText("NVENC"))
+                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.headingFont; font.pixelSize: 12; font.weight: Font.DemiBold
                 }
                 ECheck { key: dlg.k("nvenc_lookahead_enabled"); text: "Enable Lookahead"; help: dlg.help("encoding_nvenc_lookahead_enabled") }
@@ -247,8 +224,8 @@ Popup {
                 Layout.alignment: Qt.AlignTop
                 spacing: Theme.rowGap
                 Text {
-                    text: Theme.headingText("DNxHR")
-                    color: Theme.fgMuted
+                    text: Tr.t(Theme.headingText("DNxHR"))
+                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.headingFont; font.pixelSize: 12; font.weight: Font.DemiBold
                 }
                 ECheck { key: dlg.k("dnxhr_fullres_split"); text: "Enable DNxHR"; help: dlg.help("dnxhr_fullres_split_tooltip") }
@@ -270,8 +247,8 @@ Popup {
             Layout.fillWidth: true
             spacing: Theme.rowGap
             Text {
-                text: "How Merge All to One Video writes the whole movie. The clips' own encoding is on the Clips tab."
-                color: Theme.fgMuted
+                text: Tr.t("How Merge All to One Video writes the whole movie. The clips' own encoding is on the Clips tab.")
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.smallSize + 1
                 wrapMode: Text.Wrap
@@ -287,9 +264,9 @@ Popup {
                     label: "Layout"; labelWidth: 120; help: dlg.help("mergeall_layout")
                     Text {
                         objectName: "encMergeLayout"
-                        text: ((dlg.ctl && dlg.ctl.choices.mergeall_layout_of ? dlg.ctl.choices.mergeall_layout_of : {})
-                               [dlg.st ? String(dlg.st.output_format) : ""] || "Full SBS") + "  (Output Format)"
-                        color: Theme.fg
+                        text: Tr.t(((dlg.ctl && dlg.ctl.choices.mergeall_layout_of ? dlg.ctl.choices.mergeall_layout_of : {})
+                               [dlg.st ? String(dlg.st.output_format) : ""] || "Full SBS") + "  (Output Format)")
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont; font.pixelSize: 13
                     }
                 }
@@ -302,28 +279,31 @@ Popup {
                 FieldRow { label: "DNxHR Profile"; labelWidth: 120; enabled: mAll.dnx; help: dlg.help("dnxhr_profile"); EDrop { key: "mergeall_dnxhr_profile"; model: dlg.ctl ? dlg.ctl.choices.dnxhr_profile : [] } }
                 FieldRow { label: "Audio"; labelWidth: 120; help: dlg.help("mergeall_audio_codec"); EDrop { key: "mergeall_audio_codec"; model: dlg.ctl ? dlg.ctl.choices.mergeall_audio_codec || [] : [] } }
             }
-            // a plain Item round the two paths: the drop zones over them are declared in it, out of any
-            // layout -- declared in the column, the column managed an item that fills its parent by anchors
-            // (Qt: "undefined behavior"), and the warning failed every check's "no QML warnings"
-            Item {
+            // Merge All's movie and output folder as drop boxes (user, 2026-12-03); in a dialog: modal
+            RowLayout {
                 id: mAllPaths
+                objectName: "encMergePaths"
                 Layout.fillWidth: true
-                implicitHeight: mAllPathsCol.implicitHeight
-                ColumnLayout {
-                    id: mAllPathsCol
-                    width: parent.width
-                    spacing: Theme.rowGap
-                    PathPick { objectName: "encMergeAudio"; label: "Movie (sound)"; key: "mergeall_audio_file"; file: true; help: dlg.help("mergeall_audio_file") }
-                    PathPick { objectName: "encMergeOut"; label: "Output Folder"; key: "mergeall_output_folder"; help: dlg.help("mergeall_output_folder") }
+                spacing: 10
+                PathBox {
+                    objectName: "encMergeAudio"
+                    key: "mergeall_audio_file"; label: "Movie (sound)"
+                    modal: true; owner: dlg.ctl
+                    folder: false
+                    files: ["mkv", "mp4", "m2ts", "ts", "mov", "avi", "mka", "ac3", "eac3", "dts", "thd", "flac", "wav"]
+                    path: dlg.st ? String(dlg.st.mergeall_audio_file || "") : ""
+                    help: dlg.help("mergeall_audio_file")
+                    onPicked: (p) => { if (dlg.st) dlg.st.mergeall_audio_file = p }
+                    onBrowse: dlg.browse("mergeall_audio_file", true)
                 }
-                // drag and drop (user, 2026-10-25): the movie and the output folder
-                DropZones {
-                    over: mAllPaths
-                    modal: true
-                    store: dlg.st
-                    targets: [{ key: "mergeall_audio_file", label: "Movie (sound)",
-                                files: ["mkv", "mp4", "m2ts", "ts", "mov", "avi", "mka", "ac3", "eac3", "dts", "thd", "flac", "wav"] },
-                              { key: "mergeall_output_folder", label: "Output Folder", folder: true }]
+                PathBox {
+                    objectName: "encMergeOut"
+                    key: "mergeall_output_folder"; label: "Output Folder"
+                    modal: true; owner: dlg.ctl
+                    path: dlg.st ? String(dlg.st.mergeall_output_folder || "") : ""
+                    help: dlg.help("mergeall_output_folder")
+                    onPicked: (p) => { if (dlg.st) dlg.st.mergeall_output_folder = p }
+                    onBrowse: dlg.browse("mergeall_output_folder", false)
                 }
             }
         }

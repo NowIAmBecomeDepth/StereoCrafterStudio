@@ -154,6 +154,9 @@ class InpaintingController(QObject):
     importChanged = Signal()
     chapterChanged = Signal()
     encodingChanged = Signal()
+    #: the hi-res blend + encode's seconds a frame, as runs learned them (config/inpainting_eta.json, job_stats), by
+    #: hi-res size ("lowres": no blend) -- for the page's estimate (V1Estimate; user, 2026-12-14)
+    tailRatesChanged = Signal()
     toast = Signal(str, str, str)
     fieldRejected = Signal(str)
 
@@ -179,6 +182,8 @@ class InpaintingController(QObject):
         # Upcoming Jobs (user, 2026-10-10): the Lo-Res splats a Start would process
         from studio.clip_queue import ClipQueue
         self.queue = ClipQueue("inpainting", self._values, self)
+        from studio import marker_mode
+        marker_mode.attach(self, "inpainting", self.queue)      # Resolve marker colours (2026-12-05)
         QTimer.singleShot(0, self.queue.rescan)
 
         self._save_timer = QTimer(self)
@@ -190,6 +195,7 @@ class InpaintingController(QObject):
         self._status = "Ready"
         self._done = 0
         self._total = 0
+        self._tail_rates = self._read_tail_rates()
         self._stop_after = threading.Event()    # Stop After Clip
         self._clip = ["N/A"] * 5
         self._stop = threading.Event()
@@ -395,9 +401,8 @@ class InpaintingController(QObject):
     @Property(str, notify=infoChanged)
     def progressCount(self):
         current = self._done + 1 if self._busy else self._done
-        if self._total <= 1 or current <= 0:
-            return ""
-        return f"{min(current, self._total)} / {self._total}"
+        from studio import marker_run           # a colour's run: the whole run's count (2026-12-10)
+        return marker_run.count_text(self, current, self._total)
 
     @Slot(str)
     def _on_status(self, text):
@@ -431,28 +436,52 @@ class InpaintingController(QObject):
 
     @Slot()
     def start(self) -> None:
+        from studio import marker_run
+        if marker_run.intercept(self, None, lambda p: self._start(p)):      # a marker colour: chapter by chapter (2026-12-05)
+            return
         self._start(None)
 
     @Slot()
     def startSelected(self) -> None:
         """Process Selected (user, 2026-10-10): the clips ticked in Upcoming Jobs only."""
-        picked = self.queue.checked_paths()
+        # Show Finished's ticked rows too: back out of finished/ first (user, 2026-11-25; clip_queue.bring_back)
+        picked = self.queue.checked_paths(finished_too=True)
         if not picked:
             self.toast.emit("warning", "Process Selected", "Tick the clips to process in Upcoming Jobs first.")
+            return
+        picked = self._bring_back(picked)
+        if not picked:
+            return
+        from studio import marker_run
+        if marker_run.intercept(self, picked, lambda p: self._start(p)):      # a marker colour: chapter by chapter (2026-12-05)
             return
         logger.info("Process Selected: %d clip(s).", len(picked))
         self._start(picked)
 
+    def _bring_back(self, paths) -> list:
+        from studio.clip_queue import bring_back
+        if self._busy:
+            return []
+        return bring_back(self.queue, list(paths), self.toast) or []
+
     @Slot(str)
     def startClip(self, path: str) -> None:
-        """Upcoming Jobs' "Inpaint This Clip Now" (user, 2026-10-10)."""
-        if path:
-            self._start([path])
+        """Upcoming Jobs' "Inpaint This Clip Now" (user, 2026-10-10); a Show Finished row comes back out of
+        finished/ first (2026-11-25)."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.startClip(p[0])):
+            return
+        back = self._bring_back([path]) if path else []
+        if back:
+            self._start(back)
 
     @Slot(str)
     def testClip(self, path: str) -> None:
         """Upcoming Jobs' "Test Render" (user, 2026-10-15; studio.test_renders): the clip into
         <Output Folder>/Test Renders, nothing moved to finished/, not handed on."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.testClip(p[0]), test=True):
+            return
         if path:
             self._start([path], test=True)
 
@@ -513,6 +542,8 @@ class InpaintingController(QObject):
         self._stop_now.clear()
         self._stop_after.clear()
         self._busy = True
+        from studio.stage_queue import note_clips, waiting_clips     # what a stage queued behind this job takes (2026-12-28)
+        note_clips(self, [] if kwargs.get("single_clip_id") is not None else list(only) if only else waiting_clips(self.queue))
         self.queue.hold(True)           # the list stays as it is while the job runs
         self._done, self._total = 0, 0
         self._clip = ["N/A"] * 5
@@ -524,8 +555,10 @@ class InpaintingController(QObject):
         # engine's (the finished ones moved out of the input); a Single Clip ID run, one of them
         if stats is not None and kwargs.get("single_clip_id") is None:
             try:
+                from studio import marker_run   # a colour's run: its later chapters' clips too (2026-12-10)
                 stats.batch_begin("inpainting", self.queue.frames_of(
-                    list(only) if only else self.queue.clipPaths, int(kwargs.get("process_length", -1) or -1)))
+                    (list(only) if only else self.queue.clipPaths) + marker_run.later_paths(self),
+                    int(kwargs.get("process_length", -1) or -1)))
             except Exception:
                 logger.debug("No batch ETA for this run", exc_info=True)
 
@@ -571,6 +604,8 @@ class InpaintingController(QObject):
     def stop(self) -> None:
         """Stop now (audit #13, user 2026-09-29): the chunk being inpainted
         ends at its next denoising step. The page asked first."""
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._busy:
             self._stop_now.set()
             self._stop.set()
@@ -580,15 +615,34 @@ class InpaintingController(QObject):
     def stopAtChunk(self) -> None:
         """Stop after the chunk being inpainted: it is checkpointed, so the
         next Start on this clip carries on from there."""
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._busy:
             self._stop.set()
             self._on_status("Stopping after the current chunk...")
 
     @Slot(bool, object)
+    @staticmethod
+    def _read_tail_rates() -> Dict[str, float]:
+        try:
+            raw = settings_store.load("inpainting_eta").get("tail_seconds_per_frame", {})
+            return {str(k): float(v) for k, v in dict(raw).items() if float(v) > 0}
+        except Exception:
+            return {}
+
+    @Property("QVariantMap", notify=tailRatesChanged)
+    def tailRates(self):
+        return dict(self._tail_rates)
+
     def _on_finished(self, stopped, outcome=None):
         if not self._busy:
             return
         self._busy = False
+        # the run may have learned a rate (job_stats writes it as each clip is encoded): read again
+        rates = self._read_tail_rates()
+        if rates != self._tail_rates:
+            self._tail_rates = rates
+            self.tailRatesChanged.emit()
         self._thread = None
         self.queue.hold(False)          # the clips it moved to finished leave the list (save rescans)
         self._stop_after.clear()
@@ -685,7 +739,9 @@ class InpaintingController(QObject):
             if record.get("lowres") or record.get("hires"):
                 self._maybe_leave_chapter()
                 self._save_timer.start()
-                self._on_status("Imported blend folders from Splatting.")
+                unsure = project_memory.check_output(self)
+                self._on_status("Imported blend folders from Splatting."
+                                + (" Pick its Output folder: the one set is a chapter's, or none." if unsure else ""))
         except Exception:
             logger.exception("Import from Splatting failed")
 
@@ -715,7 +771,8 @@ class InpaintingController(QObject):
 
     @Slot()
     def refreshChapters(self) -> None:
-        self._chapters = self._shell.listChapters()
+        from studio import marker_mode
+        self._chapters = marker_mode.stage_entries(self._shell)      # Resolve's marker colours first (2026-12-05)
         saved = self._shell.stageChapter("inpainting")
         nums = {c["num"] for c in self._chapters}
         self._chapter_num = saved.get("num", -1) if saved.get("num") in nums else -1
@@ -725,6 +782,9 @@ class InpaintingController(QObject):
 
     @Slot(int)
     def pickChapter(self, num: int) -> None:
+        from studio import marker_mode
+        if marker_mode.pick(self, "inpainting", num):      # a Resolve marker colour (2026-12-05)
+            return
         if num < 0:
             self._chapter_num = -1
             self._chapter_expected = {}

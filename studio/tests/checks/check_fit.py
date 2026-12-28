@@ -1,6 +1,7 @@
 """v2 window fit: launch, segments on/off, stage switch, user size, Fit Window."""
 import os, sys, tempfile, hashlib, importlib.util
 from pathlib import Path
+os.environ.setdefault("STUDIO_NO_H3", "1")          # H3 as not set up: opens on DC (_fixtures.py)
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QPA_FONTDIR"] = "C:/Windows/Fonts"
 REPO = Path(__file__).resolve().parents[3]; sys.path.insert(0, str(REPO))
@@ -83,7 +84,7 @@ print("   header row needs", math.ceil(win.property("headerWidth")), flush=True)
 st.setProperty("process_as_segments_var", False); settle()
 QMetaObject.invokeMethod(win, "fitToContent"); settle(300)
 w, h = size()
-check("DepthCrafter fits v1-ish width (or the top row)", fit(790) == w, f"{w}x{h} (v1 787x737)")
+check("DepthCrafter fits the page's own width (or the top row)", fit(page(0).property("requiredWidth")) == w, f"{w}x{h} (v1 787x737)")
 check("height is the page's need", h == win.property("minimumHeight"), f"min {win.property('minimumHeight')}")
 check("no clipping", not audit(page(0)), str(audit(page(0))[:3]))
 
@@ -94,27 +95,27 @@ h_off = size()[1]
 st.setProperty("process_as_segments_var", True); settle(1200)
 w, h = size()
 bs = buttons(page(0))
-check("segments on: segment buttons shown", {"Re-Merge Segments", "Generate Seg Visuals"} <= set(names(bs)), str(names(bs)))
+# compact pages (user, 2026-12-21): the segment tools are rows of the foot's "..." menu, the options a drawer under the
+# card, so the window grows down, not sideways
+_foot = find(page(0), lambda c: c.objectName() == "actionBar")
+_more = _foot.property("moreActions"); _more = _more.toVariant() if hasattr(_more, "toVariant") else _more
+check("segments on: the segment tools in the foot's menu", [a.get("name") for a in _more if a.get("name") != "runThrough"] == ["dcRemerge", "dcVisuals"], str(_more))
 check("segments on: no overlapping buttons", not overlaps(bs), str(overlaps(bs)))
-start_y = next(b[2] for b in bs if b[0] == "Start"); seg_y = next(b[2] for b in bs if b[0] == "Re-Merge Segments")
-check("segment row is beneath Start", seg_y > start_y + 20, f"start y {start_y:.0f}, seg y {seg_y:.0f}")
-check("window grew by the row", h > h_off, f"{h_off} -> {h}")
-# (2026-10-10: Upcoming Jobs beside the columns -- the page asks for its own width)
 seg_w = page(0).property("requiredWidth")
-check("segments on widens for the third column", fit(seg_w) == w and seg_w > 1120, f"{w}x{h} (asks {seg_w}; v1 1067)")
+check("segments on doesn't widen the window", fit(seg_w) == w and seg_w < 1260, f"{w}x{h} (asks {seg_w})")
 check("no clipping, three columns", not audit(page(0)), str(audit(page(0))[:3]))
 st.setProperty("process_as_segments_var", False); settle(1200)
-check("segments off shrinks back", fit(790) == size()[0], str(size()))
+check("segments off shrinks back", fit(page(0).property("requiredWidth")) == size()[0], str(size()))
 
 show(2); settle()
 w, h = size()
-check("Inpainting fits", fit(850) == w, f"{w}x{h} (v1 787x789)")
+check("Inpainting fits", fit(page(2).property("requiredWidth")) == w, f"{w}x{h} (v1 787x789)")
 check("no clipping on Inpainting", not audit(page(2)), str(audit(page(2))[:3]))
 check("no overlapping buttons on Inpainting", not overlaps(buttons(page(2))), str(overlaps(buttons(page(2)))))
 show(0); settle()
-check("back on DepthCrafter re-fits", fit(790) == size()[0], str(size()))
+check("back on DepthCrafter re-fits", fit(page(0).property("requiredWidth")) == size()[0], str(size()))
 
-drag_w = int(fit(850)) + 40
+drag_w = int(fit(page(2).property("requiredWidth"))) + 40
 win.setProperty("width", drag_w); settle(300)
 check("a dragged size is the user's", win.property("userSized") is True)
 show(2); settle()
@@ -123,7 +124,7 @@ st.setProperty("process_as_segments_var", True); show(0); settle(1200)
 check("but grown to what the page needs", _Fit(max(int(fit(seg_w)), drag_w)) == size()[0], str(size()))
 st.setProperty("process_as_segments_var", False); settle(1200)
 QMetaObject.invokeMethod(win, "fitToContent"); settle(300)
-check("Fit Window to Content returns to the fit", fit(790) == size()[0] and not win.property("userSized"), str(size()))
+check("Fit Window to Content returns to the fit", fit(page(0).property("requiredWidth")) == size()[0] and not win.property("userSized"), str(size()))
 
 # audit 2026-09-28 (minor): a HEIGHT-only drag was never the user's -- only a
 # width change set userSized -- so the next stage switch snapped it back.

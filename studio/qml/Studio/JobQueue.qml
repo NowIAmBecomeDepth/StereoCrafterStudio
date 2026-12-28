@@ -27,6 +27,10 @@ Section {
     title: "Upcoming Jobs"
 
     property var pv: null                  // the stage's preview (jobClips, clipPaths, videoIndex, showClip)
+    // a stage with no preview can still let a click pick a row (Inpainting V2's estimate, user 2026-12-11):
+    // with pickRows on, the row clicked is pickedPath, highlighted as a preview's shown clip is
+    property bool pickRows: false
+    property string pickedPath: ""
     // the stage's controller: Process Selected runs its startSelected()
     property var ctl: null
     // A stage with no preview (DepthCrafter, Inpainting; user, 2026-10-10) hands its
@@ -41,6 +45,7 @@ Section {
     readonly property var paths: src ? src.clipPaths : []
     readonly property var frameCounts: src ? src.clipFrames : []
     readonly property var ratios: src && src.clipRatios !== undefined ? src.clipRatios : []
+    readonly property var sizes: src && src.clipSizes !== undefined ? src.clipSizes : []     // one panel's "WxH"
     readonly property var fxs: src ? src.clipFx : []
     // ...and the names (tester, 2026-11-18: `src.clips.findIndex` on every clip change read the whole Python
     // list again for EVERY element it looked at -- N x N: 9 s a clip at 1500 clips, minutes at 6400, and the
@@ -51,6 +56,28 @@ Section {
     property bool busy: false
     // a row's right-click menu: what the page offers ([] none), and the pick
     property var rowActions: []
+    // a rowActions entry with toggle: true is an on/off for the row (Inpainting V2's Reverse, 2026-11-28): its
+    // menu text is `text` while rowToggled(id, path) is false, `onText` while true
+    property var rowToggled: null
+    // a check before Process Selected starts the stage: beforeRun(go) calls go() when the run may start
+    // (Inpainting V2: a missing Fewer-Steps LoRA asked about first, 2026-11-28); null starts at once
+    property var beforeRun: null
+    // a click on a row's still plays the stage's input for that clip (user, 2026-11-25: Inpainting V2's Lo-Res
+    // splat; 2026-11-30: every list -- DepthCrafter's source, Splatting's depth map), its tip saying what...
+    property bool thumbPlays: false
+    property string thumbPlayLabel: "Play the clip"
+    // ...and once the clip's job is done, what it plays instead: the stage's result, as src.thumbPlay gives it
+    // (V2's inpaint, a depth map, a Lo-Res splat, a merge). "" = the input always.
+    property string thumbPlayDoneLabel: ""
+    // little icon buttons on each row, between the clip's name and its bar (user, 2026-11-25): the
+    // right-click menu's items one click away -- [{ id, glyph, tip }], id "play" (the row's clip in the
+    // PC's player), "explore" (Explorer with it selected) or a rowActions id (offered as the menu offers
+    // it: a whenDone one on a finished row, a "back" one only on a Show Finished row, none during a job).
+    // Shown only while the window is maximized or full screen, and only where the row has the room.
+    property var rowButtons: []
+    readonly property bool enlarged: !!Window.window && (Window.window.visibility === Window.Maximized
+                                                         || Window.window.visibility === Window.FullScreen)
+    function rowActionOf(id) { return rowActions.find(a => a.id === id) || null }
     signal rowAction(string id, string path)
 
     // "Send to <next stage>" (user, 2026-10-11; studio.send_on): a finished clip's
@@ -93,6 +120,17 @@ Section {
     }
     // Show Finished's rows (studio.clip_queue.archived_rows): dimmed, for a rerun only
     readonly property var archived: src && src.clipArchived !== undefined ? src.clipArchived : []
+    // Inpainting V2: its inpaint there already, from any session -- the row green as one done this run (2026-11-25)
+    // H3's list: a map made at 1x is there to upscale -- the row's 2x icon, and actions marked upscale (2026-12-23)
+    readonly property var upscales: src && src.clipUpscale !== undefined ? src.clipUpscale : []
+    function upscalePaths(path) { return backPaths(path).filter(p => !!upscales[paths.indexOf(p)]) }
+    function offers(a, row) {
+        return a.upscale ? row.canUpscale : row.archived ? !!a.back : (!a.whenDone || row.finished)
+    }
+    property string finishedTip: "Right-click one to rerun it in the stage before."
+    readonly property var made: src && src.clipMade !== undefined ? src.clipMade : []
+    // on a Resolve marker colour (marker_mode, 2026-12-05): each row's chapter, shown under its name
+    readonly property var rowChapters: src && src.clipChapters !== undefined ? src.clipChapters : []
     readonly property int archivedCount: archived.filter(a => !!a).length
     // the ticks (user, 2026-09-30): Process Selected, Move Selected to Finished
     readonly property var ticks: src ? src.checked : []
@@ -148,16 +186,24 @@ Section {
         ? passes.every((_p, i) => !passOn[i] || !!passDone[i]) : progress >= 1
     // the name part that the job's reports and the list share
     function keyOf(name) { return String(name).replace(/\.[^.\\/]+$/, "") }
+    // the clips the stage's run failed on (ctl.failedClips: Inpainting V2's, user 2026-12-14: "make the highlighted
+    // clip red instead of green when a clip fails"), by key; copied to a JS array before mapping (the Python list)
+    readonly property var failedKeys: {
+        const raw = ctl && ctl.failedClips !== undefined ? ctl.failedClips : []
+        const out = []
+        for (let i = 0; i < raw.length; i++) out.push(keyOf(String(raw[i]).split(/[\\/]/).pop()))
+        return out
+    }
     readonly property int rowHeight: 52       // room for the clip's still (user, 2026-09-27)
     // a row with badges besides the sidecar's: a line for them under the name (user, 2026-10-17)
     readonly property int fxLineHeight: 16
-    function fxUnder(fx) { return !!fx && (!!fx[0] || !!fx[1] || !!fx[2] || !!fx[4] || !!fx[5] || !!fx[6] || !!fx[7] || !!fx[8] || !!fx[9]) }
+    function fxUnder(fx) { return !!fx && fxOrder.some(f => f.kind !== "sidecar" && !!fx[f.flag]) }     // any badge but the sidecar's
     // the row numbers' column: as wide as the list's biggest number
     TextMetrics {
         id: numberMetrics
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize + 1
-        text: String(Math.max(9, queue.clipNames.length)).replace(/./g, "0")
+        text: Tr.t(String(Math.max(9, queue.clipNames.length)).replace(/./g, "0"))
     }
     // each row's bar: a set width, the name takes the rest
     readonly property real barWidth: Math.max(40, Math.min(110, (list.width - 8) * 0.22))
@@ -168,12 +214,13 @@ Section {
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize
         font.weight: Font.DemiBold
-        text: "L:"
+        text: Tr.t("L:")
     }
-    // the clip count on the heading line (user, 2026-09-27). In a narrow list (Splatting's, any stage at the
-    // window's smallest) the heading line ran past the box's right edge (tester carlobs, 2026-11-18): there
-    // Refresh and Show Finished are icons (their tips say the words) and the count gives way, with "...".
-    readonly property bool narrowHead: width < 560
+    // the clip count on the heading line (user, 2026-09-27), giving way with "..." in a narrow list (tester carlobs,
+    // 2026-11-18); Refresh and Show Finished beside it are icons, their tips say the words (every width: 2026-12-21)
+    // One heading line (user, 2026-12-21, the Depth Map and Inpainting pages): Select there instead of the tick bar,
+    // which comes up once a clip is ticked; no Batch Progress line (the Progress foot has the batch's count)
+    property bool compactHead: false
     headerRight: [
         Text {
             objectName: "queueClipCount"
@@ -182,29 +229,31 @@ Section {
             Layout.preferredWidth: implicitWidth
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignRight
-            text: queue.clipNames.length
+            // cut to a letter or two beside Select: not at all (the foot's estimate has the count)
+            opacity: queue.compactHead && width < implicitWidth * 0.8 ? 0 : 1
+            text: Tr.t(queue.clipNames.length
                   ? (queue.clipNames.length - queue.archivedCount) + " clips"
                     + (queue.archivedCount ? "  ·  " + queue.archivedCount + " finished" : "")
-                    + (queue.picked ? "  ·  " + queue.picked + " selected" : "") : ""
-            color: Theme.fgFaint
+                    + (queue.picked ? "  ·  " + queue.picked + " selected" : "") : "")
+            color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize
         },
+        IconButton {
+            objectName: "queueSelect"
+            visible: queue.compactHead && !queue.busy && !!queue.src && queue.clipNames.length > 0 && queue.picked === 0
+            iconGlyph: Theme.icon.multiSelect
+            size: 24
+            enabled: !queue.moving
+            onClicked: queue.src.checkAll()
+            HoverTip { tip: "Select All: ticks every clip in the list, and shows what to do with them: Process Selected, Move to Finished. "
+                            + "Tick a clip's own box for just that one; Shift+click ticks a run of them." }
+        },
         // Refresh (a tester, 2026-11-02): the input folders read again -- clips added from
         // outside Studio show up without changing a folder setting first. Every stage's list.
-        AccentButton {
-            objectName: "queueRefresh"
-            visible: !!queue.src && !queue.narrowHead
-            text: "Refresh"
-            kind: "ghost"
-            implicitHeight: 22
-            enabled: !queue.busy && !queue.moving
-            onClicked: queue.src.rescan()
-            HoverTip { tip: "Reads the input folders again, so clips added or removed outside Studio show up in the list." }
-        },
         IconButton {
             objectName: "queueRefreshIcon"
-            visible: !!queue.src && queue.narrowHead
+            visible: !!queue.src
             iconGlyph: Theme.icon.refresh
             size: 24
             enabled: !queue.busy && !queue.moving
@@ -213,27 +262,16 @@ Section {
         },
         // Show Finished (user, 2026-10-31): with Resume on, a finished clip leaves the list; this
         // lists those in finished/ again, dimmed, so one can be sent back to the stage before
-        AccentButton {
-            objectName: "queueShowFinished"
-            visible: !!queue.src && !!queue.src.canShowFinished && !queue.narrowHead
-            text: queue.src && queue.src.showFinished ? "Hide Finished" : "Show Finished"
-            kind: "ghost"
-            implicitHeight: 22
-            enabled: !queue.busy && !queue.moving
-            onClicked: queue.src.setShowFinished(!queue.src.showFinished)
-            HoverTip { tip: "Lists the clips this stage has finished and Resume moved into its 'finished' folders, dimmed. "
-                            + "Right-click one to rerun it in the stage before; they are never processed or moved from here." }
-        },
         IconButton {
             objectName: "queueShowFinishedIcon"
-            visible: !!queue.src && !!queue.src.canShowFinished && queue.narrowHead
+            visible: !!queue.src && !!queue.src.canShowFinished
             iconGlyph: Theme.icon.view
             size: 24
             enabled: !queue.busy && !queue.moving
             onClicked: queue.src.setShowFinished(!queue.src.showFinished)
             HoverTip { tip: (queue.src && queue.src.showFinished ? "Hide Finished" : "Show Finished")
                             + ": the clips this stage has finished and Resume moved into its 'finished' folders, dimmed. "
-                            + "Right-click one to rerun it in the stage before." }
+                            + queue.finishedTip }
         }
     ]
     // Takes the room the rail has left rather than asking for its own: the
@@ -241,7 +279,11 @@ Section {
     // the rail had 18 px to spare. So its implicit height is fixed -- the
     // heading, the counter and one row -- and the list fills whatever height
     // the layout gives the box (Layout.fillHeight).
-    readonly property real fixedPart: 2 * Theme.sectionPad + 58
+    readonly property real headRowHeight: 26
+    readonly property real fixedPart: 2 * Theme.sectionPad + 36 + (compactHead ? 0 : headRowHeight + spacing)
+    // the compact lists' line shows only with a clip ticked
+    readonly property bool ticksOn: !busy && !!src && clipNames.length > 0 && (!compactHead || picked > 0)
+    readonly property real tickPart: compactHead && ticksOn ? headRowHeight + spacing : 0
     // one whole row at least -- the tallest one: a row with its badge line under the name is
     // fxLineHeight taller (user, 2026-10-24: in a squeezed Splatting list it was cut off)
     readonly property bool anyFxUnder: { for (let i = 0; i < fxs.length; i++) if (fxUnder(fxs[i])) return true; return false }
@@ -249,12 +291,16 @@ Section {
     // the room the rows have: the box less its heading, counter and tick bar. Short of one whole
     // row the list and its legend step aside -- the heading and counter stay -- rather than show
     // a row cut off at the bottom; the legend shows only where it fits under a whole row.
-    readonly property real listRoom: height - fixedPart - (tickBar.visible ? tickBar.height + spacing : 0)
+    readonly property real listRoom: height - fixedPart - tickPart
     readonly property bool listFits: listRoom >= minList
     // ...plus the tick bar when it shows: without it a short page (Merging at its minimum height) squeezed
     // the list below one row and the row spilled out of the box (user, 2026-10-10: "the alignment is off").
-    implicitHeight: fixedPart + minList + (tickBar.visible ? tickBar.height + spacing : 0)
+    implicitHeight: fixedPart + minList + tickPart
     Layout.fillHeight: true
+    // Clipped only when squeezed below its own content (user, 2026-12-05: "the shadow on the bottom of clip list
+    // on all except merging gets cut off" -- the pages clipped the whole card, and its floating shadow lies in the
+    // glass's margin outside the card). The rows scroll inside the list's own clip either way.
+    clip: height < implicitHeight - 0.5
 
     // the clips it has finished this run, by keyOf
     property var done: ({})
@@ -262,8 +308,20 @@ Section {
     // the clips the job has actually worked on: at the start, clipName still
     // names whatever the preview held, and that clip is not done by being left
     property var worked: ({})
+    // a marker colour's run, chapter by chapter (ClipQueue.chainActive / chainBase / chainTotal; user, 2026-12-05):
+    // the rows done in its earlier chapters stay done, and the count is the whole run's
+    readonly property bool inChain: !!src && src.chainActive === true && src.chainBase > 0
+    function chainCount(t) {
+        if (!src || !(src.chainTotal > 0)) return t
+        const m = String(t || "").match(/^\s*(\d+)\s*\/\s*(\d+)/)
+        // the stages' own counts are the whole run's already (marker_run.count_text, 2026-12-10)
+        return m && Number(m[2]) !== src.chainTotal ? (src.chainBase + Number(m[1])) + " / " + src.chainTotal : t
+    }
     onBusyChanged: {
-        if (busy) { done = ({}); worked = ({}); lastRunning = "" }
+        if (busy && !inChain) {
+            done = ({}); worked = ({}); lastRunning = ""
+            if (src && src.chainActive !== true && src.chainTotal > 0) src.clearChain()   // an ordinary run: its own count
+        }
         batchKey = pathsKey       // the clips the batch ran over (held while it runs)
         batchPaths = paths.slice()
         countStale = false
@@ -359,24 +417,29 @@ Section {
         { kind: "edited", flag: 4, name: "fxDepthEdited", label: "Depth map edited in the Depth Map Editor" },
         { kind: "vda", flag: 8, name: "fxVda", label: "Depth map from Video Depth Anything" },     // user, 2026-10-25
         { kind: "dvd", flag: 9, name: "fxDvd", label: "Depth map from DVD" },                      // user, 2026-11-07
+        { kind: "h3", flag: 13, name: "fxH3", label: "Depth map from H3" },                        // 2026-12-22
+        { kind: "blend", flag: 12, name: "fxBlend", label: "Depth map blended from two" },         // user, 2026-12-21
         { kind: "text", flag: 5, name: "fxTextMask", label: "Detect Text mask saved" },
         { kind: "keyframe", flag: 0, name: "fxKeyframe", label: "Keyframes" },
         { kind: "break", flag: 1, name: "fxFrameBreak", label: "Frame Break" },
         { kind: "pop", flag: 2, name: "fxPopBoost", label: "Pop Out Boost" },
         { kind: "particles", flag: 6, name: "fxParticles", label: "Rain" },      // was "Particles (rain)" (user, 2026-10-10)
-        { kind: "erased", flag: 7, name: "fxErased", label: "Object removed (Erase from Clip)" }   // user, 2026-10-16
+        { kind: "erased", flag: 7, name: "fxErased", label: "Object removed (Erase from Clip)" },  // user, 2026-10-16
+        { kind: "v2", flag: 10, name: "fxV2", label: "Inpainted by Inpainting V2" },              // user, 2026-11-25
+        { kind: "reverse", flag: 11, name: "fxReverse", label: "Inpainted in reverse, from the last frame to the first" }  // user, 2026-11-28
     ]
-    // which the legend names (Merging only ever shows the sidecar); [] hides it
+    // which the legend names, in its order (down each column); [] hides it
     property var legendKinds: []
-    readonly property var legendItems: fxOrder.filter(f => legendKinds.indexOf(f.kind) >= 0)
+    readonly property var legendItems: legendKinds.map(k => fxOrder.find(f => f.kind === k)).filter(f => !!f)
     readonly property var legendText: ({ sidecar: "Sidecar", edited: "Depth edited", text: "Detect Text",
                                          keyframe: "Keyframes", "break": "Frame Break", pop: "Pop Out Boost",
-                                         particles: "Rain", erased: "Object removed", vda: "VDA map", dvd: "DVD map" })
+                                         particles: "Rain", erased: "Object removed", vda: "VDA map", dvd: "DVD map", h3: "H3 map", blend: "Blended map",
+                                         v2: "Inpainting V2", reverse: "Reverse" })
 
     component FxIcon: Item {
         id: fxIcon
         property string kind: ""
-        width: kind === "vda" || kind === "dvd" ? vdaPill.width : kind === "text" || kind === "break" ? 14 : kind === "sidecar" ? 11 : 12
+        width: vdaPill.visible ? vdaPill.width : kind === "text" || kind === "break" ? 14 : kind === "sidecar" ? 11 : 12
         height: 12
         // a sidecar: a page with its corner folded down
         Item {
@@ -387,11 +450,11 @@ Section {
                 width: 9; height: 12; radius: 1.5
                 color: "transparent"
                 border.width: 1.2
-                border.color: Theme.fgMuted
-                Rectangle { x: 2.5; y: 4.5; width: 4; height: 1.2; color: Theme.fgMuted }
-                Rectangle { x: 2.5; y: 7.2; width: 4; height: 1.2; color: Theme.fgMuted }
+                border.color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                Rectangle { x: 2.5; y: 4.5; width: 4; height: 1.2; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
+                Rectangle { x: 2.5; y: 7.2; width: 4; height: 1.2; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
             }
-            Rectangle { x: 7; y: 0; width: 3; height: 3; color: Theme.fgMuted; radius: 0.5 }
+            Rectangle { x: 7; y: 0; width: 3; height: 3; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); radius: 0.5 }
         }
         // the depth map is an edit from the Depth Map Editor: a pencil, in the accent ink
         Icon {
@@ -401,29 +464,13 @@ Section {
             size: 11
             color: Theme.accentInk
         }
-        // a Video Depth Anything map (user, 2026-10-25): "VDA" in a pill, in the accent ink -- the pill as
-        // wide as the letters' ink plus an even margin, and the ink centred in it (centring the text box left
-        // the glyphs' own side bearings as a gap on the right; user: "too much of a gap"). A DVD map's the
-        // same, "DVD" (user, 2026-11-07) -- fxIcon.kind, not parent.kind: TextMetrics isn't an Item, so its
-        // "parent" was the row's, and every DVD pill read "VDA" (user, 2026-11-07).
-        TextMetrics { id: vdaInk; text: fxIcon.kind === "dvd" ? "DVD" : "VDA"; font.family: Theme.buttonFont; font.pixelSize: 7; font.weight: Font.Bold }
-        Rectangle {
+        // a Video Depth Anything map (user, 2026-10-25): "VDA" in a pill, in the accent ink; a DVD map's the same (user,
+        // 2026-11-07); V2: an Inpainting V2 clip; REV: one Inpainting V2 runs in reverse (2026-11-28)
+        TagPill {
             id: vdaPill
-            visible: parent.kind === "vda" || parent.kind === "dvd"
+            visible: text !== ""
             anchors.centerIn: parent
-            width: Math.round(vdaInk.tightBoundingRect.width) + 6; height: 11; radius: 5.5
-            color: "transparent"
-            border.width: 1.2
-            border.color: Theme.accentInk
-            Text {
-                // + 1: drawn, the 7 px letters sit a pixel left of where their metrics put them (measured)
-                x: (parent.width - vdaInk.tightBoundingRect.width) / 2 - vdaInk.tightBoundingRect.x + 1
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: 0.5
-                text: vdaInk.text
-                color: Theme.accentInk
-                font: vdaInk.font
-            }
+            text: ({ vda: "VDA", dvd: "DVD", h3: "H3", blend: "BLEND", v2: "V2", reverse: "REV" })[fxIcon.kind] || ""
         }
         // Detect Text saved a mask: a caption box with a T in it
         Rectangle {
@@ -436,7 +483,7 @@ Section {
             Text {
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: 0.5
-                text: "T"
+                text: Tr.t("T")
                 color: Theme.accentInk
                 font.family: Theme.buttonFont
                 font.pixelSize: 8
@@ -457,7 +504,7 @@ Section {
             width: 14; height: 10; radius: 1.5
             color: "transparent"
             border.width: 1.2
-            border.color: Theme.fgMuted
+            border.color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             Rectangle { x: 0; y: 0; width: parent.width; height: 2.5; color: Theme.accentInk }
             Rectangle { x: 0; y: parent.height - 2.5; width: parent.width; height: 2.5; color: Theme.accentInk }
         }
@@ -506,89 +553,106 @@ Section {
         }
     }
 
+    // One line of icons over the rows (user, 2026-12-21: "clean up these functions in the clip lists with icons instead
+    // of full text"; it was the Batch Progress line and a line of four text buttons). Idle: a tick box in line with the
+    // rows' own -- all, or none -- then what to do with the ticked ones; during a job: the batch's count in their place.
+    // Its height comes from fixedPart / listRoom.
     RowLayout {
+        id: headRow
+        visible: !queue.compactHead || queue.ticksOn
         Layout.fillWidth: true
+        Layout.preferredHeight: queue.headRowHeight
+        Layout.maximumHeight: queue.headRowHeight
         spacing: 8
+        RowLayout {
+            id: tickBar
+            objectName: "queueTickBar"
+            visible: queue.ticksOn
+            spacing: 4
+            Layout.leftMargin: 10               // the rows' own margin
+            AnimCheck {
+                id: tickAll
+                objectName: "queueSelectAll"
+                readonly property int total: queue.clipNames.length - queue.archivedCount
+                checkable: false
+                checked: total > 0 && queue.picked >= total
+                enabled: !queue.moving && total > 0
+                onClicked: queue.picked > 0 ? queue.src.checkNone() : queue.src.checkAll()
+                // some, not all: a dash
+                Rectangle {
+                    objectName: "queueSomeTicked"
+                    x: 5; anchors.verticalCenter: parent.verticalCenter
+                    width: 10; height: 2; radius: 1
+                    visible: queue.picked > 0 && !tickAll.checked
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                }
+                HoverTip { tip: queue.picked > 0 ? "Deselect All: unticks every clip." : "Select All: ticks every clip in the list." }
+            }
+            IconButton {
+                objectName: "queueProcessSelected"
+                Layout.leftMargin: 4
+                iconGlyph: Theme.icon.bolt
+                size: 26; glyphSize: 15
+                enabled: !!queue.ctl && !queue.moving && queue.picked > 0
+                opacity: enabled ? 1 : Theme.dim(0.35)
+                onClicked: queue.beforeRun ? queue.beforeRun(() => queue.ctl.startSelected()) : queue.ctl.startSelected()
+                HoverTip { tip: "Process Selected: runs the batch on the ticked clips only, with the settings as they are. "
+                                + "Start still runs every clip." }
+            }
+            IconButton {
+                objectName: "queueMoveFinished"
+                iconGlyph: Theme.icon.toFolder
+                size: 26; glyphSize: 15
+                enabled: !queue.moving && queue.picked > 0
+                opacity: enabled ? 1 : Theme.dim(0.35)
+                onClicked: queue.src.moveCheckedToFinished()
+                HoverTip { tip: "Move to Finished: moves the ticked clips, and the files that go with each, into the 'finished' "
+                                + "folders now, without processing them. They leave the list; Restore Finished brings them back." }
+            }
+            Text {
+                objectName: "queueTickCount"
+                visible: queue.moving || queue.compactHead
+                text: Tr.t(queue.moving ? "Moving..." : queue.picked + " selected")
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                font.family: Theme.bodyFont
+                font.pixelSize: Theme.smallSize
+            }
+        }
         Text {
-            text: "Batch Progress:"
-            color: Theme.fgMuted
+            visible: !queue.compactHead && queue.busy
+            text: Tr.t("Batch Progress:")
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
             HoverTip { tip: queue.countHelp }
         }
+        // the last run's count stays up after it (user, 2026-10-05); no run yet: nothing to see
         Text {
             objectName: "queueBatchProgress"
-            text: queue.countStale ? "—" : (queue.countText || "—")
-            color: Theme.fg
+            visible: !queue.compactHead
+            opacity: text === "—" || text === "N/A" ? 0 : 1
+            text: Tr.t(queue.countStale && !(queue.src && queue.src.chainTotal > 0) ? "—" : (queue.chainCount(queue.countText) || "—"))
+            color: queue.busy ? Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                              : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
-            font.pixelSize: Theme.bodySize
+            font.pixelSize: queue.busy ? Theme.bodySize : Theme.smallSize
             font.features: { "tnum": 1 }
+            HoverTip { tip: queue.countHelp }
         }
         Item { Layout.fillWidth: true }
         // what the bars are, its P over their left ends (user, 2026-09-27):
         // a row's bar ends 10 px in from the row, the row 8 px in from the list
         Text {
             objectName: "queueProgressLabel"
-            text: "Progress"
-            color: Theme.fgMuted
+            visible: !queue.compactHead
+            text: Tr.t("Progress")
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize
             Layout.preferredWidth: queue.passColumnWidth + 18
             horizontalAlignment: Text.AlignLeft
             HoverTip { tip: queue.passes.length ? "H is the full-resolution pass, L the low-resolution one: each fills as the job renders that pass, full once done."
                                                    : "Each clip's bar fills as the job works on it: full once done." }
-        }
-    }
-
-    // what to do with ticked clips (user, 2026-09-30). Idle only; it wraps to
-    // a second line in a narrow column (Splatting's), and takes its height
-    // from the list, never from the page's budget (fixedPart).
-    Flow {
-        id: tickBar
-        objectName: "queueTickBar"
-        Layout.fillWidth: true
-        // at most the list's inner width, so it wraps (2026-10-10: the layout gave it its
-        // one-line width, and in a 330 px list the buttons ran out of the box)
-        Layout.preferredWidth: 0
-        Layout.minimumWidth: 0
-        Layout.maximumWidth: queue.width - 28
-        visible: !queue.busy && !!queue.src && queue.clipNames.length > 0
-        spacing: 6
-        AccentButton {
-            objectName: "queueSelectAll"
-            text: "Select All"
-            kind: "ghost"
-            implicitHeight: 24
-            enabled: !queue.moving && queue.picked < queue.clipNames.length
-            onClicked: queue.src.checkAll()
-            HoverTip { tip: "Ticks every clip in the list." }
-        }
-        AccentButton {
-            objectName: "queueSelectNone"
-            text: "Deselect All"
-            kind: "ghost"
-            implicitHeight: 24
-            enabled: !queue.moving && queue.picked > 0
-            onClicked: queue.src.checkNone()
-        }
-        AccentButton {
-            objectName: "queueProcessSelected"
-            text: "Process Selected"
-            kind: "outline"
-            implicitHeight: 24
-            enabled: !!queue.ctl && !queue.moving && queue.picked > 0
-            onClicked: queue.ctl.startSelected()
-            HoverTip { tip: "Runs the batch on the ticked clips only, with the settings as they are. Start still runs every clip." }
-        }
-        AccentButton {
-            objectName: "queueMoveFinished"
-            text: queue.moving ? "Moving..." : "Move to Finished"
-            kind: "ghost"
-            implicitHeight: 24
-            enabled: !queue.moving && queue.picked > 0
-            onClicked: queue.src.moveCheckedToFinished()
-            HoverTip { tip: "Moves the ticked clips, and the files that go with each, into the 'finished' folders now, "
-                            + "without processing them. They leave the list; Restore Finished brings them back." }
         }
     }
 
@@ -681,19 +745,24 @@ Section {
             radius: 8
             readonly property string path: queue.paths.length > index ? queue.paths[index] : ""
             // the clip the preview shows
-            readonly property bool selected: !queue.busy && path !== "" && queue.shownPath === path
+            readonly property bool selected: !queue.busy && path !== ""
+                                             && (queue.shownPath === path || (queue.pickRows && queue.pickedPath === path))
             readonly property bool current: (queue.running !== "" && queue.keyOf(modelData) === queue.keyOf(queue.running))
                                             || (queue.busy && !!queue.jobOf(queue.keyOf(modelData)))
             // finished this run: a light green of its own (user, 2026-10-05), until
             // the next run starts (queue.done is cleared then)
-            readonly property bool finished: !current && (!!queue.done[queue.keyOf(modelData)]
+            readonly property bool finished: !current && !failed && (!!queue.done[queue.keyOf(modelData)] || !!queue.made[index]
                                                           || queue.jobsDone.indexOf(queue.keyOf(modelData)) >= 0)
             // Show Finished's: Resume moved it into finished/ (user, 2026-10-31)
             readonly property bool archived: !!queue.archived[index]
+            readonly property bool canUpscale: !!queue.upscales[index]
+            // the run failed on it (out of VRAM, say): red, not the finished green (user, 2026-12-14)
+            readonly property bool failed: !current && queue.failedKeys.indexOf(queue.keyOf(modelData)) >= 0
             color: current ? Theme.alpha(Theme.accent, 0.16)
+                 : failed ? Theme.alpha(Theme.danger, 0.20)
                  : finished ? Theme.alpha(Theme.success, 0.16)
                  : selected ? Theme.alpha(Theme.accent, 0.12)
-                 : rowHover.hovered && !queue.busy ? Theme.hover : Theme.alpha(Theme.fg, 0.04)
+                 : rowHover.hovered && !queue.busy ? Theme.hover : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.04)
             border.width: selected || current ? 1 : 0
             border.color: Theme.alpha(Theme.accent, 0.6)
 
@@ -715,6 +784,7 @@ Section {
             }
 
             RowLayout {
+                id: rowLay
                 anchors.fill: parent
                 anchors.leftMargin: 10
                 anchors.rightMargin: 10
@@ -749,8 +819,8 @@ Section {
                 // wide enough for the list's biggest number so the stills line up
                 Text {
                     objectName: "jobQueueNumber"
-                    text: String(row.index + 1)
-                    color: row.current ? Theme.fg : Theme.fgMuted
+                    text: Tr.t(String(row.index + 1))
+                    color: row.current ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize + 1
                     font.features: { "tnum": 1 }
@@ -764,7 +834,7 @@ Section {
                     Layout.preferredWidth: 64
                     Layout.preferredHeight: 36
                     radius: 4
-                    color: Theme.alpha(Theme.fg, 0.06)
+                    color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.06)
                     border.width: row.current ? 1 : 0
                     border.color: Theme.accent
                     clip: true
@@ -780,16 +850,76 @@ Section {
                         opacity: status === Image.Ready ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: Theme.dur(200) } }
                     }
+                    // the still plays its clip (queue.thumbPlays; user, 2026-11-25, Inpainting V2's Lo-Res splat):
+                    // hovered, the whole still dims and an accent play icon shows over it; a click opens it in the
+                    // PC's player. During a job too -- playing is only a look. Its press is its own: the row's
+                    // click (load into the preview) doesn't fire under it.
+                    // built only where it's wanted: no hidden play icon in the other stages' rows
+                    Loader {
+                        id: thumbPlayLoader
+                        anchors.fill: parent
+                        active: queue.thumbPlays
+                        sourceComponent: Component {
+                            MouseArea {
+                                id: thumbPlay
+                                objectName: "jobQueueThumbPlay"
+                                anchors.fill: parent
+                                visible: row.path !== ""
+                                enabled: !Theme.modalOpen
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton
+                                // the stage's input before the clip's job, its result once that's there
+                                // (thumbPlayDoneLabel; V2's inpaint, user 2026-11-25; every stage 2026-11-30) --
+                                // looked up while hovered only (a folder listing; never one per row), so a clip that
+                                // finished a moment ago plays its result at once
+                                function pick() {
+                                    const p = queue.src && queue.src.thumbPlay ? queue.src.thumbPlay(row.path) : null
+                                    if (!p) return { path: row.path, result: false }
+                                    const res = queue.thumbPlayDoneLabel !== "" && p.done
+                                    return { path: (res ? p.result : p.input) || row.path, result: res }
+                                }
+                                readonly property var play: containsMouse ? pick() : ({ path: row.path, result: false })
+                                readonly property string playPath: play.path
+                                readonly property bool playsResult: play.result
+                                onClicked: {
+                                    const why = Shell.openFile(pick().path)
+                                    if (why) Theme.toast("warning", "Couldn't open it", why)
+                                }
+                                Rectangle {
+                                    objectName: "jobQueueThumbDim"
+                                    anchors.fill: parent
+                                    radius: 4
+                                    color: Qt.rgba(0, 0, 0, thumbPlay.containsMouse ? (thumbPlay.pressed ? 0.62 : 0.5) : 0)
+                                    Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
+                                }
+                                Icon {
+                                    objectName: "jobQueueThumbPlayIcon"
+                                    anchors.centerIn: parent
+                                    anchors.horizontalCenterOffset: 1
+                                    glyph: Theme.icon.play
+                                    size: 16
+                                    color: Theme.accent
+                                    opacity: thumbPlay.containsMouse ? 1 : 0
+                                    Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
+                                }
+                                HoverTip { tip: (thumbPlay.playsResult ? queue.thumbPlayDoneLabel : queue.thumbPlayLabel)
+                                                + "\n" + thumbPlay.playPath.replace(/\//g, "\\") }
+                            }
+                        }
+                    }
                 }
                 // the name, its frame count under it (user, 2026-09-27)
                 ColumnLayout {
+                    id: nameCol
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignVCenter
                     spacing: 0
                     Text {
+                        id: nameText
                         objectName: "jobQueueName"
-                        text: queue.shortName(row.modelData) + (row.archived ? "  (finished)" : "")
-                        color: row.archived ? Theme.fgMuted : Theme.fg
+                        text: Tr.t(queue.shortName(row.modelData) + (row.archived && !row.canUpscale ? "  (finished)" : ""))
+                        color: row.archived ? Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.bodySize
                         elide: Text.ElideMiddle
@@ -801,9 +931,11 @@ Section {
                         readonly property int n: queue.frameCounts.length > row.index ? queue.frameCounts[row.index] : 0
                         // the clip's shape beside its length (user, 2026-10-11)
                         readonly property string shape: queue.ratios.length > row.index ? (queue.ratios[row.index] || "") : ""
-                        visible: n > 0
-                        text: n + " frames" + (shape ? "  ·  " + shape : "")
-                        color: Theme.fgFaint
+                        readonly property string chapter: queue.rowChapters.length > row.index ? (queue.rowChapters[row.index] || "") : ""
+                        visible: n > 0 || chapter !== ""
+                        text: Tr.t([n > 0 ? n + " frames" : "", shape, chapter].filter(t => t).join("  ·  "))
+                        elide: Text.ElideRight
+                        color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.smallSize
                         font.features: { "tnum": 1 }
@@ -812,6 +944,7 @@ Section {
                     // the Special FX this clip's sidecar uses (Splatting: jobClips.clipFx), as little badges, on
                     // their own line under the name (user, 2026-10-17); the sidecar's stays by the bars
                     Row {
+                        id: fxUnderRow
                         objectName: "jobQueueFxUnder"
                         HoverHandler { id: fxUnderHover }
                         spacing: 5
@@ -830,8 +963,51 @@ Section {
                         }
                     }
                 }
+                // its map can go up to 2x: one click does it (user, 2026-12-23), at any window size
+                Loader {
+                    id: upLoader
+                    active: row.canUpscale
+                    visible: active
+                    Layout.alignment: Qt.AlignVCenter
+                    sourceComponent: AbstractButton {
+                        id: upButton
+                        objectName: "jobQueueUpscale"
+                        implicitWidth: 32; implicitHeight: 28
+                        hoverEnabled: true
+                        enabled: !queue.busy && !queue.moving && !Theme.modalOpen
+                        opacity: enabled ? 1 : 0.4
+                        onClicked: queue.rowAction("up2x", row.path)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        background: Item {
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 28; height: 20; radius: 10
+                                color: Theme.alpha(Theme.accent, upButton.pressed ? 0.42 : upButton.hovered ? 0.3 : 0.14)
+                                border.width: 1.2
+                                border.color: Theme.accentInk
+                                Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
+                            }
+                        }
+                        contentItem: Text {
+                            text: Tr.t("2x")
+                            color: Theme.accentInk
+                            font.family: Theme.buttonFont
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        HoverTip {
+                            readonly property int many: upButton.hovered ? queue.upscalePaths(row.path).length : 1
+                            tip: (many > 1 ? "Upscale " + many + " Selected Maps to 2x" : "Upscale Map to 2x")
+                                 + ": doubles the finished depth map's size, using the clip's picture for the edges, "
+                                 + "and replaces the old map. The depth isn't made again."
+                        }
+                    }
+                }
                 // the sidecar's badge, beside the bars
                 Row {
+                    id: sideFx
                     objectName: "jobQueueFx"
                     // over a badge, only the badge's tip shows (not the clip name's too)
                     HoverHandler { id: fxHover }
@@ -850,20 +1026,45 @@ Section {
                         }
                     }
                 }
-                ShimmerBar {
-                    objectName: "jobQueueBar"
+                ColumnLayout {
+                    id: barCol
                     visible: queue.passes.length === 0
                     // a set width: the name takes the rest of the row
                     Layout.preferredWidth: queue.barWidth
-                    implicitHeight: 6
-                    value: queue.progressOf(row.modelData)
-                    tint: Theme.listFill
-                    track: Theme.listTrack
-                    shimmer: false
+                    Layout.maximumWidth: queue.barWidth
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 5
+                    // an inpainter's clip: its low-res splat's size, one eye's (user, 2026-12-22: "the resolution of the low
+                    // res splat it will be inpainting") -- over the bar: the name's column is too narrow for it
+                    Text {
+                        id: sizeText
+                        objectName: "jobQueueSize"
+                        text: Tr.t(queue.src && queue.src.showSizes === true && queue.sizes.length > row.index ? (queue.sizes[row.index] || "") : "")
+                        visible: text !== ""
+                        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                        font.family: Theme.bodyFont
+                        font.pixelSize: Theme.smallSize
+                        font.features: { "tnum": 1 }
+                        horizontalAlignment: Text.AlignRight
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 8
+                        Layout.fillWidth: true
+                    }
+                    ShimmerBar {
+                        id: rowBar
+                        objectName: "jobQueueBar"
+                        Layout.fillWidth: true
+                        implicitHeight: 6
+                        value: queue.progressOf(row.modelData)
+                        tint: row.failed ? Theme.danger : Theme.listFill
+                        track: Theme.listTrack
+                        shimmer: false
+                    }
                 }
                 // one bar per pass, its letter before it; a pass the job
                 // doesn't run is faded
                 ColumnLayout {
+                    id: passCol
                     objectName: "jobQueuePasses"
                     visible: queue.passes.length > 0
                     Layout.preferredWidth: queue.passColumnWidth
@@ -880,8 +1081,8 @@ Section {
                             spacing: 4
                             opacity: queue.passOn[index] ? 1 : 0.35
                             Text {
-                                text: passRow.modelData + ":"
-                                color: Theme.fgMuted
+                                text: Tr.t(passRow.modelData + ":")
+                                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.smallSize
                                 font.weight: Font.DemiBold
@@ -900,11 +1101,72 @@ Section {
                     }
                 }
             }
-            HoverHandler { id: rowHover; enabled: !queue.busy && !Theme.modalOpen; cursorShape: queue.pv ? Qt.PointingHandCursor : Qt.ArrowCursor }
+            // the row's icon buttons (queue.rowButtons), centred in the gap between the end of the name
+            // (or the line under it, whichever is longer) and the start of the badge / bar; built only
+            // while the window is enlarged, and shown only where that gap holds them
+            Loader {
+                id: rowButtonsLoader
+                active: queue.enlarged && queue.rowButtons.length > 0 && row.path !== ""
+                readonly property real nameEnd: rowLay.x + nameCol.x + Math.max(nameText.paintedWidth,
+                    frames.visible ? frames.paintedWidth : 0, fxUnderRow.visible ? fxUnderRow.width : 0)
+                readonly property real barStart: rowLay.x + (upLoader.visible ? upLoader.x : sideFx.visible ? sideFx.x : barCol.visible ? barCol.x : passCol.x)
+                readonly property bool fits: !!item && barStart - nameEnd >= item.implicitWidth + 32
+                x: Math.round((nameEnd + barStart - width) / 2)
+                anchors.verticalCenter: parent.verticalCenter
+                visible: fits
+                sourceComponent: Row {
+                    objectName: "jobQueueRowButtons"
+                    spacing: 2
+                    // over the buttons, only a button's tip shows (not the row's too)
+                    readonly property bool hovered: buttonsHover.hovered
+                    HoverHandler { id: buttonsHover }
+                    Repeater {
+                        model: queue.rowButtons
+                        IconButton {
+                            id: rb
+                            required property var modelData
+                            // play / explore: the row's own clip, any time (only a look); else a menu act
+                            readonly property bool direct: modelData.id === "play" || modelData.id === "explore"
+                            readonly property var act: direct ? null : queue.rowActionOf(modelData.id)
+                            // offered as the right-click menu offers it
+                            readonly property bool offered: direct || (act !== null && queue.offers(act, row))
+                            readonly property int many: act && act.back ? queue.backPaths(row.path).length : 1
+                            objectName: "jobQueueRowButton_" + modelData.id
+                            visible: offered
+                            enabled: !Theme.modalOpen && !queue.moving && (direct || !queue.busy)
+                            opacity: enabled ? 1 : 0.35
+                            size: 28
+                            iconGlyph: modelData.glyph
+                            tint: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                            onClicked: {
+                                let why = ""
+                                if (modelData.id === "play") why = Shell.openFile(row.path)
+                                else if (modelData.id === "explore") why = Shell.revealFile(row.path)
+                                else queue.rowAction(modelData.id, row.path)
+                                if (why) Theme.toast("warning", modelData.id === "play" ? "Couldn't open it"
+                                                                                        : "Couldn't open Explorer", why)
+                            }
+                            HoverTip {
+                                tip: (rb.many > 1 ? rb.modelData.tip.replace(/^Rerun /, "Rerun " + rb.many + " Selected ")
+                                                  : rb.modelData.tip)
+                                     + (rb.direct ? "\n" + row.path.replace(/\//g, "\\") : "")
+                            }
+                        }
+                    }
+                }
+            }
+            HoverHandler { id: rowHover; enabled: !queue.busy && !Theme.modalOpen; cursorShape: queue.pv || queue.pickRows ? Qt.PointingHandCursor : Qt.ArrowCursor }
             TapHandler {
                 enabled: !queue.busy && !!queue.pv && !Theme.modalOpen && !row.archived     // not in the preview's list
                 acceptedModifiers: Qt.NoModifier
                 onTapped: queue.pv.showClip(row.path)
+            }
+            // ...or, with no preview, picks the row (pickRows)
+            TapHandler {
+                objectName: "jobQueueRowPick"
+                enabled: queue.pickRows && !queue.pv && !queue.busy && !Theme.modalOpen && row.path !== "" && !row.archived
+                acceptedModifiers: Qt.NoModifier
+                onTapped: queue.pickedPath = queue.pickedPath === row.path ? "" : row.path     // again: the whole list (2026-12-21)
             }
             // Shift+click on the row ticks a run too, as on its box
             TapHandler {
@@ -926,16 +1188,27 @@ Section {
                     // others ticked, a rerun takes them all and says how many (user, 2026-10-31)
                     const many = queue.backPaths(row.path).length
                     rowMenu.actions = queue.rowActions
-                        .filter(a => row.archived ? !!a.back : (!a.whenDone || row.finished))
+                        .filter(a => queue.offers(a, row))
+                        .map(a => a.upscale && queue.upscalePaths(row.path).length > 1
+                             ? Object.assign({}, a, { text: a.manyText.replace("%1", queue.upscalePaths(row.path).length) }) : a)
                         .map(a => a.back && many > 1
                              ? Object.assign({}, a, { text: a.text.replace(/^Rerun /, "Rerun " + many + " Selected ") }) : a)
+                        .map(a => a.toggle && queue.rowToggled && queue.rowToggled(a.id, row.path)
+                             ? Object.assign({}, a, { text: a.onText || a.text }) : a)
+                        // ...and, on a ticked row with others ticked, for all of them (as Rerun)
+                        .map(a => a.toggle && many > 1
+                             ? Object.assign({}, a, { text: a.text.replace("This Clip", many + " Selected Clips") }) : a)
                     rowMenu.plays = queue.src.playables(row.path)
                     rowMenu.explores = queue.src.explorables ? queue.src.explorables(row.path) : []
                     if (rowMenu.actions.length || rowMenu.plays.length || rowMenu.explores.length) rowMenu.popup()
                 }
             }
             HoverTip {
-                tip: fxHover.hovered || fxUnderHover.hovered ? "" : queue.busy ? row.modelData
+                // not over the still's play area either: it has its own tip (user, 2026-11-28: two tips stacked)
+                tip: fxHover.hovered || fxUnderHover.hovered
+                     || (thumbPlayLoader.item && thumbPlayLoader.item.containsMouse)
+                     || (upLoader.item && upLoader.item.hovered)
+                     || (rowButtonsLoader.item && rowButtonsLoader.visible && rowButtonsLoader.item.hovered) ? "" : queue.busy ? row.modelData
                      : row.modelData + (queue.pv ? "\nClick to load it into the preview." : "")
                        + (queue.rowActions.length ? (queue.pv ? " Right-click for more." : "\nRight-click for more.") : "")
             }
@@ -943,9 +1216,11 @@ Section {
 
         Text {
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - 16)
+            wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
             visible: list.count === 0
-            text: "The clips appear here once the input folders are set."
-            color: Theme.fgFaint
+            text: Tr.t("The clips appear here once the input folders are set.")
+            color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize + 1
         }
@@ -1015,8 +1290,9 @@ Section {
         }
     }
 
-    // what the badges on the rows mean (user, 2026-10-03); wraps in a narrow column
-    Flow {
+    // what the badges on the rows mean (user, 2026-10-03), in up to three lined-up columns filled downwards: the badges
+    // centred on one line, the names starting on another (user, 2026-12-22: "organize these so they're more neatly placed")
+    Row {
         id: legend
         objectName: "jobQueueLegend"
         Layout.fillWidth: true
@@ -1025,20 +1301,69 @@ Section {
         Layout.maximumWidth: queue.width - 28
         visible: queue.legendItems.length > 0 && list.count > 0 && queue.listFits
                  && queue.listRoom - implicitHeight - queue.spacing >= queue.minList
-        spacing: 12
+        readonly property real room: queue.width - 28
+        // the badge's width, near enough to choose the columns by (a pill's follows its font)
+        readonly property var badgeW: ({ vda: 26, dvd: 26, blend: 36, v2: 19, reverse: 26 })
+        function widthIn(cols) {            // of all the columns, without the gaps between them
+            const all = queue.legendItems, rows = Math.ceil(all.length / cols)
+            let sum = 0
+            for (let i = 0; i < all.length; i += rows) {
+                const col = all.slice(i, i + rows)
+                sum += Math.max(...col.map(f => badgeW[f.kind] || 14)) + 6
+                       + Math.max(...col.map(f => legendFont.advanceWidth(Tr.t(queue.legendText[f.kind] || ""))))
+            }
+            return sum
+        }
+        readonly property int columns: {
+            void legendFont.font.family; void legendFont.font.pixelSize      // a new font: measured again
+            for (let c = Math.min(3, queue.legendItems.length); c > 1; c--)
+                if (widthIn(c) + (c - 1) * 12 <= room) return c
+            return 1
+        }
+        readonly property int perColumn: Math.max(1, Math.ceil(queue.legendItems.length / columns))
+        spacing: columns < 2 ? 0 : Math.max(12, Math.min(28, Math.floor((room - widthIn(columns)) / (columns - 1))))
+        FontMetrics { id: legendFont; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize }
         Repeater {
-            model: queue.legendItems
-            Row {
-                required property var modelData
-                objectName: "jobQueueLegendItem"
-                spacing: 5
-                FxIcon { kind: parent.modelData.kind; anchors.verticalCenter: parent.verticalCenter }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: queue.legendText[parent.modelData.kind] || ""
-                    color: Theme.fgFaint
-                    font.family: Theme.bodyFont
-                    font.pixelSize: Theme.smallSize
+            model: Math.ceil(queue.legendItems.length / legend.perColumn)
+            Column {
+                id: legendColumn
+                required property int index
+                property real slot: 0       // the widest badge in this column
+                function measure() {
+                    let w = 0
+                    for (let i = 0; i < legendRows.count; i++) {
+                        const it = legendRows.itemAt(i)
+                        if (it) w = Math.max(w, it.badgeWidth)
+                    }
+                    slot = w
+                }
+                spacing: 6
+                Repeater {
+                    id: legendRows
+                    model: queue.legendItems.slice(legendColumn.index * legend.perColumn, (legendColumn.index + 1) * legend.perColumn)
+                    onItemAdded: legendColumn.measure()
+                    onItemRemoved: legendColumn.measure()
+                    Row {
+                        required property var modelData
+                        readonly property real badgeWidth: badge.width
+                        onBadgeWidthChanged: legendColumn.measure()
+                        objectName: "jobQueueLegendItem"
+                        spacing: 6
+                        Item {
+                            width: legendColumn.slot
+                            height: badge.height
+                            anchors.verticalCenter: parent.verticalCenter
+                            FxIcon { id: badge; objectName: "jobQueueLegendBadge"; kind: modelData.kind; anchors.centerIn: parent }
+                        }
+                        Text {
+                            objectName: "jobQueueLegendName"
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Tr.t(queue.legendText[parent.modelData.kind] || "")
+                            color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+                            font.family: Theme.bodyFont
+                            font.pixelSize: Theme.smallSize
+                        }
+                    }
                 }
             }
         }

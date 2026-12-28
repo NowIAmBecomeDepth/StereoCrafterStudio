@@ -47,12 +47,16 @@ def pump(sec):
         QCoreApplication.processEvents(QEventLoop.AllEvents, 10); time.sleep(0.005)
 pump(1.0)
 
-def shortcuts(seq):
+def shortcuts(seq, pages_only=False):
     return [o for o in win.findChildren(QObject)
-            if o.metaObject().className().startswith("QQuickShortcut") and str(o.property("sequence")) == seq]
+            if o.metaObject().className().startswith("QQuickShortcut") and str(o.property("sequence")) == seq
+            and (not pages_only or o.objectName().startswith("clip"))]
 for seq, want in (("Up", -1), ("Down", 1)):
     found = shortcuts(seq)
-    check(f"{seq}: a shortcut on Splatting's and on Merging's page", len(found) == 2, str(len(found)))
+    # the pages' own two, plus each stage's full preview window's (fullClipUp/DownShortcut), which step too
+    pages = shortcuts(seq, pages_only=True)
+    check(f"{seq}: a shortcut on Splatting's and on Merging's page", len(pages) == 2,
+          f"{len(pages)} ({[o.objectName() for o in found]})")
     for s in found:
         navs.clear()
         QMetaObject.invokeMethod(s, "activated"); pump(0.2)

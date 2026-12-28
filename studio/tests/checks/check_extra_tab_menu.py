@@ -121,7 +121,7 @@ move(dm_tab); pump(1.3)
 rows = [r for r in find_all(root, lambda c: c.objectName() == "tabMenuItem") if r.isVisible()]
 names = [str(r.property("modelData")) for r in sorted(rows, key=lambda r: r.mapToScene(QPointF(0, 0)).y())]
 # Blend only on the user's own copy (it isn't released)
-_dm = ["DepthCrafter", "VDA", "DVD"] + (["Blend"] if os.path.isfile("studio/qml/Studio/BlendPage.qml") else [])
+_dm = ["DepthCrafter"] + (["H3"] if "H3" in objs else []) + ["VDA", "DVD"] + (["Blend"] if os.path.isfile("studio/qml/Studio/BlendPage.qml") else [])
 check("hovering Depth Map drops down " + ", ".join(_dm), menu.property("opened") and names == _dm, str(names))
 check("...under the Depth Map tab", rows and abs(rows[0].mapToScene(QPointF(0, 0)).x() - dm_tab.mapToScene(QPointF(0, 0)).x()) < 20)
 vda_row = next(r for r in rows if r.property("modelData") == "VDA")
@@ -134,7 +134,8 @@ check("...and a click on Depth Map opens the tab last used", stage.property("cur
 move(dm_tab); pump(1.3)
 dc_row = next(r for r in find_all(root, lambda c: c.objectName() == "tabMenuItem") if r.isVisible() and r.property("modelData") == "DepthCrafter")
 move(dc_row); pump(0.4); click(dc_row); pump(0.6)
-check("...picking DepthCrafter goes back to it", stage.property("current") == 0 and dcpage.property("engine") == 0)
+check("...picking DepthCrafter goes back to it", stage.property("current") == 0 and dcpage.property("engine") == 0,
+      f"stage {stage.property('current')} engine {dcpage.property('engine')} menu {menu.property('opened')}")
 
 _lj = h0 == (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None); print("last_jobs unchanged:", _lj)
 print("FAILS", len(fails), fails, flush=True)

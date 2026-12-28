@@ -31,10 +31,28 @@ LISTENERS: List[Callable[[Dict], None]] = []
 _DRAWN = [-1]
 #: False keeps the console bar off (a process whose stdout is a channel, as ROSE's worker's is)
 CONSOLE = [True]
+#: builds begun since the process started: a timer that compares it before and after a piece of work knows a
+#: build fell in it (user, 2026-12-18: DepthCrafter learned its 768x320 rates from a clip that built an engine)
+_BUILDS = [0]
+#: the engine files of a set built one after another (DVD's VAE: six a size), in order; [] when there is no set
+_SET: List[str] = []
+
+
+def engine_set(names=()) -> None:
+    """The builds that follow are a set: these engine files, in this order. engine_set() once it is over."""
+    with _LOCK:
+        _SET[:] = [str(n) for n in names]
+
+
+def builds() -> int:
+    """How many builds have begun in this process (any thread)."""
+    with _LOCK:
+        return _BUILDS[0]
 
 
 def state() -> Dict:
-    """A copy of the build under way: {label, name, phase, fraction (-1 = not known), started}; {} when none."""
+    """A copy of the build under way: {label, name, phase, fraction (-1 = not known), started, set (the engine files
+    of its set, in order; [] when it is on its own)}; {} when none."""
     with _LOCK:
         return dict(_STATE)
 
@@ -51,7 +69,9 @@ def begin(label: str, name: str = "", phase: str = "Exporting the model") -> Non
     """A build starts: `label` says what for ("UNet", "DVD's VAE"), `name` the engine file."""
     with _LOCK:
         _STATE.clear()
-        _STATE.update(label=str(label), name=str(name), phase=str(phase), fraction=-1.0, started=time.time())
+        _STATE.update(label=str(label), name=str(name), phase=str(phase), fraction=-1.0, started=time.time(),
+                      set=list(_SET) if str(name) in _SET else [])
+        _BUILDS[0] += 1
         got = dict(_STATE)
     _DRAWN[0] = -1
     _tell(got)

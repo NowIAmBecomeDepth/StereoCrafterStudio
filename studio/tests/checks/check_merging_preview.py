@@ -181,7 +181,7 @@ pv.pause(); pump(0.3)
 check("playback advances", pv.property("frame") >= f0 + 5 and not pv.property("playing"), str(pv.property("frame")))
 
 # ---- Next: the quad clip, whose Depth Map view has something to show
-click_item(find(page, lambda c: c.property("text") == "Next ›"))
+click_item(find(page, lambda c: c.property("text") == "Next"))
 check("Next loads the quad clip", until(lambda: pv.property("videoIndex") == 1 and not pv.property("loading"), 20)
       and mg.property("clipName") == "mB_320_inpainted_right_eye.mp4", mg.property("clipName"))
 # bug sweep 2026-10-09 (A8): it opened at the previous clip's frame (here ~26)

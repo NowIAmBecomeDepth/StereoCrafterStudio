@@ -69,17 +69,17 @@ check("...on the window", not qapp.windowIcon().isNull())
 title_img = [c for c in walk(win.contentItem(), []) if c.metaObject().className() == "QQuickImage"
              and str(c.property("source").toString() if hasattr(c.property("source"), "toString") else c.property("source")).endswith(".ico")]
 src = lambda: str(title_img[0].property("source").toString()) if title_img else ""  # noqa: E731
-check("...in the title bar", bool(title_img) and src().endswith("navy_blue_matte.ico"), src())
+# none in the title bar since 2026-12-02 (user: "remove the studio icon in the top left corner")
+check("...not in the title bar (the name stands alone)", not title_img, src())
 check("...and on the notifications", notifier is not None and str(notifier._icon_path).endswith("navy_blue_matte.ico"),
       str(getattr(notifier, "_icon_path", None)))
 
-tp = named("themePicker")[0]
-QMetaObject.invokeMethod(tp, "open"); pump(0.8)
-cells = lambda: [c for c in walk(tp, []) if c.objectName() == "appIconCell"] or \
-    [c for c in tp.findChildren(QObject) if c.objectName() == "appIconCell"]  # noqa: E731
-popup_items = [o for o in tp.findChildren(QObject) if o.objectName() == "themePopup"]
-allc = [c for c in walk(popup_items[0].property("contentItem"), []) if c.objectName() == "appIconCell"] if popup_items else []
-check("the theme popout shows them: the fifteen matte ones and Classic", len(allc) == 16, str(len(allc)))
+# in Settings > Appearance since 2026-12-07 (user: "app icon can go in appearance in the settings")
+sdlg = win.findChild(QObject, "settingsDialog")
+QMetaObject.invokeMethod(sdlg, "openAt", Q_ARG("QVariant", sdlg.property("appearanceAt"))); pump(0.8)
+popup_items = [sdlg]
+allc = [c for c in walk(sdlg.property("contentItem"), []) if c.objectName() == "appIconCell" and c.isVisible()]
+check("Settings > Appearance shows them: the fifteen matte ones and Classic", len(allc) == 16, str(len(allc)))
 cur = [c for c in allc if c.property("current")]
 check("...the current one marked", len(cur) == 1 and cur[0].property("modelData")["id"] == "navy_blue_matte")
 
@@ -87,7 +87,6 @@ plum = [c for c in allc if c.property("modelData")["id"] == "plum_matte"][0]
 shell.setProperty("appIcon", "plum_matte"); pump(0.4)
 check("picking one (Plum): it is the app icon", shell.property("appIcon") == "plum_matte")
 check("...the window's icon changes", qapp.windowIcon().cacheKey() != key0)
-check("...the title bar's", src().endswith("plum_matte.ico"), src())
 check("...the notifications'", str(notifier._icon_path).endswith("plum_matte.ico"))
 saved = json.loads((tmp / "config" / "studio.json").read_text(encoding="utf-8"))
 check("...and it is saved", saved.get("app_icon") == "plum_matte", str(saved.get("app_icon")))
@@ -96,14 +95,14 @@ fin = [o for o in popup_items[0].findChildren(QObject) if o.objectName() == "ico
       [c for c in walk(popup_items[0].property("contentItem"), []) if c.objectName() == "iconFinish"]
 QMetaObject.invokeMethod(fin[0], "activated", Q_ARG(int, 1)); pump(0.5)
 check("Glossy: the same colours, the other finish", shell.property("appIcon") == "plum_glossy", shell.property("appIcon"))
-allc = [c for c in walk(popup_items[0].property("contentItem"), []) if c.objectName() == "appIconCell"]
+allc = [c for c in walk(popup_items[0].property("contentItem"), []) if c.objectName() == "appIconCell" and c.isVisible()]
 check("...and the grid shows the glossy set", len(allc) == 16 and all(c.property("modelData")["finish"] in ("glossy", "")
                                                                        for c in allc))
 if len(sys.argv) > 1:
     win.grabWindow().save(sys.argv[1])
     print("   saved", sys.argv[1])
 shell.setProperty("appIcon", "classic"); pump(0.3)
-check("Classic, the icon Studio had before", shell.property("appIcon") == "classic" and src().endswith("classic.ico"))
+check("Classic, the icon Studio had before", shell.property("appIcon") == "classic")
 shell.setProperty("appIcon", "no_such_icon"); pump(0.2)
 check("an unknown one is ignored", shell.property("appIcon") == "classic")
 # bug sweep A1: from Classic, Glossy then a glossy icon then Matte -- the switch and grid follow
@@ -112,12 +111,12 @@ check("Classic + Glossy: the glossy set shows, the icon stays Classic",
       shell.property("appIcon") == "classic" and fin[0].property("currentIndex") == 1)
 shell.setProperty("appIcon", "plum_glossy"); pump(0.3)
 QMetaObject.invokeMethod(fin[0], "activated", Q_ARG(int, 0)); pump(0.5)
-allc = [c for c in walk(popup_items[0].property("contentItem"), []) if c.objectName() == "appIconCell"]
+allc = [c for c in walk(popup_items[0].property("contentItem"), []) if c.objectName() == "appIconCell" and c.isVisible()]
 check("...then a glossy icon and Matte: the matte icon, the switch on Matte, the matte set",
       shell.property("appIcon") == "plum_matte" and fin[0].property("currentIndex") == 0
       and all(c.property("modelData")["finish"] in ("matte", "") for c in allc),
       f"{shell.property('appIcon')} index {fin[0].property('currentIndex')}")
-QMetaObject.invokeMethod(tp, "close"); pump(0.4)
+QMetaObject.invokeMethod(sdlg, "close"); pump(0.4)
 
 studio_warns = [w for w in warns if "Studio" in w or "qml" in w.lower()]
 check("no QML warnings", not studio_warns, "\n    " + "\n    ".join(studio_warns[:12]))

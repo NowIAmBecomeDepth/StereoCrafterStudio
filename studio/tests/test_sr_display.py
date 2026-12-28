@@ -141,6 +141,14 @@ class HoldTest(unittest.TestCase):
         self.assertEqual(self.r._mode, "live")
         self.assertEqual((self.rt.count("new_context"), self.rt.count("weaver_new")), (1, 1))
 
+    def test_a_job_turns_kept_tracking_off(self):
+        self.step(7, True)
+        self.step(7, True, live=False, hold=False)      # the hub's wishes as a job starts
+        self.assertEqual(self.r._mode, "lens")
+        self.assertEqual(self.rt.count("delete_context"), 1)    # the camera's context
+        self.step(7, True)                              # the job over: tracking again
+        self.assertEqual(self.r._mode, "live")
+
     def test_a_job_holds_instead_of_lens_only(self):
         self.step(7, True)
         self.step(7, True, live=False)          # Theme.calm: frozen
@@ -214,7 +222,7 @@ class HubHoldTest(unittest.TestCase):
         shell = Shell()
         hub = SR.GlassesFree3D.__new__(SR.GlassesFree3D)
         QObject.__init__(hub)
-        hub._shell, hub._wanting, hub._keep = shell, set(), False
+        hub._shell, hub._wanting, hub._keep, hub._calm = shell, set(), False, False
         hub._renderer = mock.Mock()
         shell.changed.connect(hub._read_keep)
         held = lambda: hub._renderer.set_hold.call_args[0][0] if hub._renderer.set_hold.called else False
@@ -226,6 +234,14 @@ class HubHoldTest(unittest.TestCase):
         hub.want("splatting#a", False)
         self.assertFalse(held())
         hub.want("merging#b", True)
+        self.assertTrue(held())
+        # a job starting lets it go by itself, and it is wanted again after (user, 2026-12-26)
+        hub.calm = True
+        self.assertFalse(held())
+        hub.want("merging#b", True)
+        self.assertFalse(held())
+        self.assertTrue(hub._keep)
+        hub.calm = False
         self.assertTrue(held())
         shell.keep = False
         shell.changed.emit()

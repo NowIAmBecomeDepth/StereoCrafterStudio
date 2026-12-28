@@ -20,7 +20,17 @@ Window {
     // A few of the stage's own controls, floating under the frame slider (user, 2026-10-14:
     // Splatting's Convergence, Disparity and Gamma); null: none
     property Component dials: null
-    title: "StereoCrafter Studio — Full Preview"
+    // The stage's controls in a window of their own, for another screen (StereoControlsWindow; user, 2026-12-24):
+    // the button beside the X asks the page for it. While it is open the dials here stay away.
+    property bool controlsOpen: false
+    signal controlsToggled()
+    // Pick Convergence armed on the page: the next click on the picture is its (0..1 across and down)
+    property bool picking: false
+    signal picked(real x, real y)
+    // ...or in one click with a side button set to Pick Convergence (Settings > Studio), as over the page's
+    // picture (user, 2026-12-24); only where the page takes picks (Splatting)
+    property bool sidePicks: false
+    title: Tr.t("StereoCrafter Studio — Full Preview")
     width: 1280
     height: 720
     color: "black"
@@ -99,7 +109,7 @@ Window {
     GlassesFreeView {
         id: glassView
         objectName: "glassesFreeView"
-        extraHoles: [closeBtn, scrubBar, dialBar]   // so the X, the slider and the dials show over the 3D
+        extraHoles: [closeBtn, controlsBtn, scrubBar, dialBar]   // so the X, the slider and the dials show over the 3D
         stage: win.stage
         pv: win.pv
         picture: fitted
@@ -109,8 +119,10 @@ Window {
     Text {
         anchors.centerIn: parent
         visible: !win.pv || !win.pv.loaded
-        text: "No preview loaded."
-        color: "#888"
+        text: Tr.t("No preview loaded.\nPick a clip in the stage's Upcoming Jobs to see it here.")
+        horizontalAlignment: Text.AlignHCenter
+        lineHeight: 1.3
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.pixelSize: 16
     }
 
@@ -120,6 +132,59 @@ Window {
         hoverEnabled: true
         acceptedButtons: Qt.NoButton
         onPositionChanged: win.revealControls()
+    }
+    MouseArea {
+        objectName: "fullPreviewPick"
+        anchors.fill: fitted
+        enabled: win.picking && fitted.visible
+        visible: enabled
+        cursorShape: Qt.CrossCursor
+        onClicked: (m) => win.picked(m.x / width, m.y / height)
+    }
+    MouseArea {
+        objectName: "fullPreviewSideButtons"
+        anchors.fill: fitted
+        z: 100                      // over the slider and the dials too: it takes the two side buttons only
+        enabled: win.sidePicks && fitted.visible
+        acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        onClicked: (m) => {
+            const name = m.button === Qt.BackButton ? Shell.mouseBackAction : Shell.mouseForwardAction
+            if (name === "Pick Convergence" && m.x >= 0 && m.y >= 0 && m.x < width && m.y < height)
+                win.picked(m.x / width, m.y / height)
+        }
+    }
+    // the stage's controls in their own window, or back
+    Rectangle {
+        id: controlsBtn
+        objectName: "fullPreviewControls"
+        width: controlsRow.implicitWidth + 32; height: 44; radius: 22
+        anchors { top: parent.top; right: closeBtn.left; topMargin: 20; rightMargin: 12 }
+        color: controlsHit.containsMouse ? "#d0303030" : "#a0181818"
+        border.color: "#60ffffff"
+        border.width: 1
+        opacity: win.controlsShown || controlsHit.containsMouse ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.dur(220) } }
+        Row {
+            id: controlsRow
+            anchors.centerIn: parent
+            spacing: 9
+            Icon { anchors.verticalCenter: parent.verticalCenter; glyph: Theme.icon.popOut; size: 15; color: "white" }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Tr.t(win.controlsOpen ? "Close Controls" : "Open Controls")
+                color: "white"
+                font.family: Theme.bodyFont
+                font.pixelSize: 14
+            }
+        }
+        MouseArea {
+            id: controlsHit
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: win.controlsToggled()
+        }
     }
     // the X (user, 2026-10-13): a backup to Escape, shown on opening, gone after a moment
     Rectangle {
@@ -173,8 +238,8 @@ Window {
                 font.family: Theme.bodyFont
                 font.pixelSize: 14
                 font.features: { "tnum": 1 }
-                text: scrubBar.usable ? "Frame " + ((scrub.pressed ? Math.round(scrub.value) : win.pv.frame) + 1)
-                                        + " / " + win.pv.frameCount : ""
+                text: Tr.t(scrubBar.usable ? "Frame " + ((scrub.pressed ? Math.round(scrub.value) : win.pv.frame) + 1)
+                                        + " / " + win.pv.frameCount : "")
             }
             Slider {
                 id: scrub
@@ -231,7 +296,7 @@ Window {
     Rectangle {
         id: dialBar
         objectName: "fullPreviewDials"
-        readonly property bool shows: win.dials !== null
+        readonly property bool shows: win.dials !== null && !win.controlsOpen
         width: dialLoader.item ? dialLoader.item.implicitWidth + 40 : 0
         height: dialLoader.item ? dialLoader.item.implicitHeight + 20 : 0
         radius: 14

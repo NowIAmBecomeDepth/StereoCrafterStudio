@@ -101,6 +101,12 @@ def bar_sizes(boxes: Sequence[Box], min_count: int, frame_w: int, frame_h: int) 
     (within TOL), and centred -- real letterbox / pillarbox bars are the same
     top and bottom, left and right; a dark scene's box is lopsided. Each is the
     widest of its members' edges, so it holds every one of them."""
+    return [box for box, _n in bar_size_counts(boxes, min_count, frame_w, frame_h)]
+
+
+def bar_size_counts(boxes: Sequence[Box], min_count: int, frame_w: int, frame_h: int) -> List[Tuple[Box, int]]:
+    """bar_sizes, each with how many keyframes showed it: Auto Convert's aspect-ratio
+    detection (2026-11-16) tells the movie's main picture from the others by it."""
     clusters: List[List[Box]] = []
     for b in boxes:
         for c in clusters:
@@ -117,7 +123,7 @@ def bar_sizes(boxes: Sequence[Box], min_count: int, frame_w: int, frame_h: int) 
         box = (min(b[0] for b in c), min(b[1] for b in c), max(b[2] for b in c), max(b[3] for b in c))
         if abs(box[0] - (frame_w - box[2])) > 2 * TOL or abs(box[1] - (frame_h - box[3])) > 2 * TOL:
             continue                       # lopsided: not bars
-        out.append(box)
+        out.append((box, len(c)))
     return out
 
 

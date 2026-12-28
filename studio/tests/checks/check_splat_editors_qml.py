@@ -1,5 +1,6 @@
-"""Headless QML: the real app, Splatting page, the Hole Shift window driven
-by mouse input over a TEMP copy of the fixture. Configs redirected."""
+"""Headless QML: the real app, Splatting page, the Fill Reach window driven
+by mouse input over a TEMP copy of the fixture (Hole Shift, which this drove first, was removed: user,
+2026-12-03). Configs redirected."""
 import os, sys, tempfile, hashlib, time, shutil
 from pathlib import Path
 import _fixtures
@@ -8,6 +9,14 @@ os.environ["QT_QPA_FONTDIR"] = "C:/Windows/Fonts"
 REPO = Path(__file__).resolve().parents[3]; sys.path.insert(0, str(REPO)); os.chdir(REPO)
 rec = REPO / "last_jobs.json"; h0 = (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None)
 tmp = Path(tempfile.mkdtemp()); FIX = tmp / "fx"; _fixtures.copy("small", FIX)
+# This check's own depth: a hard-edged disc, so the warp tears real holes beside it. The shared fixture's depth is a smooth
+# cone, which only stretches: its "holes with an occluder" were the last row and column the warp used to drop, gone with the
+# 2026-12-19 fix (359 px -> 0; the disc has 3580 either way), and every step after that one stopped running.
+import subprocess
+for _c in ("clipA", "clipB"):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "nullsrc=size=640x360:rate=24:duration=2,"
+                    "geq=lum='40+170*lt(hypot(X-W/2-40*sin(T*3),Y-H/2),90)':cb=128:cr=128", "-c:v", "libx264", "-crf", "10",
+                    "-pix_fmt", "yuv420p", str(FIX / "depth" / f"{_c}_depth.mp4")], check=True)
 from studio.legacy import install; install()
 import studio.settings_store as ss; ss.CONFIG_DIR = tmp / "config"
 import core.ui.job_handoff as jh; jh._RECORD_PATH = str(tmp / "last_jobs.json")
@@ -64,18 +73,22 @@ for i in range(6):
     if p is not None and p.metaObject().className().startswith("SplattingPage"):
         page, idx = p, i
 QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", idx), Q_ARG("QVariant", True)); pump(1.2)
-hs = page.findChild(QObject, "holeShiftWin")
-check("the Hole Shift window exists, Vertical Warp Fix's is gone", hs is not None
-      and page.findChild(QObject, "warpFixWin") is None)
+fr = page.findChild(QObject, "fillReachWin")
 btn = lambda t: find(page, lambda c: c.metaObject().className().startswith("AccentButton") and c.property("text") == t and c.isVisible())
-check("page buttons are live", btn("Hole Shift") is not None and btn("Hole Shift").isEnabled())
+check("Hole Shift is gone -- window and button (user, 2026-12-03) -- and Vertical Warp Fix's window too",
+      page.findChild(QObject, "holeShiftWin") is None and btn("Hole Shift") is None
+      and page.findChild(QObject, "warpFixWin") is None)
+check("page buttons are live", btn("Fill Reach") is not None and btn("Fill Reach").isEnabled())
+# Stereo Projection's tools in capitals in every look, the Apple one too (user, 2026-12-03)
+_tools = [btn(t) for t in ("Edit Depth Map", "Fill Reach", "Detect Text")]
+check("...Stereo Projection's tools are in capitals", all(b is not None and b.property("caps") for b in _tools))
 # Edit Depth Map in Vertical Warp Fix's place (user, 2026-09-28): first of the
 # region tools, its tip naming vertical warp; the preview bar's copy is gone
 _edm = [c for c in find_all(page, lambda c: c.objectName() == "editDepthMap")]
 _row = _edm[0].parentItem() if _edm else None
 _kids = [c for c in _row.childItems() if c.isVisible()] if _row else []
 _tip = find(_edm[0], lambda c: c.property("tip") is not None) if _edm else None
-check("Edit Depth Map replaces Vertical Warp Fix: one button, first before Hole Shift, filled",
+check("Edit Depth Map replaces Vertical Warp Fix: one button, first of the region tools, filled",
       len(_edm) == 1 and btn("Vertical Warp Fix") is None and _kids and _kids[0] is _edm[0]
       and _edm[0].property("text") == "Edit Depth Map" and _edm[0].property("kind") == "filled",
       f"{len(_edm)} buttons, first {(_kids[0].property('text') if _kids else None)!r}")
@@ -86,9 +99,9 @@ def click_item(window, item):
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, QPoint(int(c.x()), int(c.y())))
 
 # refused before a load -> the prompt in the main window
-click_item(win, btn("Hole Shift")); pump(0.5)
+click_item(win, btn("Fill Reach")); pump(0.5)
 prompt = page.property("prompt")
-check("refused: HS window stays hidden, v1's message asked", not hs.isVisible() and hs.property("wanted") is False
+check("refused: the Fill Reach window stays hidden, v1's message asked", not fr.isVisible() and fr.property("wanted") is False
       and prompt.property("opened") and "No splat" in prompt.property("message"), prompt.property("title"))
 QMetaObject.invokeMethod(prompt, "finish", Q_ARG("QVariant", 1)); pump(0.5)
 
@@ -233,94 +246,175 @@ click_item(win, pic0); pump(1.2); settle()
 check("...and a click turns it back", fc.property("backUp") == was_up
       and sp._map.value("preview_source") == (front if not was_up else back), f"{sp._map.value('preview_source')!r}")
 
-# ---- Hole Shift, by mouse
-_ev = []; pv.editorChanged.connect(lambda n, s: _ev.append((n, dict(s).get("open"), dict(s).get("serial"))))
-pv.editorRefused.connect(lambda n, m: _ev.append(("refused", n, m[:30])))
-_b = btn("Hole Shift"); _c = _b.mapToScene(QPointF(_b.width() / 2, _b.height() / 2))
-print("   button at", _c, "window", win.width(), win.height(), "zoom", win.property("zoom"))
-click_item(win, btn("Hole Shift")); settle()
-print("   wanted", hs.property("wanted"), "events", _ev[:5], "visible", hs.isVisible())
-check("HS window shown", hs.isVisible() and hs.property("serial") > 0, f"serial {hs.property('serial')}")
-check("HS size v1's", (hs.width(), hs.height()) == (1500, 950), f"{hs.width()}x{hs.height()}")
-pic = find(hs.contentItem(), lambda c: c.metaObject().className().startswith("QQuickImage"))
-check("HS picture drawn", pic is not None and pic.property("paintedWidth") > 0 and pic.property("implicitWidth") == 640,
-      f"painted {pic.property('paintedWidth') if pic else None} source {pic.property('source') if pic else None}")
+# a big hole in the fixture's first frame, for the Fill Reach clicks below
 eng = pv._engine
 holes = dilate_regions.find_holes(eng._dilreg_last_occ)
 big = max(holes, key=lambda h: int(h[1].sum())); ys, xs = np.nonzero(big[1]); i = len(ys) // 2
 H, W = eng._dilreg_last_occ.shape[:2]
-pw, ph = pic.property("paintedWidth"), pic.property("paintedHeight")
-ox, oy = (pic.width() - pw) / 2, (pic.height() - ph) / 2
-pt = pic.mapToScene(QPointF(ox + (xs[i] + 0.5) / W * pw, oy + (ys[i] + 0.5) / H * ph))
-QTest.mouseClick(hs, Qt.LeftButton, Qt.NoModifier, QPoint(int(pt.x()), int(pt.y()))); settle()
-info = find(hs.contentItem(), lambda c: c.objectName() == "hsInfo")
-check("click on a hole selects it", info.property("text").startswith("1 selected"), info.property("text"))
-# the whole clip by default; keyframes only when switched on (user, 2026-10-30)
-kfsw = find(hs.contentItem(), lambda c: c.objectName() == "hsKeyframes")
-addk = find(hs.contentItem(), lambda c: c.property("text") == "Add Key")
-check("Keyframes off by default: the shift is the whole clip's, no Add Key",
-      kfsw is not None and not kfsw.property("checked") and "whole clip" in info.property("text")
-      and addk is not None and not addk.isVisible() and not eng.dilate_regions.keyed, info.property("text"))
-def _click_in_hs(item):
-    q = item.mapToScene(QPointF(12, item.height() / 2))
-    QTest.mouseClick(hs, Qt.LeftButton, Qt.NoModifier, QPoint(int(q.x()), int(q.y()))); settle()
-_click_in_hs(kfsw)
-check("...switched on: keyframes, Add Key shown", eng.dilate_regions.keyed and kfsw.property("checked")
-      and addk.isVisible() and "keyframe" in info.property("text"), info.property("text"))
-_click_in_hs(kfsw)
-check("...off again (one keyframe: no question): the whole clip", not eng.dilate_regions.keyed
-      and not kfsw.property("checked") and len(eng.dilate_regions.keyframes) == 1)
-# the X / Y knobs (in place of v1's D-pad): the arrow keys turn one 0.1 px a notch
-def knob(name):
-    k = find(hs.contentItem(), lambda c: c.objectName() == name)
-    return k, find(k, lambda c: c.metaObject().className().startswith("Dial_"))
-xk, xd = knob("hsXKnob"); yk, yd = knob("hsYKnob")
-check("X and Y knobs, at the middle (no shift), live with a hole selected", xk is not None and yk is not None
-      and abs(xk.property("value")) < 1e-9 and xk.property("enabled") and yk.property("enabled"))
-xd.forceActiveFocus(); QTest.keyClick(hs, Qt.Key_Right); QTest.keyClick(hs, Qt.Key_Right); settle()
-yd.forceActiveFocus(); QTest.keyClick(hs, Qt.Key_Right); settle()
-kf = eng.dilate_regions.ensure_keyframe(pv._editors["holeshift"].frame)
-check("X two notches right: the hole moves 0.2 px right", abs(kf.regions[0].offset_x - 0.2) < 1e-9
-      and abs(xk.property("value") - 0.2) < 1e-9, f"{kf.regions[0].offset_x} knob {xk.property('value')}")
-check("Y one notch up: the hole moves up 0.1 px (v1's up = offset_y -0.1)", abs(kf.regions[0].offset_y + 0.1) < 1e-9
-      and abs(yk.property("value") - 0.1) < 1e-9 and hs.property("s")["y"] == "+0.1",
-      f"{kf.regions[0].offset_y} knob {yk.property('value')} shown {hs.property('s')['y']}")
-# A heavy clip (user, 2026-09-27: one job per notch, the queue crawled and the
-# knob jumped back; no live preview). Slowed on purpose: a 0.3 s editor redraw,
-# a 0.4 s preview render. A 2 s mouse turn must not queue a job per notch,
-# must re-render WHILE held, and the knob must stay where it was let go.
-import math
-from studio.stages.splatting import editors as ED
-ran = {"set_offset": 0, "commit": 0}
-_r, _so, _c = ED.HoleShift.render, ED.HoleShift.set_offset, ED.HoleShift.commit
-def _slow_render(self): time.sleep(0.3); return _r(self)
-def _count_so(self, *a): ran["set_offset"] += 1; return _so(self, *a)
-def _slow_commit(self): ran["commit"] += 1; time.sleep(0.4); return _c(self)
-ED.HoleShift.render, ED.HoleShift.set_offset, ED.HoleShift.commit = _slow_render, _count_so, _slow_commit
-def _at(deg):
-    r = xd.width() * 0.4; a = math.radians(deg - 90)
-    q = xd.mapToScene(QPointF(xd.width() / 2 + r * math.cos(a), xd.height() / 2 + r * math.sin(a)))
-    return QPoint(int(q.x()), int(q.y()))
-QTest.mousePress(hs, Qt.LeftButton, Qt.NoModifier, _at(0)); pump(0.03)
-for k in range(1, 61):
-    QTest.mouseMove(hs, _at(k * 100 / 60)); pump(0.033)
-held_commits = ran["commit"]
-QTest.mouseRelease(hs, Qt.LeftButton, Qt.NoModifier, _at(100))
-let_go = round(xk.property("value"), 1)
-after = []
-_end = time.time() + 3
-while time.time() < _end:
-    pump(0.05); after.append(round(xk.property("value"), 1))
-settle()
-ED.HoleShift.render, ED.HoleShift.set_offset, ED.HoleShift.commit = _r, _so, _c
-kf = eng.dilate_regions.ensure_keyframe(pv._editors["holeshift"].frame)
-check("slow clip, 2 s turn: the worker keeps only the newest offset (not a job per notch)", ran["set_offset"] < 10,
-      f"{ran['set_offset']} set_offset jobs")
-check("...the preview re-renders while the knob is held", held_commits >= 1, f"{held_commits} commits while held")
-check("...the knob stays where it was let go, and the hole is there", let_go > 1 and set(after) == {let_go}
-      and abs(kf.regions[0].offset_x - let_go) < 1e-6, f"let go {let_go}, after {sorted(set(after))}, region {kf.regions[0].offset_x}")
-hs.close(); settle()
-check("HS closed -> editor closed", not hs.isVisible() and eng._dilreg_refresh is None)
+
+# ---- Fill Reach (user, 2026-11-23), by mouse: a box round a hole, saved to the clip's (temp) sidecar
+check("the Fill Reach window and its button exist", fr is not None and btn("Fill Reach") is not None)
+click_item(win, btn("Fill Reach")); settle()
+check("FR window shown with its picture", fr.isVisible() and fr.property("serial") > 0, f"serial {fr.property('serial')}")
+frpic = find(fr.contentItem(), lambda c: c.objectName() == "frPicture")
+pw, ph = frpic.property("paintedWidth"), frpic.property("paintedHeight")
+ox, oy = (frpic.width() - pw) / 2, (frpic.height() - ph) / 2
+pt = frpic.mapToScene(QPointF(ox + (xs[i] + 0.5) / W * pw, oy + (ys[i] + 0.5) / H * ph))
+QTest.mouseClick(fr, Qt.LeftButton, Qt.NoModifier, QPoint(int(pt.x()), int(pt.y()))); settle()
+frinfo = find(fr.contentItem(), lambda c: c.objectName() == "frInfo")
+_side = pv._editors["fillreach"]._sidecar_path()
+import json as _fj
+_saved = _fj.load(open(_side, encoding="utf-8")) if _side and os.path.isfile(_side) else {}
+check("click on a hole boxes it, selected, saved to the clip's sidecar", frinfo.property("text").startswith("1 box")
+      and fr.property("s")["selected"] and len(_saved.get("fill_reach", {}).get("keyframes", [{}])[0].get("boxes", [])) == 1,
+      f"{frinfo.property('text')} {_saved.get('fill_reach')}")
+check("...the sidecar is the temp fixture's", os.path.normcase(os.path.abspath(str(tmp))) in os.path.normcase(os.path.abspath(str(_side))), str(_side))
+_bx = _saved.get("fill_reach", {}).get("keyframes", [{}])[0].get("boxes", [{}])[0]
+check("...a set-size box round the click, not the whole frame", abs(_bx.get("w", 1) - 0.08) < 1e-3 and abs(_bx.get("h", 1) - 0.35) < 1e-3, str(_bx))
+# drags by mouse (user, 2026-11-23: "the drag corner doesn't save the new position when I let go"): the corner
+# handle resizes, the box's middle moves -- both read back from the clip's sidecar
+def _frbox():
+    return _fj.load(open(_side, encoding="utf-8"))["fill_reach"]["keyframes"][0]["boxes"][0]
+def _drag(a, b):
+    QTest.mousePress(fr, Qt.LeftButton, Qt.NoModifier, QPoint(int(a.x()), int(a.y()))); pump(0.1)
+    for k in range(1, 11):
+        QTest.mouseMove(fr, QPoint(int(a.x() + (b.x() - a.x()) * k / 10), int(a.y() + (b.y() - a.y()) * k / 10))); pump(0.03)
+    QTest.mouseRelease(fr, Qt.LeftButton, Qt.NoModifier, QPoint(int(b.x()), int(b.y()))); settle()
+_b0 = _frbox()
+# a box's own Depth Tolerance (user, 2026-11-24: "so i can keep out the things behind"): its dial shows, a set saves
+_fk = find(fr.contentItem(), lambda c: c.objectName() == "frFront")
+check("a box shows its Depth Tolerance dial", _fk is not None and _fk.isVisible())
+pv.editorOp("fillreach", "set_tol", [0.1]); settle()
+check("...set, it is kept in the sidecar", abs(_frbox().get("front", 0) - 0.1) < 1e-6, str(_frbox()))
+pv.editorOp("fillreach", "set_tol", [0.0]); settle()
+# its help hides while the dial is dragged (user, 2026-11-24: the tip "staying there while im using the slider" --
+# the dial took the press, so the tip's click-to-hide never saw it)
+_ftip = find(_fk, lambda c: c.metaObject().className().startswith("HoverTip"))
+_fd = find(_fk, lambda c: c.property("startAngle") == -135)   # the Dial inside the DialField
+_fc = _fd.mapToScene(QPointF(_fd.width() / 2, _fd.height() * 0.8)).toPoint()
+QTest.mouseMove(fr, QPoint(5, 5)); pump(0.3)
+QTest.mouseMove(fr, _fc); pump(1.0)
+_tb4 = bool(_ftip.property("showing"))
+QTest.mousePress(fr, Qt.LeftButton, Qt.NoModifier, _fc); pump(0.05)
+_tdur = False
+for _k in range(1, 8):
+    QTest.mouseMove(fr, QPoint(_fc.x() + 2 * _k, _fc.y() - 3 * _k)); pump(0.12)
+    _tdur = _tdur or bool(_ftip.property("showing"))
+QTest.mouseRelease(fr, Qt.LeftButton, Qt.NoModifier, QPoint(_fc.x() + 14, _fc.y() - 21)); pump(0.8)
+_taft = bool(_ftip.property("showing"))
+check("...its help shows on hover, hides while the dial is dragged and after", _tb4 and not _tdur and not _taft,
+      f"before {_tb4}, during {_tdur}, after {_taft}")
+QTest.mouseMove(fr, QPoint(5, 5)); pump(0.3)
+pv.editorOp("fillreach", "set_tol", [0.0]); settle()
+_corner = find(fr.contentItem(), lambda c: c.objectName() == "frCorner")
+_cp = _corner.mapToScene(QPointF(_corner.width() / 2, _corner.height() / 2))
+_drag(_cp, QPointF(_cp.x() + 60, _cp.y() - 40))
+_b1 = _frbox()
+check("dragging the corner resizes the box, kept on release", _b1["w"] > _b0["w"] + 0.02 and _b1["h"] < _b0["h"] - 0.02
+      and abs(_b1["x"] - _b0["x"]) < 1e-4, f"{_b0} -> {_b1}")
+_mid = frpic.mapToScene(QPointF(ox + (_b1["x"] + _b1["w"] / 2) * pw, oy + (_b1["y"] + _b1["h"] / 2) * ph))
+_drag(_mid, QPointF(_mid.x() + 50, _mid.y() + 20))
+_b2 = _frbox()
+check("dragging the box moves it, kept on release", _b2["x"] > _b1["x"] + 0.02 and _b2["y"] > _b1["y"] + 0.01
+      and abs(_b2["w"] - _b1["w"]) < 1e-4, f"{_b1} -> {_b2}")
+# the main preview shows the reach once the window closes (user, 2026-11-23: "i want the new hole to show on main
+# splat preview too"): its Occlusion Mask view, white holes, counted with and without the box
+def _mask_white():
+    img = pv.provider._images.get("frame")
+    if img is None:
+        return -1
+    a = np.frombuffer(img.convertToFormat(img.Format.Format_Grayscale8).constBits(), np.uint8)
+    return int((a > 128).sum())
+# a fresh box on the hole clicked first (the drags above took the other one off it), reaching 80 px
+pv.editorOp("fillreach", "clear_all", []); settle()
+QTest.mouseClick(fr, Qt.LeftButton, Qt.NoModifier, QPoint(int(pt.x()), int(pt.y()))); settle()
+pv.editorOp("fillreach", "set_px", [80]); settle()
+fr.close(); settle()
+_src0 = sp._map.value("preview_source")
+sp._set("preview_source", "Occlusion Mask"); settle()
+_with = _mask_white()
+_plain = (pv._engine._dilreg_last_occ > 0.5).sum()
+# ...and in the picture (user, 2026-11-25: Glasses-Free 3D showed nothing): the reach is black in the right eye
+# as holes are -- an anaglyph's green and blue are the right eye's
+def _right_black():
+    img = pv.provider._images.get("frame")
+    if img is None:
+        return -1
+    a = np.frombuffer(img.convertToFormat(img.Format.Format_RGB888).constBits(), np.uint8)
+    a = a[: img.height() * img.bytesPerLine()].reshape(img.height(), img.bytesPerLine())[:, : img.width() * 3]
+    a = a.reshape(img.height(), img.width(), 3)
+    return int(((a[..., 1] < 8) & (a[..., 2] < 8)).sum())
+sp._set("preview_source", "Anaglyph 3D"); settle()
+_pic_with = _right_black()
+sp._set("preview_source", "Occlusion Mask"); settle()
+pv.editorOp  # (the window is shut: its ops are ignored -- clear the boxes through a fresh open below)
+click_item(win, btn("Fill Reach")); settle()
+pv.editorOp("fillreach", "clear_all", []); settle()
+fr.close(); settle()
+_without = _mask_white()
+check("closed: the main preview's Occlusion Mask shows the reach, gone again with the boxes", _with > _without + 100 > 100,
+      f"white px with the box {_with}, without {_without} (plain holes in the cache {_plain})")
+sp._set("preview_source", "Anaglyph 3D"); settle()
+_pic_without = _right_black()
+check("...and a picture view (Anaglyph) shows it too: the reach black in the right eye, as holes are",
+      _pic_with > _pic_without + 100 and _pic_without >= 0,
+      f"black right-eye px with the box {_pic_with}, without {_pic_without}")
+check("...the window still gets the plain holes", int((pv._engine._dilreg_last_occ > 0.5).sum()) == int(_plain))
+sp._set("preview_source", _src0); settle()
+click_item(win, btn("Fill Reach")); settle()
+# Pick by Depth by mouse (user, 2026-11-23: "can the entire hole be automatically selected"): the tool, a click
+# on the hole, a depth pick saved -- and the main preview's holes reach further once the window closes
+_tb = find(fr.contentItem(), lambda c: c.objectName() == "frTool_depth")
+# all three tools inside the window (user, 2026-11-24: Block was cut off by the window's edge)
+_tools = [find(fr.contentItem(), lambda c, t=t: c.objectName() == "frTool_" + t) for t in ("reach", "depth", "block")]
+_rights = [int(b.mapToScene(QPointF(b.width(), 0)).x()) for b in _tools]
+check("...the three tools fit inside the window", max(_rights) <= fr.width() - 8, f"right edges {_rights}, window {fr.width()}")
+# the frame slider (user, 2026-11-24): moved, the window's picture follows the frame
+_sl = find(fr.contentItem(), lambda c: c.objectName() == "frSlider")
+_f0 = int(fr.property("s").get("frame", 0))
+_sp = _sl.mapToScene(QPointF(_sl.width() * 0.5, _sl.height() / 2))
+QTest.mouseClick(fr, Qt.LeftButton, Qt.NoModifier, QPoint(int(_sp.x()), int(_sp.y()))); settle()
+_f1 = int(fr.property("s").get("frame", -1))
+check("the frame slider: clicked halfway, the window shows that frame", _sl.isVisible() and _f1 != _f0
+      and abs(_f1 - (pv.frameCount - 1) / 2) <= 2 and pv.frame == _f1, f"{_f0} -> {_f1} of {pv.frameCount}, preview {pv.frame}")
+pv.seek(_f0); settle()
+click_item(fr, _tb); settle()
+check("the Pick by Depth tool is on", fr.property("s")["tool"] == "depth" and _tb.property("kind") == "filled",
+      str(fr.property("s").get("tool")))
+pv.editorOp("fillreach", "clear_all", []); settle()
+# a hole with something in front of it (one at the frame's edge has no depth to pick)
+from core.common import fill_reach as _FRq
+_ed = pv._editors["fillreach"]
+_dq, _pq = _ed._depth_disp()
+_oq = _FRq.occluder_depth(_ed.occ > 0.5, _dq, _pq)
+_qy, _qx = np.nonzero((_ed.occ > 0.5) & (_oq >= 0))
+check("the fixture has holes with an occluder", len(_qy) > 50, str(len(_qy)))
+_k = len(_qy) // 2
+_qpt = frpic.mapToScene(QPointF(ox + (_qx[_k] + 0.5) / W * pw, oy + (_qy[_k] + 0.5) / H * ph))
+QTest.mouseClick(fr, Qt.LeftButton, Qt.NoModifier, QPoint(int(_qpt.x()), int(_qpt.y()))); settle()
+_pk = _fj.load(open(_side, encoding="utf-8")).get("fill_reach", {}).get("keyframes", [{}])[0].get("boxes", [{}])[0]
+check("a click on a hole saves a depth pick of the whole frame", _pk.get("kind") == "depth"
+      and 0 <= _pk.get("depth", -1) <= 1 and _pk.get("w") == 1.0 and fr.property("s")["kind"] == "depth", str(_pk))
+check("...its tolerance knob shows", find(fr.contentItem(), lambda c: c.objectName() == "frTol").isVisible())
+pv.editorOp("fillreach", "set_px", [80]); settle()
+fr.close(); settle()
+sp._set("preview_source", "Occlusion Mask"); settle()
+_picked = _mask_white()
+sp._set("preview_source", _src0); settle()
+_want = int((_FRq.apply(_ed.occ.astype(np.float32)[None, None], [0], _FRq.FillReach.from_dict(
+    _fj.load(open(_side, encoding="utf-8"))["fill_reach"]), "right", _dq[None, None], _pq[None, None])[0, 0] > 0.5).sum()
+            - (_ed.occ > 0.5).sum())
+# the fixture's picked hole runs to the frame's right edge: since 2026-11-24 the reach only grows right of a row's
+# own hole, so it adds nothing here (the growth itself: test_fill_reach) -- the preview and the window still agree
+check("...closed: the main preview's holes made at that depth match what the window works out",
+      abs((_picked - _without) - _want) <= max(8, _want // 10),
+      f"preview added {_picked - _without} px, the window's own sum {_want}")
+click_item(win, btn("Fill Reach")); settle()
+pv.editorOp("fillreach", "set_tool", ["reach"]); settle()
+pv.editorOp("fillreach", "clear_all", []); settle()
+check("Clear All takes the key out again", "fill_reach" not in _fj.load(open(_side, encoding="utf-8")))
+fr.close(); settle()
+check("FR closed -> editor closed, no render hook left", not fr.isVisible() and eng._dilreg_refresh is None)
 
 # ---- Special FX badges on the clip list (user, 2026-09-27): from each clip's saved sidecar
 import json as _json
@@ -440,17 +534,25 @@ pv.jumpTo(2); settle(); pv.jumpTo(1); settle()
 keep_tall(2000)
 _lg = find(sq, lambda c: c.objectName() == "jobQueueLegend")
 _li = [c for c in find_all(sq, lambda c: c.objectName() == "jobQueueLegendItem")]
-check("...a legend of the ten badges under the list (user, 2026-10-03; Particles 2026-10-08; Object removed 2026-10-16; VDA 2026-10-25; DVD 2026-11-07)", _lg is not None and _lg.isVisible() and len(_li) == 10
+check("...a legend of the twelve badges under the list (user, 2026-10-03; Particles 2026-10-08; Object removed 2026-10-16; VDA 2026-10-25; DVD 2026-11-07; H3 2026-12-28)", _lg is not None and _lg.isVisible() and len(_li) == 12
       and _lg.mapToItem(sq, QPointF(0, 0)).y() >= find(sq, lambda c: c.objectName() == "jobQueueList").mapToItem(sq, QPointF(0, 0)).y()
       + find(sq, lambda c: c.objectName() == "jobQueueList").height() - 0.5
       and _lg.mapToItem(sq, QPointF(0, _lg.height())).y() <= sq.height() + 0.5,
       f"{len(_li)} items; box {sq.height():.0f}, room {sq.property('listRoom') or 0:.0f}, min row {sq.property('minList') or 0:.0f}, "
       f"legend {_lg.property('implicitHeight'):.0f} / {_lg.height():.0f}" if _lg is not None else "no legend")
 # a DVD map's pill says DVD (user, 2026-11-07: Splatting's list showed VDA on DVD maps -- the pill read parent.kind)
-_pills = sorted(str(c.property("text")) for it in _li
-                for c in find_all(it, lambda c: c.property("text") in ("VDA", "DVD") and c.metaObject().className() != "QQuickTextMetrics"
-                                           and c.isVisible()))   # every badge has the pill, shown on VDA / DVD
-check("...the VDA and DVD maps' badges say VDA and DVD", _pills == ["DVD", "VDA"], str(_pills))
+_pills = sorted({str(c.property("text")) for it in _li
+                for c in find_all(it, lambda c: c.property("text") in ("VDA", "DVD", "H3") and c.metaObject().className() != "QQuickTextMetrics"
+                                           and c.isVisible())})  # every badge has the pill, shown on VDA / DVD
+check("...the VDA, DVD and H3 maps' badges say so", _pills == ["DVD", "H3", "VDA"], str(_pills))
+# (user, 2026-12-28) H3 first, where Depth edited was; Depth edited right under Object removed
+_ln = [str(find(it, lambda c: c.objectName() == "jobQueueLegendName").property("text")) for it in _li]
+_ey, _ry = [_li[_ln.index(n)].mapToItem(sq, QPointF(0, 0)) if n in _ln else QPointF(-1, -1) for n in ("Depth edited", "Object removed")]
+check("...H3 leads the legend, Depth edited right under Object removed", _ln[0] == "H3 map" and abs(_ey.x() - _ry.x()) < 1
+      and 0 < _ey.y() - _ry.y() < 30, str(_ln))
+if os.environ.get("LEGEND_SHOT"):
+    _p = sq.mapToScene(QPointF(0, 0)); _d = win.devicePixelRatio()
+    win.grabWindow().copy(int(_p.x() * _d), int((_p.y() + max(0, sq.height() - 420)) * _d), int(sq.width() * _d), int(420 * _d)).save(os.environ["LEGEND_SHOT"])
 # squeezed (user, 2026-10-24: "the splat clip list gets cut off on the bottom when the little indicators
 # are on any of the clips"): a badge row is taller than a plain one, and the legend sat under a list
 # kept at one plain row -- both ran out of the box. Now nothing shown runs past its bottom.

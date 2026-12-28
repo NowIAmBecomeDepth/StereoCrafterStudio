@@ -1,7 +1,7 @@
 """A sub-window closed with its X while its prompt is up (bug sweep 2026-10-09,
 A10): the prompt stayed counted in Theme.modals, and every control in the main
 window that waits for no modal (flip taps, the job queue, the VRAM pill) stayed
-dead. A window like Hole Shift's, with a PromptDialog, is made here; closing it
+dead. A window like Fill Reach's, with a PromptDialog, is made here; closing it
 mid-question un-counts the prompt and answers it as Esc does. Offscreen, config
 and last_jobs.json redirected.
 

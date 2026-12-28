@@ -5,23 +5,15 @@ import QtQuick.Layouts
 import Studio
 import "tips.js" as Tips
 
-// DepthCrafter, v2. Same sections, labels, settings, rules and arrangement
-// as v1's depthcrafter_gui_seg.create_widgets, sized like v1 (three ~370px
-// columns) and fitting the window with no scrolling at all:
+// The Depth Map stage: DepthCrafter, and VDA / DVD / Blend beside it (vertical tabs at its left edge).
 //
-//   Input Source (full width)
-//   Main Parameters     | Frame & Segment Control | Merged Output Options | Upcoming
-//   Output Processing   | Secondary Output        |   (only with segments) | Jobs
-//                       | Current Clip Info       |                        |
-//   [ action bar: progress, status, buttons ]
+//   Input Source: one row (shared by DepthCrafter, VDA and DVD)
+//   DepthCrafter (one card, two columns, two drawers) | Upcoming Jobs
+//   Progress: the VRAM estimate, or the job (ActionBar.compact)
 //
-// The settings columns keep v1's width; Upcoming Jobs takes the rest (user,
-// 2026-10-10: the room the wide columns left empty).
-//
-// v1 hides Merged Output Options when "Process as Segments" is off and
-// collapses to two columns; here the column slides out and the other two
-// widen into the space. Rows that only exist while their checkbox is ticked
-// fold away instead of vanishing.
+// Compact since 2026-12-21 (user: "improve its look while compacting the window where possible"): the settings and
+// their rules are v1's (depthcrafter_gui_seg); Process as Segments' options are in a drawer, so it no longer widens
+// the window, and Current Clip Info is a line in the Progress foot.
 Item {
     id: page
     property bool active: false
@@ -31,7 +23,11 @@ Item {
     // the sub tabs (user, 2026-10-25), as Inpainting's: 0 = DepthCrafter, 1 = Video Depth Anything (VdaPage.qml),
     // 2 = DVD (DvdPage.qml; user, 2026-11-07), 3 = Blend (BlendPage.qml).
     // Main's openStage(0, 1) picks VDA -- Splatting's "Rerun with Video Depth Anything".
+    // 4 = H3 (H3Page.qml). Studio starts on the tab used last (user, 2026-12-28); with none yet, on H3 once it is
+    // set up (user, 2026-12-22), DepthCrafter until then
     property int engine: 0
+    onEngineChanged: Shell.lastDepthModel = engine
+    readonly property var h3: typeof H3 !== "undefined" ? H3 : null
 
     readonly property var dc: DepthCrafter
     readonly property var st: dc.settings
@@ -41,7 +37,8 @@ Item {
     // collapse); Change Folders brings them back without leaving it.
     property bool foldersOpen: false
     // (no chapter yet in the project, 2026-11-12: folded too -- the picker says "Pick a chapter")
-    readonly property bool chapterMode: dc.hasProject && (dc.chapterNum >= 0 || dc.needsChapter)
+    // One state for every tab of the stage, DC, H3, VDA and DVD alike (user, 2026-12-28: "i want it to affect all models")
+    readonly property bool chapterMode: engineCtl.hasProject && (engineCtl.chapterNum >= 0 || engineCtl.needsChapter)
     // Manual paths: put away by Hide Folders, remembered (user, 2026-09-30)
     readonly property bool manualHidden: !!Shell.foldersHidden["depthcrafter"]
     readonly property bool pathsFolded: chapterMode ? !foldersOpen : manualHidden
@@ -57,13 +54,21 @@ Item {
     // widths nothing clips at here. Wide as soon as the column starts in,
     // narrow only once it has gone, so it never animates in a window too small.
     // (2026-10-10: plus Upcoming Jobs' least width)
-    readonly property int requiredWidth: engine === 1 ? vdaPage.requiredWidth
+    readonly property int cardWidth: 750         // the settings card, on every engine
+    readonly property int listMin: 330
+    readonly property int bodyMin: 370           // the settings' and Upcoming Jobs' least height, alike on the five compact
+                                                 // pages: the window keeps its height from one engine to the next
+    property bool rangeOpen: false               // the card's drawers
+    property bool segmentsOpen: !!st.process_as_segments_var
+    readonly property int requiredWidth: engineRail.room + (engine === 1 ? vdaPage.requiredWidth
                                          : engine === 2 ? dvdPage.requiredWidth
                                          : engine === 3 ? blendPage.requiredWidth
-                                         : 36 + (grid.mergeFrac > 0 ? 3 : 2) * (grid.colMin + Theme.gap) + grid.listMin
+                                         : engine === 4 && h3Page.item ? h3Page.item.requiredWidth
+                                         : 36 + cardWidth + Theme.gap + listMin)
     readonly property real requiredHeight: engine === 1 ? vdaPage.y + vdaPage.requiredHeight
                                            : engine === 2 ? dvdPage.y + dvdPage.requiredHeight
                                            : engine === 3 ? blendPage.y + blendPage.requiredHeight
+                                           : engine === 4 && h3Page.item ? h3Page.y + h3Page.item.requiredHeight
                                            : content.y + content.implicitHeight + Theme.gap + actionBar.implicitHeight + 12
 
     transform: Rotation {
@@ -76,8 +81,9 @@ Item {
     component DcBox: TextBox { store: page.st; owner: page.dc }
     component DcDrop: Dropdown { store: page.st }
     component DcCheck: CheckField { store: page.st }
+    component DcSwitch: CheckFieldSwitch { store: page.st; gapAfter: 18 }
     component Caption: Text {
-        color: Theme.fgMuted
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         Layout.alignment: Qt.AlignVCenter
@@ -85,12 +91,15 @@ Item {
     function help(k) { return page.dc.help[k] || "" }
 
     onActiveChanged: if (active) { dc.refreshSceneCut(); dc.refreshChapters(); VDA.refreshSceneCut(); VDA.refreshChapters()
-                                   DVD.refreshSceneCut(); DVD.refreshChapters() }
+                                   DVD.refreshSceneCut(); DVD.refreshChapters()
+                                   if (h3) { h3.refreshSceneCut(); h3.refreshChapters() } }
 
     // ---- runner prompts and toasts --------------------------------------
     Connections {
         target: page.dc
         function onPromptRequested(title, message, allowCancel) {
+            // Auto Convert driving: its adapter answers (and logs) it; a dialog here would answer a second time
+            if (typeof AutoConvert !== "undefined" && AutoConvert.driving) return
             const buttons = [{ text: "Yes", code: 1, kind: "filled" }, { text: "No", code: 0, kind: "outline" }]
             if (allowCancel) buttons.push({ text: "Cancel", code: -1, kind: "ghost" })
             page.prompt.ask({ title: title, message: message, buttons: buttons,
@@ -126,7 +135,7 @@ Item {
     property string pendingMeta: ""
     FileDialog {
         id: remergeMetaDlg
-        title: "Select Master Metadata JSON for Re-Merging"
+        title: Tr.t("Select Master Metadata JSON for Re-Merging")
         currentFolder: Shell.pathToUrl(page.st.output_dir)
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: {
@@ -144,7 +153,7 @@ Item {
     }
     FileDialog {
         id: remergeSaveDlg
-        title: "Save Re-Merged Output As"
+        title: Tr.t("Save Re-Merged Output As")
         fileMode: FileDialog.SaveFile
         currentFolder: Shell.pathToUrl(page.st.output_dir)
         nameFilters: page.st.merge_output_format_var === "exr" ? ["EXR File (*.exr)", "All files (*)"]
@@ -159,7 +168,7 @@ Item {
     }
     FileDialog {
         id: visualsMetaDlg
-        title: "Select Master Metadata JSON for Segment Visual Generation"
+        title: Tr.t("Select Master Metadata JSON for Segment Visual Generation")
         currentFolder: Shell.pathToUrl(page.st.output_dir)
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: {
@@ -176,160 +185,181 @@ Item {
     }
     FileDialog {
         id: loadSettingsDlg
-        title: "Load Settings File"
+        title: Tr.t("Load Settings File")
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: page.dc.loadSettingsFrom(Shell.urlToPath(selectedFile))
     }
     FileDialog {
         id: saveSettingsDlg
-        title: "Save Settings As"
+        title: Tr.t("Save Settings As")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "json"
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: page.dc.saveSettingsTo(Shell.urlToPath(selectedFile))
     }
 
-    // ---- engine switch: DepthCrafter | VDA (as Inpainting's V1 | V2) ----
-    StageTabBar {
-        id: engineSwitch
-        subTabs: true          // the glow-dot row (StageTabBar.subTabs)
-        objectName: "dcEngineSwitch"
-        x: 14
-        y: 0
-        implicitHeight: 34
-        numbered: false
-        model: ["DepthCrafter", "VDA", "DVD", "Blend"]   // user, 2026-10-25: "rename the tab to vda"; Blend 2026-10-26; DVD 2026-11-07
-        currentIndex: page.engine
-        onActivated: (i) => page.engine = i
+    // ---- engine switch: DepthCrafter | VDA | DVD | Blend, vertical tabs down the page's left edge
+    // (EngineRail; user, 2026-12-21: the row under the stage tabs gave its height back) ----
+    readonly property var engineNames: ["DC"].concat(h3 ? ["H3"] : [], ["VDA", "DVD", "Blend"])   // user, 2026-10-25: "rename the tab to vda"; 2026-12-21: DC
+    readonly property var engineOrder: [0].concat(h3 ? [4] : [], [1, 2, 3])      // the tabs' engines: H3 right under DC (user, 2026-12-28)
+    readonly property string engineSwitchName: "dcEngineSwitch"
+    EngineRail {
+        id: engineRail
+        objectName: page.engineSwitchName
+        x: 12
+        y: 6
+        z: 6
+        model: page.engineNames
+        tips: ["DepthCrafter"].concat(page.h3 ? ["H3Depth (MiniMax H3)"] : [], ["Video Depth Anything", "DVD", "Blend: two depth maps into one"])
+        currentIndex: page.engineOrder.indexOf(page.engine)
+        onActivated: (i) => page.engine = page.engineOrder[i]
+    }
+    // V2's gold sheen on H3's name too (user, 2026-12-22)
+    Loader {
+        active: page.h3 !== null
+        sourceComponent: TabSheen { objectName: "h3Sheen"; bar: engineRail; index: 1 }
     }
 
     // ---- the page -------------------------------------------------------
     ColumnLayout {
         id: content
         objectName: "pageContent"
-        x: 18
-        y: engineSwitch.y + engineSwitch.height + 6
-        width: page.width - 36
+        x: 18 + engineRail.room
+        y: 6
+        width: page.width - 36 - engineRail.room
         spacing: Theme.gap
         opacity: page.engine === 0 ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.dur(260) } }
-        transform: Translate { x: page.engine === 0 ? 0 : -40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
+        transform: Translate { x: page.engine === 0 ? 0 : page.engine === 4 ? 40 : -40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
 
-        Section {
+        // the paths: DepthCrafterPage's shared Input Source (user, 2026-12-03: one set of boxes for DC, VDA and
+        // DVD that stays put when the engine changes); this keeps its room
+        Item {
             id: inputSourceSection
-            title: "Input Source"
-            bodyShown: !page.pathsFolded
-            enabled: page.idle
-            headerRight: [
-                AccentButton {
-                    visible: page.dc.sceneCutDescription.length > 0
-                    text: "Import from Scene Cut"
-                    kind: "tonal"
-                    iconGlyph: Theme.icon.importIcon
-                    onClicked: page.dc.importFromSceneCut()
-                    HoverTip {
-                        tip: "Fill this stage's folders from the most recent Scene Cut split: in a project, "
-                             + "its chapter's folders, Output too.\n"
-                             + "Clicking replaces whatever those fields currently hold.\n\n"
-                             + (page.dc.hasProject ? "Fills:\n" : "Most recent job:\n") + page.dc.sceneCutDescription
-                    }
-                },
-ChangeFoldersButton {
-                    open: !page.pathsFolded
-                    manual: !page.chapterMode
-                    onClicked: page.toggleFolders()
-                    paths: [{ label: "Input Folder/File", value: page.st.input_dir_or_file_var },
-                            { label: "Output Folder", value: page.st.output_dir }]
-                },
-                ChapterPicker { visible: page.dc.hasProject; dc: page.dc; onPicked: page.foldersOpen = false }
-            ]
-            FieldRow {
-                visible: !page.pathsFolded
-                label: "Input Folder/File"
-                help: page.help("input_dir_or_file")
-                labelWidth: 130
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    DcBox { key: "input_dir_or_file_var"; numeric: false; Layout.fillWidth: true }
-                    AccentButton { objectName: "browseInput"; text: "Browse"; kind: "outline"; onClicked: inputFolderDlg.open()
-                                   HoverTip { tip: "Pick a folder to process every clip in it, or a single clip to process just that one." } }
-                }
-            }
-            FieldRow {
-                visible: !page.pathsFolded
-                label: "Output Folder"
-                help: page.help("output_dir")
-                labelWidth: 130
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    DcBox { key: "output_dir"; numeric: false; Layout.fillWidth: true }
-                    AccentButton { text: "Browse Folder"; kind: "outline"; onClicked: outputFolderDlg.open() }
-                }
-            }
+            objectName: "sharedPathsRoom"
+            Layout.fillWidth: true
+            implicitHeight: page.sharedPathsHeight
         }
 
-        // ---- settings columns ----------------------------------------------
+        // ---- the settings, one card (user, 2026-12-21: compact, as Inpainting's), and Upcoming Jobs beside it ----
         Item {
             id: grid
             Layout.fillWidth: true
-            implicitHeight: Math.max(col0.implicitHeight, col1.implicitHeight, col2.implicitHeight * mergeFrac)
+            implicitHeight: Math.max(dcParams.implicitHeight, page.bodyMin)
+            readonly property real cardW: page.cardWidth
+            readonly property real listX: cardW + Theme.gap
 
-            readonly property real gap: Theme.gap
-            property real mergeFrac: page.st.process_as_segments_var ? 1 : 0
-            Behavior on mergeFrac { NumberAnimation { duration: Theme.dur(520); easing.type: Easing.InOutCubic } }
-            // the columns at v1's ~370 px; Upcoming Jobs takes all the rest (user, 2026-10-10:
-            // the settings squeezed over, the room on the right the list's)
-            readonly property real colMin: 370
-            readonly property real listMin: 330
-            readonly property real cols: 2 + mergeFrac
-            readonly property real colW: colMin
-            readonly property real listX: cols * (colW + gap)
+            Section {
+                id: dcParams
+                objectName: "dcParameters"
+                title: "DepthCrafter"          // as the VDA and DVD pages' cards (user, 2026-12-21)
+                width: grid.cardW
+                height: Math.max(implicitHeight, dcQueue.height)
+                enabled: page.idle
+                spacing: 5
 
-            ColumnLayout {
-                id: col0
-                x: 0
-                width: grid.colW
-                spacing: Theme.gap
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    RowName { text: Tr.t("Inference Steps"); HoverTip { tip: page.help("inference_steps") } }
+                    NumberStepper { objectName: "dcSteps"; st: page.st; key: "inference_steps"; from: 1; to: 100; valueWidth: 40 }
+                    Item { Layout.fillWidth: true }
+                    RowName { text: Tr.t("Size"); HoverTip { tip: page.help("resolution_preset") } }
+                    PresetButton { dc: page.dc; st: page.st }
+                    DcBox { key: "target_width"; boxWidth: 58; HoverTip { tip: page.help("target_width") } }
+                    Caption { text: "×" }
+                    DcBox { key: "target_height"; boxWidth: 58; HoverTip { tip: page.help("target_height") } }
+                    DcSwitch { key: "auto_resolution_var"; text: "Auto"; help: page.help("auto_resolution") }
+                }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.fgMutedIn(dcParams); opacity: 0.18 }
 
-                Section {
-                    title: "Main Parameters"
-                    enabled: page.idle
-                    FieldRow { label: "Guidance Scale"; shown: !page.bh["dc.guidance_scale"]; help: page.help("guidance_scale"); DcBox { key: "guidance_scale" } }
-                    FieldRow { label: "Inference Steps"; help: page.help("inference_steps"); DcBox { key: "inference_steps" } }
-                    DcCheck { key: "auto_resolution_var"; text: "Auto Size for the Loaded Clip"; help: page.help("auto_resolution") }
-                    FieldRow {
-                        label: "Resolution Preset"
-                        help: page.help("resolution_preset")
-                        PresetButton { dc: page.dc; st: page.st }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 30
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.alignment: Qt.AlignTop
+                        spacing: Theme.rowGap
+                        SettingLine {
+                            title: "Window Size"; fill: true; help: page.help("window_size")
+                            SliderRow { store: page.st; key: "window_size"; labelWidth: 0; from: 10; to: Math.max(200, Number(page.st.window_size) || 0); step: 5; typedStep: 1; decimals: 0; showValue: false; valueWidth: 0 }
+                            DcBox { objectName: "dc_window_size"; key: "window_size"; boxWidth: 54 }      // any value: the slider goes by 5 (user, 2026-12-21)
+                        }
+                        SettingLine {
+                            title: "Overlap"; fill: true; help: page.help("overlap")
+                            SliderRow { store: page.st; key: "overlap"; labelWidth: 0; from: 0; to: Math.max(150, Number(page.st.overlap) || 0); step: 5; typedStep: 1; decimals: 0; showValue: false; valueWidth: 0 }
+                            DcBox { objectName: "dc_overlap"; key: "overlap"; boxWidth: 54 }      // any value: the slider goes by 5 (user, 2026-12-21)
+                        }
+                        SettingLine { title: "Guidance Scale"; shown: !page.bh["dc.guidance_scale"]; help: page.help("guidance_scale"); DcBox { key: "guidance_scale"; boxWidth: 80 } }
+                        SettingLine { title: "Seed"; help: page.help("seed"); SeedField { st: page.st } }
+                        SettingLine { title: "Max Frames"; shown: !page.bh["dc.process_max_frames"]; help: page.help("process_length"); DcBox { key: "process_length"; boxWidth: 80 } Caption { text: Tr.t("-1 = all") } }
+                        SettingLine { title: "Target FPS"; shown: !page.bh["dc.target_fps"]; help: page.help("target_fps"); DcBox { key: "target_fps"; boxWidth: 80 } Caption { text: Tr.t("-1 = original") } }
                     }
-                    FieldRow { label: "Target Width"; help: page.help("target_width"); DcBox { key: "target_width" } }
-                    FieldRow { label: "Target Height"; help: page.help("target_height"); DcBox { key: "target_height" } }
-                    FieldRow { label: "Seed"; help: page.help("seed"); DcBox { key: "seed" } }
-                    FieldRow {
-                        label: "CPU Offload Mode"
-                        help: page.help("cpu_offload")
-                        DcDrop { key: "cpu_offload"; model: page.dc.choices.cpu_offload }
-                    }
-                    DcCheck {
-                        key: "use_tensorrt_var"; text: "TensorRT VAE"
-                        // not installed: to Settings > Studio > Models to install it (user, 2026-10-29)
-                        guard: () => Theme.needModel("tensorrt", "TensorRT isn't installed yet",
-                                                     "Install NVIDIA TensorRT here, then tick TensorRT VAE again.")
-                        help: "Runs DepthCrafter's VAE (the encode before the depth and the decode after it) through NVIDIA TensorRT. The depth stays as close to exact as the normal way; the time saved is small at many Inference Steps and a high Overlap (about 8% on a 10-step clip), more at few steps. The first clip at a new size waits a few minutes while its engines are built (kept in trt_engines and reused). Needs TensorRT installed once (Settings > Studio > Models: NVIDIA TensorRT, Install); without it DepthCrafter runs the normal way."
-                    }
-                    DcCheck {
-                        key: "use_tensorrt_unet_var"; text: "   ↳ UNet Too"
-                        shown: !!page.st.use_tensorrt_var
-                        help: "Runs the UNet (most of DepthCrafter's time) through TensorRT as well: about 1.8 to 2 times as fast overall. The first clip at a new size or Window Size waits about 20 minutes while its engine is built (about 3 GB of disk); a shorter clip uses the same engine. The depth is not bit-identical: about 1.7 10-bit codes from exact on average, mostly the whole frame a code or two brighter, against the VAE's quarter code."
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.alignment: Qt.AlignTop
+                        spacing: Theme.rowGap
+                        SettingLine {
+                            title: "CPU Offload"; nameWidth: 122; help: page.help("cpu_offload")
+                            DcDrop { key: "cpu_offload"; model: page.dc.choices.cpu_offload; boxWidth: 150 }
+                        }
+                        SettingLine {
+                            title: "Output Format"; nameWidth: 122; help: page.help("merge_output_format")
+                            DcDrop { key: "merge_output_format_var"; model: page.dc.choices.merge_output_format_var; boxWidth: 190 }
+                        }
+                        SettingLine {
+                            title: "Encoder CRF"; nameWidth: 122; shown: !page.bh["dc.output_crf"]; help: page.help("output_crf")
+                            DcBox { key: "output_crf_var"; numeric: false; boxWidth: 50 }
+                            DcDrop { key: "output_preset_var"; model: page.dc.choices.output_preset_var; boxWidth: 110 }
+                        }
+                        // the switches in one line under the boxes, each right beside its name (user, 2026-12-21)
+                        ColumnLayout {
+                            objectName: "dcSwitches"
+                            Layout.topMargin: 4
+                            spacing: 4
+                            DcSwitch { nameWidth: 122; gapAfter: 0
+                                objectName: "dcTensorRT"
+                                // the VAE and the UNet both (user, 2026-12-21: the "UNet Too" switch is gone, it follows this one)
+                                key: "use_tensorrt_var"; text: "TensorRT"
+                                // not installed: to Settings > Studio > Models to install it (user, 2026-10-29)
+                                guard: () => Theme.needModel("tensorrt", "TensorRT isn't installed yet",
+                                                             "Install NVIDIA TensorRT here, then turn TensorRT on again.")
+                                help: "Runs DepthCrafter through NVIDIA TensorRT: about 1.8 to 2 times as fast overall. The first clip at a new "
+                                      + "size or Window Size waits several minutes while its engines are built (about 3 GB of disk); after that "
+                                      + "they're reused, for shorter clips too. The depth is not bit-identical: about 1.7 10-bit codes from exact "
+                                      + "on average, mostly the whole frame a code or two brighter. Not with CPU Offload \"sequential\"."
+                            }
+                            DcSwitch { nameWidth: 122; gapAfter: 0; key: "latent_checkpoint_var"; text: "Save Checkpoint"; help: page.help("latent_checkpoint") }
+                            // as the other stages' Resume (user, 2026-10-25)
+                            DcSwitch { nameWidth: 122; gapAfter: 0
+                                objectName: "dcResume"
+                                key: "move_to_finished"; text: "Resume"
+                                help: page.help("move_to_finished")
+                                      || "On: each clip whose depth map is done moves into a 'finished' folder inside the input "
+                                       + "folder (a failed one into 'failed'), so the next Start skips it and an interrupted batch "
+                                       + "picks up where it stopped. Off: the clips stay where they are, and every Start runs them "
+                                       + "all again -- and Splatting, which reads them from 'finished', needs its Source Clips "
+                                       + "pointed at this folder instead. Restore Finished moves them back."
+                            }
+                        }
                     }
                 }
 
-                Section {
-                    title: "Output Processing"
-                    enabled: page.idle
+                // the settings touched less often, folded; a dot on the bar says one of them is on
+                SettingDrawer {
+                    objectName: "dcRangeDrawer"
+                    headName: "dcRangeDrawerHead"
+                    title: "Depth Range"
+                    inkFrom: dcParams
+                    Layout.topMargin: 4
+                    visible: !page.bh["dc.stabilize_depth"] || !page.bh["dc.percentile_norm"]
+                    inUse: !!page.st.stabilize_depth_var || !!page.st.full_percentile_norm_var
+                    open: page.rangeOpen
+                    onToggled: page.rangeOpen = !page.rangeOpen
+                    help: "How the depth is scaled across the clip: keeping its scale steady, and the percentiles its range is taken from."
                     DcCheck { key: "stabilize_depth_var"; shown: !page.bh["dc.stabilize_depth"]; text: "Stabilize Depth Scale"; help: page.help("stabilize_depth") }
                     FieldRow {
                         label: "   ↳ Reference"
@@ -338,7 +368,7 @@ ChangeFoldersButton {
                         RowLayout {
                             spacing: 8
                             DcDrop { key: "stabilize_ref_mode_var"; model: page.dc.choices.stabilize_ref_mode_var; boxWidth: 100 }
-                            Caption { text: "Index" }
+                            Caption { text: Tr.t("Index") }
                             // Stays visible but inactive in "auto": a live option of a
                             // section in use, unlike the section as a whole (v1).
                             DcBox { key: "stabilize_ref_index_var"; boxWidth: 64; enabled: page.st.stabilize_ref_mode_var === "manual" }
@@ -368,63 +398,99 @@ ChangeFoldersButton {
                         text: "   ↳ Auto Top (let brief close passes clip)"
                         help: page.help("full_norm_auto_top")
                     }
-                    FieldRow {
-                        label: "Encoder CRF / Preset"
-                        shown: !page.bh["dc.output_crf"]
-                        help: page.help("output_crf")
-                        RowLayout {
-                            spacing: 8
-                            DcBox { key: "output_crf_var"; numeric: false; boxWidth: 64 }
-                            DcDrop { key: "output_preset_var"; model: page.dc.choices.output_preset_var; boxWidth: 110 }
+                }
+                SettingDrawer {
+                    objectName: "dcSegmentsDrawer"
+                    headName: "dcSegmentsDrawerHead"
+                    title: "Segments & Extra Outputs"
+                    inkFrom: dcParams
+                    Layout.topMargin: 4
+                    inUse: !!page.st.process_as_segments_var || !!page.st.enable_dual_output_robust_norm || !!page.st.save_final_output_json_var
+                    open: page.segmentsOpen
+                    onToggled: page.segmentsOpen = !page.segmentsOpen
+                    help: "Processing a long clip in segments, for a card short of memory, and how they are merged; a second depth map at its own range; the sidecar JSON."
+                    DcCheck { key: "process_as_segments_var"; text: "Process as Segments (Low VRAM Mode)"; help: page.help("process_as_segments") }
+                    RowLayout {
+                        objectName: "dcMergeOptions"
+                        visible: !!page.st.process_as_segments_var
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 14
+                        spacing: 24
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.alignment: Qt.AlignTop
+                            spacing: Theme.rowGap
+                            DcCheck { key: "keep_intermediate_npz_var"; text: "Keep intermediate NPZ"; help: page.help("keep_npz") }
+                            FieldRow {
+                                label: "   ↳ Min thresh. to Keep"
+                                labelWidth: 160
+                                help: page.help("min_frames_npz")
+                                enabled: !!page.st.keep_intermediate_npz_var
+                                DcBox { key: "min_frames_to_keep_npz_var"; boxWidth: 72 }
+                            }
+                            FieldRow {
+                                label: "   ↳ Segment Format"
+                                labelWidth: 160
+                                help: page.help("segment_visual_format")
+                                enabled: !!page.st.keep_intermediate_npz_var
+                                DcDrop { key: "keep_intermediate_segment_visual_format_var"; model: page.dc.choices.keep_intermediate_segment_visual_format_var; boxWidth: 140 }
+                            }
+                            FieldRow {
+                                label: "Alignment Method"
+                                labelWidth: 160
+                                help: page.help("merge_alignment_method")
+                                DcDrop { key: "merge_alignment_method_var"; model: page.dc.choices.merge_alignment_method_var; boxWidth: 140 }
+                            }
+                            FieldRow {
+                                label: "Output Suffix"
+                                labelWidth: 160
+                                help: page.help("merge_output_suffix")
+                                DcBox { key: "merge_output_suffix_var"; numeric: false; boxWidth: 140 }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.alignment: Qt.AlignTop
+                            spacing: Theme.rowGap
+                            DcCheck { key: "merge_dither_var"; text: "Dithering"; help: page.help("merge_dither") }
+                            FieldRow {
+                                label: "   ↳ Strength"
+                                labelWidth: 160
+                                help: page.help("merge_dither_strength")
+                                enabled: !!page.st.merge_dither_var
+                                DcBox { key: "merge_dither_strength_var"; boxWidth: 72 }
+                            }
+                            DcCheck { key: "merge_gamma_correct_var"; text: "Gamma Adjust"; help: page.help("merge_gamma") }
+                            FieldRow {
+                                label: "   ↳ Value"
+                                labelWidth: 160
+                                help: page.help("merge_gamma_value")
+                                enabled: !!page.st.merge_gamma_correct_var
+                                DcBox { key: "merge_gamma_value_var"; boxWidth: 72 }
+                            }
+                            DcCheck { key: "merge_percentile_norm_var"; text: "Normalization"; help: page.help("merge_percentile_norm") }
+                            FieldRow {
+                                label: "   ↳ Low / High"
+                                labelWidth: 160
+                                help: page.help("merge_norm_low_perc")
+                                enabled: !!page.st.merge_percentile_norm_var
+                                RowLayout {
+                                    spacing: 8
+                                    DcBox { key: "merge_norm_low_perc_var"; boxWidth: 64 }
+                                    DcBox { key: "merge_norm_high_perc_var"; boxWidth: 64 }
+                                }
+                            }
                         }
                     }
-                    FieldRow {
-                        label: "Output Format"
-                        help: page.help("merge_output_format")
-                        DcDrop { key: "merge_output_format_var"; model: page.dc.choices.merge_output_format_var }
-                    }
-                }
-            }
-
-            ColumnLayout {
-                id: col1
-                x: grid.colW + grid.gap
-                width: grid.colW
-                spacing: Theme.gap
-
-                Section {
-                    title: "Frame & Segment Control"
-                    enabled: page.idle
-                    FieldRow { label: "Window Size"; help: page.help("window_size"); DcBox { key: "window_size" } }
-                    FieldRow { label: "Overlap"; help: page.help("overlap"); DcBox { key: "overlap" } }
-                    DcCheck { key: "latent_checkpoint_var"; text: "Save Checkpoint"; help: page.help("latent_checkpoint") }
-                    FieldRow { label: "Target FPS (-1 Original)"; labelWidth: 176; shown: !page.bh["dc.target_fps"]; help: page.help("target_fps"); DcBox { key: "target_fps" } }
-                    FieldRow { label: "Process Max Frames (-1 All)"; labelWidth: 176; shown: !page.bh["dc.process_max_frames"]; help: page.help("process_length"); DcBox { key: "process_length" } }
                     DcCheck { key: "save_final_output_json_var"; shown: !page.bh["dc.save_final_json"]; text: "Save Sidecar JSON for Final Output"; help: page.help("save_final_json") }
-                    DcCheck { key: "process_as_segments_var"; text: "Process as Segments (Low VRAM Mode)"; help: page.help("process_as_segments") }
-                    // as the other stages' Resume (user, 2026-10-25)
-                    DcCheck {
-                        objectName: "dcResume"
-                        key: "move_to_finished"; text: "Resume"
-                        help: page.help("move_to_finished")
-                              || "On: each clip whose depth map is done moves into a 'finished' folder inside the input "
-                               + "folder (a failed one into 'failed'), so the next Start skips it and an interrupted batch "
-                               + "picks up where it stopped. Off: the clips stay where they are, and every Start runs them "
-                               + "all again -- and Splatting, which reads them from 'finished', needs its Source Clips "
-                               + "pointed at this folder instead. Restore Finished moves them back."
-                    }
-                }
-
-                Section {
-                    title: "Secondary Output"
-                    visible: !page.bh["dc.secondary_output"]
-                    enabled: page.idle
-                    DcCheck { key: "enable_dual_output_robust_norm"; text: "Enable Secondary Output"; help: page.help("enable_secondary_output") }
+                    DcCheck { shown: !page.bh["dc.secondary_output"]; key: "enable_dual_output_robust_norm"; text: "Enable Secondary Output"; help: page.help("enable_secondary_output") }
                     FieldRow {
                         label: "Depth Output Range (0-1)"
                         labelWidth: 176
                         help: page.help("robust_norm_output_min")
-                        shown: !!page.st.enable_dual_output_robust_norm
+                        shown: !!page.st.enable_dual_output_robust_norm && !page.bh["dc.secondary_output"]
                         RowLayout {
                             spacing: 8
                             DcBox { key: "robust_norm_output_min"; boxWidth: 64 }
@@ -435,7 +501,7 @@ ChangeFoldersButton {
                         label: "Clipped Output % Range"
                         labelWidth: 176
                         help: page.help("robust_norm_low_percentile")
-                        shown: !!page.st.enable_dual_output_robust_norm
+                        shown: !!page.st.enable_dual_output_robust_norm && !page.bh["dc.secondary_output"]
                         RowLayout {
                             spacing: 8
                             DcBox { key: "robust_norm_low_percentile"; boxWidth: 64 }
@@ -446,89 +512,8 @@ ChangeFoldersButton {
                         label: "Output Suffix"
                         labelWidth: 176
                         help: page.help("robust_output_suffix")
-                        shown: !!page.st.enable_dual_output_robust_norm
+                        shown: !!page.st.enable_dual_output_robust_norm && !page.bh["dc.secondary_output"]
                         DcBox { key: "robust_output_suffix"; numeric: false; boxWidth: 150 }
-                    }
-                }
-
-                // Stays live during a run: it is what you watch while one goes.
-                ClipInfo {
-                    consoleRef: page.consoleRef
-                    rows: [
-                        { label: "Batch Progress", value: page.dc.progressCount || " ", help: page.help("current_video_count") },
-                        { label: "Filename", value: page.dc.clipName, help: page.help("current_filename") },
-                        { label: "Resolution", value: page.dc.clipResolution, help: page.help("current_resolution") },
-                        { label: "Frames", value: page.dc.clipFrames, help: page.help("current_frames") }
-                    ]
-                }
-            }
-
-            ColumnLayout {
-                id: col2
-                x: 2 * (grid.colW + grid.gap)
-                width: grid.colW
-                spacing: Theme.gap
-                opacity: grid.mergeFrac
-                visible: grid.mergeFrac > 0.01
-                transform: Translate { x: (1 - grid.mergeFrac) * 60 }
-
-                Section {
-                    title: "Merged Output Options"
-                    enabled: page.idle
-                    DcCheck { key: "keep_intermediate_npz_var"; text: "Keep intermediate NPZ"; help: page.help("keep_npz") }
-                    FieldRow {
-                        label: "   ↳ Min thresh. to Keep"
-                        labelWidth: 160
-                        help: page.help("min_frames_npz")
-                        enabled: !!page.st.keep_intermediate_npz_var
-                        DcBox { key: "min_frames_to_keep_npz_var"; boxWidth: 72 }
-                    }
-                    FieldRow {
-                        label: "   ↳ Segment Format"
-                        labelWidth: 160
-                        help: page.help("segment_visual_format")
-                        enabled: !!page.st.keep_intermediate_npz_var
-                        DcDrop { key: "keep_intermediate_segment_visual_format_var"; model: page.dc.choices.keep_intermediate_segment_visual_format_var; boxWidth: 140 }
-                    }
-                    DcCheck { key: "merge_dither_var"; text: "Dithering"; help: page.help("merge_dither") }
-                    FieldRow {
-                        label: "   ↳ Strength"
-                        labelWidth: 160
-                        help: page.help("merge_dither_strength")
-                        enabled: !!page.st.merge_dither_var
-                        DcBox { key: "merge_dither_strength_var"; boxWidth: 72 }
-                    }
-                    DcCheck { key: "merge_gamma_correct_var"; text: "Gamma Adjust"; help: page.help("merge_gamma") }
-                    FieldRow {
-                        label: "   ↳ Value"
-                        labelWidth: 160
-                        help: page.help("merge_gamma_value")
-                        enabled: !!page.st.merge_gamma_correct_var
-                        DcBox { key: "merge_gamma_value_var"; boxWidth: 72 }
-                    }
-                    DcCheck { key: "merge_percentile_norm_var"; text: "Normalization"; help: page.help("merge_percentile_norm") }
-                    FieldRow {
-                        label: "   ↳ Low / High"
-                        labelWidth: 160
-                        help: page.help("merge_norm_low_perc")
-                        enabled: !!page.st.merge_percentile_norm_var
-                        RowLayout {
-                            spacing: 8
-                            DcBox { key: "merge_norm_low_perc_var"; boxWidth: 64 }
-                            DcBox { key: "merge_norm_high_perc_var"; boxWidth: 64 }
-                        }
-                    }
-                    FieldRow {
-                        label: "Alignment Method"
-                        labelWidth: 160
-                        help: page.help("merge_alignment_method")
-                        DcDrop { key: "merge_alignment_method_var"; model: page.dc.choices.merge_alignment_method_var; boxWidth: 140 }
-                    }
-                    FieldRow {
-                        label: "Output Suffix"
-                        labelWidth: 160
-                        help: page.help("merge_output_suffix")
-                        DcBox { key: "merge_output_suffix_var"; numeric: false; boxWidth: 140 }
                     }
                 }
             }
@@ -541,8 +526,10 @@ ChangeFoldersButton {
                 x: grid.listX
                 width: Math.max(0, grid.width - x)
                 height: Math.max(grid.height, actionBar.y - Theme.gap - content.y - grid.y)
-                clip: true
                 source: page.dc.jobClips
+                compactHead: true
+                pickRows: true               // a click on a clip prices it in the VRAM estimate
+                id: dcQueue
                 ctl: page.dc
                 busy: page.dc.busy
                 // only ever the job's clips ("N/A" between them, which names none)
@@ -550,6 +537,15 @@ ChangeFoldersButton {
                 running: page.dc.busy && page.dc.clipName && page.dc.clipName !== "N/A" ? String(page.dc.clipName) : ""
                 progress: typeof JobStats !== "undefined" && JobStats.stage === "depthcrafter" ? JobStats.fraction : 0
                 countText: page.dc.progressCount || ""
+                // the same, as icon buttons on each row while the window is enlarged (user, 2026-11-25)
+                // the still plays its source clip before the job, its depth map after (user, 2026-11-30)
+                thumbPlays: true
+                thumbPlayLabel: "Play the source clip"
+                thumbPlayDoneLabel: "Play the depth map"
+                rowButtons: [{ id: "play", glyph: Theme.icon.play, tip: "Play the source clip" },
+                             { id: "explore", glyph: Theme.icon.openFolder, tip: "Open the source clip in Explorer" },
+                             { id: "finished", glyph: Theme.icon.toFolder, tip: "Move to Finished" },
+                             { id: "run", glyph: Theme.icon.bolt, tip: "Process This Clip Now" }]
                 rowActions: [{ id: "run", text: "Process This Clip Now" }, { id: "test", text: "Test Render" },
                              { id: "finished", text: "Move to Finished" },
                              // no depth to give (user, 2026-11-08: end credits): straight to the Merged folder
@@ -570,8 +566,22 @@ ChangeFoldersButton {
 
     // ---- action bar -----------------------------------------------------
     ActionBar {
+        consoleRef: page.consoleRef     // Open Console in the slab's corner (user, 2026-12-05)
         id: actionBar
         statsStage: "depthcrafter"
+        // one row, the VRAM estimate in it while no job runs (user, 2026-12-21)
+        compact: true
+        estimate: dcEst
+        pickedPath: dcQueue.pickedPath
+        estimateClip: dcEst.picked ? dcQueue.shortName(dcQueue.clipNames[dcEst.pickedIndex] || "") : ""
+        estimateSettings: JSON.stringify(dcEst.opts)
+        clipFacts: [page.dc.clipName, page.dc.clipResolution, page.dc.clipFrames && page.dc.clipFrames !== "N/A" ? page.dc.clipFrames + " frames" : "",
+                    page.dc.progressCount ? "clip " + page.dc.progressCount : ""]
+        onOpenOutput: page.dc.openOutputFolder()
+        // the segment tools, only while segments are on
+        moreActions: runDc.actions.concat(!!page.st.process_as_segments_var && !page.bh["dc.remerge"]
+            ? [{ name: "dcRemerge", text: "Re-Merge Segments...", enabled: page.idle, run: () => remergeMetaDlg.open() },
+               { name: "dcVisuals", text: "Generate Segment Visuals...", enabled: page.idle, run: () => visualsMetaDlg.open() }] : [])
         opacity: page.engine === 0 ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.dur(260) } }
@@ -581,6 +591,7 @@ ChangeFoldersButton {
         tips: Tips.forStage("depthcrafter")      // studio/qml/Studio/tips.js: Settings > Tips lists them all
         anchors.bottom: parent.bottom
         anchors.margins: 12
+        anchors.leftMargin: 18 + engineRail.room; anchors.rightMargin: 18     // in line with the cards
         busy: page.dc.busy
         done: page.dc.progressDone
         total: page.dc.progressTotal
@@ -603,40 +614,24 @@ ChangeFoldersButton {
                          : page.dc.cancel())
             HoverTip { tip: page.help("cancel_button") }
         }
-
-        trailing: [
-            // Never disabled: checking finished clips mid-batch is the point (v1).
-            AccentButton {
-                text: "View Output Folder"
-                kind: "outline"
-                onClicked: page.dc.openOutputFolder()
-            }
-        ]
-
-        // The segment tools, under the main row and only while segments are on.
-        secondaryShown: !!page.st.process_as_segments_var && !page.bh["dc.remerge"]
-        secondary: [
-            AccentButton {
-                text: "Re-Merge Segments"
-                kind: "outline"
-                enabled: page.idle
-                onClicked: remergeMetaDlg.open()
-                HoverTip { tip: page.help("remerge_button") }
-            },
-            AccentButton {
-                text: "Generate Seg Visuals"
-                kind: "outline"
-                enabled: page.idle
-                onClicked: visualsMetaDlg.open()
-                HoverTip { tip: page.help("generate_visuals_button") }
-            }
-        ]
+    }
+    RunThrough { id: runDc; stage: "depthcrafter"; idle: page.idle; count: dcQueue.clipNames.length - dcQueue.archivedCount }
+    DepthEstimate {
+        id: dcEst
+        objectName: "dcEstimate"
+        engine: "depthcrafter"
+        st: page.st
+        queue: dcQueue
+        busy: page.dc.busy
+        keys: ["target_width", "target_height", "window_size", "overlap", "inference_steps", "cpu_offload",
+               "use_tensorrt_var", "process_as_segments_var", "process_length"]
     }
 
     // v1's menus for this stage. Main puts them on the menu bar after the
     // Studio / View / GPU menus while this tab is showing.
     readonly property var stageMenus: engine === 1 ? vdaPage.stageMenus : engine === 2 ? dvdPage.stageMenus
                                     : engine === 3 ? blendPage.stageMenus
+                                    : engine === 4 && h3Page.item ? h3Page.item.stageMenus
                                                                         : [fileMenu, helpMenu]
     // ...and after them, the custom resolution presets (user, 2026-10-05)
     readonly property Component settingsExtra: Component { DcPresetEditor { dc: page.dc } }
@@ -707,38 +702,43 @@ ChangeFoldersButton {
     VdaPage {
         id: vdaPage
         objectName: "vdaPage"
-        y: engineSwitch.y + engineSwitch.height
-        width: page.width
+        sharedPathsHeight: page.sharedPathsHeight
+        x: engineRail.room
+        y: 0
+        width: page.width - x
         height: page.height - y
         prompt: page.prompt
         consoleRef: page.consoleRef
         opacity: page.engine === 1 ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.dur(260) } }
-        transform: Translate { x: page.engine === 1 ? 0 : page.engine > 1 ? -40 : 40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
+        transform: Translate { x: page.engine === 1 ? 0 : page.engine > 1 && page.engine < 4 ? -40 : 40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
     }
 
     // ---- DVD (user, 2026-11-07) -----------------------------------------------------------
     DvdPage {
         id: dvdPage
         objectName: "dvdPage"
-        y: engineSwitch.y + engineSwitch.height
-        width: page.width
+        sharedPathsHeight: page.sharedPathsHeight
+        x: engineRail.room
+        y: 0
+        width: page.width - x
         height: page.height - y
         prompt: page.prompt
         consoleRef: page.consoleRef
         opacity: page.engine === 2 ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.dur(260) } }
-        transform: Translate { x: page.engine === 2 ? 0 : page.engine > 2 ? -40 : 40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
+        transform: Translate { x: page.engine === 2 ? 0 : page.engine === 3 ? -40 : 40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
     }
 
     // ---- Blend: the two maps into one (user, 2026-10-26) ------------------------------
     BlendPage {
         id: blendPage
         objectName: "blendPage"
-        y: engineSwitch.y + engineSwitch.height
-        width: page.width
+        x: engineRail.room
+        y: 0
+        width: page.width - x
         height: page.height - y
         prompt: page.prompt
         consoleRef: page.consoleRef
@@ -748,12 +748,153 @@ ChangeFoldersButton {
         transform: Translate { x: page.engine === 3 ? 0 : 40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
     }
 
-    // drag and drop (user, 2026-10-25): Drop Zones over the paths
-    DropZones {
-        over: inputSourceSection
-        store: page.st
-        targets: [{ key: "input_dir_or_file_var", label: "Input", folder: true, slash: false,
-                    files: ["mp4", "avi", "mov", "mkv", "webm", "flv", "gif", "png", "jpg", "jpeg", "bmp", "tiff", "exr"] },
-                  { key: "output_dir", label: "Output Folder", folder: true, slash: false }]
+    // ---- H3 ----
+    Loader {
+        id: h3Page
+        objectName: "h3PageLoader"
+        active: page.h3 !== null
+        source: "H3Page.qml"
+        x: engineRail.room
+        y: 0
+        width: page.width - x
+        height: page.height - y
+        onLoaded: {
+            item.prompt = Qt.binding(() => page.prompt)
+            item.consoleRef = Qt.binding(() => page.consoleRef)
+            item.sharedPathsHeight = Qt.binding(() => page.sharedPathsHeight)
+        }
+        opacity: page.engine === 4 ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.dur(260) } }
+        transform: Translate { x: page.engine === 4 ? 0 : -40; Behavior on x { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } } }
+    }
+
+    // ---- Input Source, shared by DepthCrafter, VDA and DVD (user, 2026-12-03) -------------------------
+    // One set of path boxes over the three engines' pages: it stays put while they fade and slide, and every
+    // path set in it -- or by any engine (Import from Scene Cut, a chapter) -- is every engine's. Each page
+    // keeps its room (inputSourceSection there). Blend has its own maps; it fades out over Blend.
+    readonly property var engineCtl: engine === 1 ? vdaPage.vda : engine === 2 ? dvdPage.dvd : engine === 4 && h3 ? h3 : dc
+    readonly property var credit: engine === 4 && h3Page.item ? h3Page.item.credit : null      // Main's status line
+    readonly property var pathSettings: [dc.settings, vdaPage.st, dvdPage.st].concat(h3 ? [h3.settings] : [])
+    readonly property bool anyDepthBusy: dc.busy || vdaPage.vda.busy || dvdPage.dvd.busy || (h3 !== null && h3.busy)
+    readonly property real sharedPathsHeight: sharedPaths.height
+    readonly property var inputTypes: engine === 0
+        ? ["mp4", "avi", "mov", "mkv", "webm", "flv", "gif", "png", "jpg", "jpeg", "bmp", "tiff", "exr"]
+        : ["mp4", "avi", "mov", "mkv", "webm", "flv", "gif"]
+    function sharePath(key, v) {
+        v = String(v || "")
+        for (const s of pathSettings) if (s && String(s[key] || "") !== v) s[key] = v
+    }
+    // a path changed anywhere (a box, Import from Scene Cut, a chapter, a loaded settings file): everyone's
+    QtObject {
+        id: pathSync
+        property string dcIn: page.st.input_dir_or_file_var || ""
+        property string vdaIn: vdaPage.st.input_dir_or_file_var || ""
+        property string dvdIn: dvdPage.st.input_dir_or_file_var || ""
+        property string dcOut: page.st.output_dir || ""
+        property string vdaOut: vdaPage.st.output_dir || ""
+        property string dvdOut: dvdPage.st.output_dir || ""
+        property string h3In: page.h3 ? page.h3.settings.input_dir_or_file_var || "" : ""
+        property string h3Out: page.h3 ? page.h3.settings.output_dir || "" : ""
+        onH3InChanged: if (page.h3) page.sharePath("input_dir_or_file_var", h3In)
+        onH3OutChanged: if (page.h3) page.sharePath("output_dir", h3Out)
+        onDcInChanged: page.sharePath("input_dir_or_file_var", dcIn)
+        onVdaInChanged: page.sharePath("input_dir_or_file_var", vdaIn)
+        onDvdInChanged: page.sharePath("input_dir_or_file_var", dvdIn)
+        onDcOutChanged: page.sharePath("output_dir", dcOut)
+        onVdaOutChanged: page.sharePath("output_dir", vdaOut)
+        onDvdOutChanged: page.sharePath("output_dir", dvdOut)
+    }
+    // at start: DepthCrafter's paths are everyone's, whichever engine shows
+    Component.onCompleted: {
+        const last = Shell.lastDepthModel
+        if (engineOrder.indexOf(last) >= 0) engine = last
+        else if (h3 && h3.weightsInstalled) engine = 4  // once: a set-up finishing doesn't move the page
+        const s = page.dc.settings
+        page.sharePath("input_dir_or_file_var", s.input_dir_or_file_var)
+        page.sharePath("output_dir", s.output_dir)
+    }
+    FolderPicker {
+        id: sharedInDlg
+        objectName: "sharedInputPicker"
+        title: page.engine === 0 ? "Input: a folder, or a single video, image or sequence frame"
+                                 : "Input: a folder of videos, or a single video"
+        allowFiles: true
+        fileTypes: page.inputTypes
+        currentFolder: page.engineCtl.settings.input_dir_or_file_var
+        onAccepted: page.sharePath("input_dir_or_file_var", selectedPath)
+    }
+    FolderPicker {
+        id: sharedOutDlg
+        objectName: "sharedOutputPicker"
+        title: "Output folder"
+        currentFolder: Shell.pathToUrl(page.engineCtl.settings.output_dir)
+        onAccepted: page.sharePath("output_dir", Shell.urlToPath(selectedFolder))
+    }
+    Section {
+        sunk: true                          // the folders: sunk in, the fields raised (user, 2026-12-04)
+        id: sharedPaths
+        objectName: "sharedInputSource"
+        x: 18 + engineRail.room
+        y: 6
+        width: page.width - 36 - engineRail.room
+        z: 5
+        title: "Input Source"
+        slim: true                          // one row, no heading (user, 2026-12-21)
+        bodyShown: !page.pathsFolded
+        enabled: !page.anyDepthBusy
+        opacity: page.engine !== 3 ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.dur(260) } }
+        headerRight: [
+            ImportButton {
+                visible: page.engineCtl.sceneCutDescription.length > 0
+                text: "Import from Scene Cut"
+                onClicked: page.engineCtl.importFromSceneCut()
+                about: "Fill this stage's folders from the most recent Scene Cut split: in a project, "
+                         + "its chapter's folders, Output too.\n"
+                         + "Clicking replaces whatever those fields currently hold.\n\n"
+                         + (page.engineCtl.hasProject ? "Fills:\n" : "Most recent job:\n") + page.engineCtl.sceneCutDescription
+            },
+            ChangeFoldersButton {
+                iconOnly: true
+                open: !page.pathsFolded
+                manual: !page.chapterMode
+                onClicked: page.toggleFolders()
+                paths: [{ label: "Input Folder/File", value: page.engineCtl.settings.input_dir_or_file_var },
+                        { label: "Output Folder", value: page.engineCtl.settings.output_dir }]
+            },
+            ChapterPicker { visible: page.engineCtl.hasProject || Shell.markers.any; dc: page.engineCtl; onPicked: page.foldersOpen = false }
+        ]
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            PathBox {
+                owner: page.engineCtl
+                objectName: "dmInputBox"
+                slim: true
+                key: "input_dir_or_file_var"
+                label: "Input Folder/File"
+                path: page.engineCtl.settings.input_dir_or_file_var || ""
+                files: page.inputTypes
+                slash: false
+                help: page.engineCtl.help["input_dir_or_file"] || ""
+                onPicked: (p) => page.sharePath("input_dir_or_file_var", p)
+                onBrowse: sharedInDlg.open()
+            }
+            PathBox {
+                owner: page.engineCtl
+                objectName: "dmOutputBox"
+                slim: true
+                key: "output_dir"
+                label: "Output Folder"
+                path: page.engineCtl.settings.output_dir || ""
+                progressOf: page.engineCtl.settings.input_dir_or_file_var || ""  // its input's clips done (2026-12-03)
+                slash: false
+                help: page.engineCtl.help["output_dir"] || ""
+                onPicked: (p) => page.sharePath("output_dir", p)
+                onBrowse: sharedOutDlg.open()
+            }
+        }
     }
 }

@@ -4,7 +4,7 @@ Two passes a clip, so a long clip needs no more memory than a short one:
 
 1. depth: the frames go through the model on the card (decoded by ffmpeg, resized and normalised on
    the card) and each frame's raw depth, scaled to the map's size there too, goes into a float16
-   file beside the output (.<clip>.vda-raw.npy) with its lowest and highest value noted;
+   file beside the output (.<clip>.vda-raw.bin) with its lowest and highest value noted;
 2. encode: core.vda.normalize turns those into each frame's range (the whole clip's, or iw3's EMA),
    and the frames go to 10-bit HEVC as DepthCrafter's do (tv range, 0..1 on codes 64..940) --
    lossless, through the Depth Map Editor's DepthWriter -- under a .part name, put in place whole
@@ -74,6 +74,8 @@ class VdaRunner:
         self.outcome = Outcome()
         #: what each finished clip made: {source, map, set_aside} (set_aside: where the DepthCrafter map went)
         self.made: List[Dict[str, str]] = []
+        #: each finished clip: (frames, seconds, width, height) -- the estimate learns from them (studio.depth_cost)
+        self.timings: List[tuple] = []
 
     # ---- the batch -------------------------------------------------------------------------
 
@@ -159,8 +161,8 @@ class VdaRunner:
             use_amp = bool(o.get("use_fp16", True)) and device.type == "cuda"
 
             # -- pass 1: depth -------------------------------------------------------------------
-            raw_path = os.path.join(out_dir, f".{base}.vda-raw.npy")
-            raw = np.lib.format.open_memmap(raw_path, mode="w+", dtype=np.float16, shape=(n, oh, ow))
+            raw_path = os.path.join(out_dir, f".{base}.vda-raw.bin")
+            raw = RawDepth(raw_path, n, oh, ow)
             lows: List[float] = []
             highs: List[float] = []
             tick = _Ticker(self.hooks, n, "depth", os.path.basename(path))
@@ -199,6 +201,7 @@ class VdaRunner:
             final, moved = self.encode(raw, lows, highs, got, (oh, ow), info, path, base, device)
             self.made.append({"source": path, "map": final, "set_aside": moved or ""})
             took = time.monotonic() - t0
+            self.timings.append((got, took, info.width, info.height))
             logger.info("%s: depth map saved to %s in %.1f s (%.1f fps)%s.", os.path.basename(path), final, took,
                         got / took if took > 0 else 0.0,
                         f"; the DepthCrafter map it replaced is in {os.path.dirname(moved)}" if moved else "")
@@ -218,7 +221,7 @@ class VdaRunner:
                 from core.common.partial_output import discard
                 discard(part)
             if raw is not None:
-                del raw
+                raw.close()
             if raw_path and os.path.exists(raw_path):
                 try:
                     os.remove(raw_path)
@@ -233,6 +236,10 @@ class VdaRunner:
 
     #: what the maps this runner writes are tagged (core.vda.output) and the kind publish() is told
     TAG_KIND = ("vda", "TAG")
+
+    def tag(self) -> str:
+        from core.vda import output as OUT
+        return getattr(OUT, self.TAG_KIND[1])
 
     def ticker(self, total: int, phase: str, name: str) -> "_Ticker":
         return _Ticker(self.hooks, total, phase, name)
@@ -250,12 +257,12 @@ class VdaRunner:
 
         o = self.opts
         oh, ow = map_size
-        kind, tag_name = self.TAG_KIND
+        kind = self.TAG_KIND[0]
         # DVD's Output Format (core.vda.formats; user, 2026-11-13); VDA has no such setting: the lossless 10-bit
         fmt = o.get("output_format") or F.LOSSLESS
         final = F.final_path(o["output_dir"], base, o.get("output_suffix") or "_depth", fmt)
         ranges = N.ranges(o["normalise_mode"], lows, highs, float(o["ema_decay"]), int(o["ema_buffer"]))
-        writer = F.open_writer(fmt, final, ow, oh, info.fps, metadata={"comment": getattr(OUT, tag_name)})
+        writer = F.open_writer(fmt, final, ow, oh, info.fps, metadata={"comment": self.tag()})
         done = False
         try:
             tick = self.ticker(got, "encode", os.path.basename(path))
@@ -263,7 +270,8 @@ class VdaRunner:
                 if self.stop_now.is_set():
                     raise Stopped()
                 b = min(got, a + ENCODE_BATCH)
-                block = torch.from_numpy(np.asarray(raw[a:b])).to(device).float()
+                block = raw[a:b]                # H3's come as tensors, on the card already
+                block = (block if torch.is_tensor(block) else torch.from_numpy(np.asarray(block))).to(device).float()
                 ks = torch.tensor([N.scale(*ranges[i])[0] for i in range(a, b)], device=device).view(-1, 1, 1)
                 offs = torch.tensor([N.scale(*ranges[i])[1] for i in range(a, b)], device=device).view(-1, 1, 1)
                 writer.write(block * ks + offs)            # 10-bit codes as float; the writer quantises
@@ -296,6 +304,50 @@ class VdaRunner:
                 shutil.move(current, dest)
         except Exception:
             logger.exception("Could not move %s to %s", current, target_subfolder)
+
+
+class RawDepth:
+    """The first pass's depth on disk, float16: raw[k] = frame, then raw[a:b] for the encode. Plain reads and writes, a
+    frame or a batch at a time. It was a memory-mapped .npy: Windows counted every page touched as Studio's own RAM, so
+    a long clip seemed to fill it (a user, 2026-12-26: "RAM usage balloons"; a 3.4 GB file showed as 2 GB)."""
+
+    def __init__(self, path: str, frames: int, height: int, width: int):
+        self.shape = (frames, height, width)
+        self.size = height * width * 2
+        self.file = open(path, "w+b", buffering=0)
+        try:
+            self.file.truncate(frames * self.size)      # its whole size now: a full disk says so before the depth runs
+        except BaseException:
+            self.file.close()
+            raise
+
+    def __setitem__(self, k: int, frame) -> None:
+        import numpy as np
+        frame = np.ascontiguousarray(frame, dtype=np.float16)
+        if frame.shape != self.shape[1:] or not 0 <= k < self.shape[0]:
+            raise ValueError(f"frame {k} is {frame.shape}, the depth file holds {self.shape}")
+        left = memoryview(frame).cast("B")
+        self.file.seek(k * self.size)
+        while left:
+            left = left[self.file.write(left):]
+
+    def __getitem__(self, s: slice):
+        import numpy as np
+        a, b, _ = s.indices(self.shape[0])
+        out = np.empty((max(0, b - a),) + self.shape[1:], np.float16)
+        if not len(out):
+            return out
+        left = memoryview(out).cast("B")
+        self.file.seek(a * self.size)
+        while left:
+            got = self.file.readinto(left)
+            if not got:
+                raise RuntimeError(f"the depth file ended early, in frames {a} to {b}")
+            left = left[got:]
+        return out
+
+    def close(self) -> None:
+        self.file.close()
 
 
 class _Ticker:

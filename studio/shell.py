@@ -29,6 +29,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QFontDatabase, QGuiApplicati
 from PySide6.QtCore import Qt
 
 from . import settings_store
+from .i18n import LANGUAGES
 from .legacy import REPO
 
 ICONS_DIR = REPO / "assets" / "icons"
@@ -80,6 +81,47 @@ _EXTRA_THEMES = {
         "panel_bg": "#2e0e10", "panel_trough": "#160506", "panel_bar": "white",
         "tab_accent": "#ffffff",
         "section_border": "#5c2a2c",
+    }),
+    # Six from colour research (docs/theme_palette_research.md, 2026-11-29), on trial: the user sees
+    # them in action before keeping any. Dusk / Lagoon: accent in the ground's own hue family; Harbour /
+    # Quay: warm accent on a cool ground; Citron: pale lemon (saffron sat on the warning amber).
+    "Harbour": ("Ink", {
+        "is_dark": True,
+        "bg": "#111a2c", "fg": "#e6eaf2", "entry_bg": "#202d4a",
+        "panel_bg": "#17223a", "panel_trough": "#0a1120", "panel_bar": "#f0975a",
+        "section_border": "#2f3d5c",
+    }),
+    "Lagoon": ("Nord", {
+        "is_dark": True,
+        "bg": "#0c1820", "fg": "#dcebf0", "entry_bg": "#1a2d39",
+        "panel_bg": "#12212b", "panel_trough": "#071017", "panel_bar": "#4cc9d6",
+        "section_border": "#2a4450",
+    }),
+    "Citron": ("Warm Carbon", {
+        "is_dark": True,
+        "bg": "#18191c", "fg": "#ecebe6", "entry_bg": "#2b2d32",
+        "panel_bg": "#212226", "panel_trough": "#101114", "panel_bar": "#f0e27a",
+        "section_border": "#3a3c42",
+    }),
+    "Dusk": ("Plum", {
+        "is_dark": True,
+        "bg": "#15172b", "fg": "#e4e6f5", "entry_bg": "#252946",
+        "panel_bg": "#1c1f38", "panel_trough": "#0d0e1c", "panel_bar": "#9ba8ff",
+        "section_border": "#363b60",
+    }),
+    "Porcelain": ("Paper", {
+        "is_dark": False,
+        "bg": "#eef1f6", "fg": "#1b2333", "entry_bg": "#fbfcfe",
+        "panel_bg": "#f6f8fb", "panel_trough": "#cdd5e2", "panel_bar": "#2f5fd0",
+        "tab_accent": "#2a55bb",
+        "section_border": "#c3ccda",
+    }),
+    "Quay": ("Frost", {
+        "is_dark": False,
+        "bg": "#e8edf3", "fg": "#18233a", "entry_bg": "#f7f9fc",
+        "panel_bg": "#f1f4f8", "panel_trough": "#d3dbe6", "panel_bar": "#ad4c16",
+        "tab_accent": "#ad4c16",
+        "section_border": "#bfcad8",
     }),
 }
 
@@ -195,8 +237,10 @@ def _with_latin_metrics(path: Path, ascent: int, descent: int) -> Optional[bytes
 def load_fonts() -> Dict[str, str]:
     font_dir = REPO / "assets" / "fonts"
     loaded: Dict[str, str] = {}
+    # Inter (user, 2026-11-29: "include it in studio's fonts"): the variable font (weights 100-900), for the
+    # running job's numbers and Liquid Glass's Apple look -- loaded here it is "Inter" on every PC
     for stem in ("Poppins-Regular", "Poppins-SemiBold", "NotoSansNandinagari-Regular", "Oxanium-Regular",
-                 "Oxanium-Bold", "CalSans-Regular"):
+                 "Oxanium-Bold", "CalSans-Regular", "Inter-Variable"):
         path = font_dir / f"{stem}.ttf"
         data = _with_latin_metrics(path, *_LATIN_METRICS[stem]) if stem in _LATIN_METRICS else None
         fid = (QFontDatabase.addApplicationFontFromData(QByteArray(data)) if data is not None
@@ -220,6 +264,16 @@ def load_fonts() -> Dict[str, str]:
         "tab": bahn,
         "icons": next((f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in installed), "Segoe MDL2 Assets"),
         "mono": next((f for f in ("Cascadia Mono", "Consolas") if f in installed), "Consolas"),
+        # Liquid Glass's Apple look (user, 2026-11-29: "an apple style font too"): Apple's SF Pro is licensed
+        # for Apple platforms only, so Inter -- the open look-alike -- where installed, else Windows 11's
+        # Segoe UI Variable, else Segoe UI
+        "apple": next((f for f in ("Inter", "Segoe UI Variable Text") if f in installed), fallback),
+        "appleDisplay": next((f for f in ("Inter", "Segoe UI Variable Display") if f in installed), fallback),
+        # The running job's numbers (JobRing / JobRate), always (user, 2026-11-29: liked Inter there under
+        # Liquid Glass's Apple look -- "permanent ... outside of liquid glass", that area only)
+        "progress": next((f for f in ("Inter", "Segoe UI Variable Text") if f in installed), fallback),
+        # Liquid Glass's section titles (user, 2026-12-04, picked in prototypes/font_tryout): Red Hat Display,
+        # bundled (OFL); empty -> Theme keeps the heading font
     }
 
 
@@ -230,6 +284,8 @@ def load_fonts() -> Dict[str, str]:
 #: one of these, fixed. Main.qml scales the whole UI by it -- text, controls
 #: and the window's fit together.
 UI_SCALES = ("1.0", "0.95", "0.9", "0.85", "0.8", "0.75")
+# the Splatting / Merging controls window's own (user, 2026-12-26); Auto follows the UI Scale
+CONTROLS_SCALES = ("Auto", "60%", "70%", "75%", "80%", "85%", "90%", "100%", "110%", "125%", "150%")
 #: View > Glass Opacity: how much of its tint the window keeps over the glass.
 #: "auto" = the palette's default (Theme.qml: 60% dark, 50% light).
 GLASS_OPACITIES = ("0.9", "0.8", "0.7", "0.6", "0.5", "0.4", "0.3")
@@ -240,6 +296,10 @@ GLASS_OPACITIES = ("0.9", "0.8", "0.7", "0.6", "0.5", "0.4", "0.3")
 WIGGLE_SPEED = (2.0, 20.0, 0.5, 7.5)
 #: How many folder shortcuts the folder picker has, under the drives.
 PICKER_SHORTCUTS = 4
+
+
+def _language(value: Any) -> str:
+    return value if value in LANGUAGES else "en"
 
 
 def _wiggle_speed(value: Any) -> float:
@@ -268,7 +328,7 @@ MOUSE_ACTIONS = ("None", "Flip Preview Card", "Pick Convergence", "Play / Pause"
                  "Previous Frame", "Next Frame", "Back 10 Frames", "Forward 10 Frames", "Previous Clip", "Next Clip",
                  "First Frame", "Last Frame", "Add Static Keyframe", "Add Dynamic Keyframe", "Clear Current Keyframe",
                  "Create / Update Sidecar", "Estimate Depth Pop", "Preview Auto-Converge", "Edit Depth Map",
-                 "Detect Text", "Hole Shift", "Full Preview")
+                 "Detect Text", "Fill Reach", "Full Preview")   # Hole Shift removed (user, 2026-12-03)
 
 
 def _mouse_action(value: Any) -> str:
@@ -310,6 +370,18 @@ def personal_inpainting_tabs() -> List[str]:
         return []
 
 
+def personal_hide_auto3d() -> bool:
+    """True on the user's own copy (personal/ui_names.py HIDE_AUTO_3D, not released): Splatting hides
+    Auto 3D and every Studio-mode start runs with it off; Auto Convert still uses it (2026-11-21)."""
+    try:
+        if importlib.util.find_spec("personal.ui_names") is None:
+            return False
+        from personal import ui_names
+        return bool(getattr(ui_names, "HIDE_AUTO_3D", False))
+    except Exception:
+        return False
+
+
 def _seed_from_v1_studio(v1: Dict[str, Any]) -> Dict[str, Any]:
     out = {}
     if v1.get("theme_name"):
@@ -325,6 +397,9 @@ def _seed_from_v1_studio(v1: Dict[str, Any]) -> Dict[str, Any]:
 
 class StudioShell(QObject):
     changed = Signal()
+    # the stage and Extra tool last shown: their own signal, not `changed` -- every binding on any Shell property
+    # re-ran on each stage switch (user, 2026-12-04: "make ui navigation ... faster")
+    navChanged = Signal()
     projectChanged = Signal()
     #: (project path, poster url): a video's cover art, read off the UI thread
     #: after listProjects returned (bug sweep 2026-10-09, A2)
@@ -338,6 +413,8 @@ class StudioShell(QObject):
     #: the open project's stage folders changed (Project Folders panel, folders made): the
     #: stages look again -- not a switch, nothing remembered or left
     projectRefreshed = Signal()
+    #: a stage's Output folder was flagged / cleared after an Import (project_memory.check_output)
+    outputCheckChanged = Signal()
     #: projectEmpty / projectUnits / projectFolders may read differently
     projectFoldersChanged = Signal()
     #: (project path): a project's stage folders were changed or made -- the open one's or
@@ -347,7 +424,11 @@ class StudioShell(QObject):
     projectListChanged = Signal()
     #: pickChapterForAll: every chaptered stage (not Scene Cut) on this chapter key
     chapterForAll = Signal(int)
+    #: shareChapter: (controller, chapter key) picked by the user on one tab, for its stage's other tabs
+    stageChapterPicked = Signal(QObject, int)
     commonChapterChanged = Signal()
+    #: Tidy Finished Folders is done (tidyFinished): {"chapter", "moved", "recycled", "kept", "refused"}
+    tidyFinishedDone = Signal("QVariantMap")
     focusWindowChanged = Signal()
     #: (id, path, size text): something too big for the Recycle Bin -- delete it for good?
     #: Main asks and answers with answerPermanentDelete (user, 2026-10-14)
@@ -375,6 +456,10 @@ class StudioShell(QObject):
         self._landing_pending = False
         self._known_cache = (0.0, None)
         self._sync_overrides()
+        # Resolve's marker colours as chapter-list entries (marker_sets; user, 2026-12-05)
+        from studio.marker_sets import MarkerSets
+        self._markers = MarkerSets(self, self)
+        self._markers.reload()
         app = QGuiApplication.instance()
         if app is not None:
             app.focusWindowChanged.connect(lambda *_a: self.focusWindowChanged.emit())
@@ -455,12 +540,24 @@ class StudioShell(QObject):
     def _pref(self, key, default):
         return self._data.get(key, default)
 
+    def _set_nav(self, key, value):
+        """A navigation pref (last stage / Extra tool): kept, written with the rest at quit, and announced on
+        navChanged only."""
+        if self._data.get(key) != value:
+            self._data[key] = value
+            self.navChanged.emit()
+
     def _set_pref(self, key, value, save: bool = True):
         if self._data.get(key) != value:
             self._data[key] = value
             if save:
                 self.save()
             self.changed.emit()
+
+    # The language everything is drawn in (i18n.py); saved values and the console stay English.
+    language = Property(str, lambda self: _language(self._pref("language", "en")),
+                        lambda self, v: self._set_pref("language", _language(v)), notify=changed)
+    languages = Property("QVariantList", lambda self: [{"code": c, "name": n} for c, n in LANGUAGES.items()], constant=True)
 
     # Read at start only: the window's flags are fixed when it is created, so
     # the menu's switch takes effect on the next launch.
@@ -503,6 +600,7 @@ class StudioShell(QObject):
     # clips, Full Preview and jobs while a preview shows it (sr_display.py)
     glassesKeepTracking = Property(bool, lambda self: bool(self._pref("glasses_keep_tracking", False)),
                                    lambda self, v: self._set_pref("glasses_keep_tracking", bool(v)), notify=changed)
+    # (preview10bit went 2026-12-14: the previews are always shown at 10 bits where they can be -- HiBitView)
     # The wigglegram's speed, in eye switches per second (user, 2026-10-09): one for
     # both previews and the Full Preview window
     wiggleSpeed = Property(float, lambda self: _wiggle_speed(self._pref("wiggle_speed", WIGGLE_SPEED[3])),
@@ -537,6 +635,10 @@ class StudioShell(QObject):
     # never use it). The header shows the switch anyway while the mode is on.
     hideBeginnerSwitch = Property(bool, lambda self: bool(self._pref("hide_beginner_switch", False)),
                                   lambda self, v: self._set_pref("hide_beginner_switch", bool(v)), notify=changed)
+    # Settings > Studio > Hide M2S Tab (user, 2026-12-21), only where personal/m2svid is. The tab shows
+    # anyway while its job runs
+    hideM2sTab = Property(bool, lambda self: bool(self._pref("hide_m2s_tab", False)),
+                          lambda self, v: self._set_pref("hide_m2s_tab", bool(v)), notify=changed)
     # Settings > Studio > Pick Folders with Windows Explorer (user, 2026-10-31: off by default; some
     # prefer the basic window): every folder picker opens Windows' own dialog instead of Studio's
     explorerPickers = Property(bool, lambda self: bool(self._pref("explorer_pickers", False)),
@@ -549,10 +651,181 @@ class StudioShell(QObject):
                                    lambda self, v: self._set_pref("splat_border_settings", bool(v)), notify=changed)
     mergeShadowOpen = Property(bool, lambda self: bool(self._pref("merge_shadow_open", False)),
                                lambda self, v: self._set_pref("merge_shadow_open", bool(v)), notify=changed)
+    # ...and its Options card, a drawer too (user, 2026-12-21)
+    mergeOptionsOpen = Property(bool, lambda self: bool(self._pref("merge_options_open", True)),
+                                lambda self, v: self._set_pref("merge_options_open", bool(v)), notify=changed)
     # Film grain over the window (user, 2026-09-28), per theme (grain.py); the
     # theme popout's switch turns it off everywhere.
     filmGrain = Property(bool, lambda self: bool(self._pref("film_grain", True)),
                          lambda self, v: self._set_pref("film_grain", bool(v)), notify=changed)
+    # Liquid Glass (user, 2026-11-29; prototypes/liquid_glass_lab): the sections, the stage key and the
+    # main buttons as refractive glass over a backdrop Studio draws -- one of liquid_backdrop.frag's
+    # textures, or a picture of the user's (liquidImage, a path; used while liquidTexture is "picture").
+    # Off by default; it turns Frosted Glass off while on (Windows gives no desktop pixels to bend).
+    liquidGlass = Property(bool, lambda self: bool(self._pref("liquid_glass", False)),
+                           lambda self, v: self._set_pref("liquid_glass", bool(v)), notify=changed)
+    # Auto Mode's own Liquid Glass (user, 2026-12-14: "give auto mode the liquid glass design as the default, even in
+    # minimalist mode"): its panels bend the movie's frame and its big titles are glass, whatever the look; on by default
+    autoLiquidGlass = Property(bool, lambda self: bool(self._pref("auto_liquid_glass", True)),
+                               lambda self, v: self._set_pref("auto_liquid_glass", bool(v)), notify=changed)
+    # Auto Mode's setup page: the movie's best frames in turn, each drifting slowly (user, 2026-12-14); on by default,
+    # still whenever a stage runs (Theme.calm) or a run shows
+    autoBackdropMotion = Property(bool, lambda self: bool(self._pref("auto_backdrop_motion", True)),
+                                  lambda self, v: self._set_pref("auto_backdrop_motion", bool(v)), notify=changed)
+    # "gradient" (one of Theme.liquidGradients, liquidGradient) or "picture" (liquidImage); an older saved
+    # pattern name counts as "gradient"
+    liquidTexture = Property(str, lambda self: str(self._pref("liquid_texture", "gradient")),
+                             lambda self, v: self._set_pref("liquid_texture", str(v)), notify=changed)
+    liquidImage = Property(str, lambda self: str(self._pref("liquid_image", "")),
+                           lambda self, v: self._set_pref("liquid_image", str(v)), notify=changed)
+    # the user's OWN picture, kept while one of the light streak pictures (Theme.liquidStreakPictures, also shown as
+    # liquidImage) is in use, so the "your own picture" tile can go back to it (2026-12-08)
+    liquidOwnImage = Property(str, lambda self: str(self._pref("liquid_own_image", "")),
+                              lambda self, v: self._set_pref("liquid_own_image", str(v)), notify=changed)
+    # how big the gradients' textures are drawn, 0.3..2 (user, 2026-12-03: "some of the patterns are too big");
+    # kept as it is dragged, written with the rest at quit (no file write on every step of the slider)
+    liquidTextureScale = Property(float, lambda self: float(self._pref("liquid_texture_scale", 1.0)),
+                                  lambda self, v: self._set_pref("liquid_texture_scale",
+                                                                 max(0.3, min(2.0, float(v))), save=False),
+                                  notify=changed)
+    # how light or dark the texture's marks are drawn, -1 (darker) .. 1 (lighter), 0 as made (user, 2026-12-07:
+    # "a brightness/darkness slider for the texture"); kept as it is dragged, written at quit
+    liquidTextureLevel = Property(float, lambda self: float(self._pref("liquid_texture_level", 0.0)),
+                                  lambda self, v: self._set_pref("liquid_texture_level",
+                                                                 max(-1.0, min(1.0, float(v))), save=False),
+                                  notify=changed)
+    # how frosted the sections' glass is, 0..1 (user, 2026-12-03: "i prefer translucent but we should add a
+    # dial"); kept as it is dragged, written at quit
+    liquidFrost = Property(float, lambda self: float(self._pref("liquid_frost", 0.15)),
+                           lambda self, v: self._set_pref("liquid_frost", max(0.0, min(1.0, float(v))), save=False),
+                           notify=changed)
+    # the accent under Liquid Glass, "#rrggbb" from the Themes page's colour wheel, "" for the theme's own (user,
+    # 2026-12-04: "instead of selecting the non glass themes while glass is active, change them to just selecting
+    # the accent color the user wants with a color wheel"); dragged on the wheel, written at quit
+    liquidAccent = Property(str, lambda self: str(self._pref("liquid_accent", "")),
+                            lambda self, v: self._set_pref("liquid_accent", str(v), save=False), notify=changed)
+    # how frosted the text boxes' glass is, 0..1 (user, 2026-12-04: "add a frosted slider for the text boxes to allow
+    # some transparency"): 95 % by default, the field look's own; written at quit
+    liquidFieldFrost = Property(float, lambda self: float(self._pref("liquid_field_frost", 0.95)),
+                                lambda self, v: self._set_pref("liquid_field_frost", max(0.0, min(1.0, float(v))), save=False),
+                                notify=changed)
+    # the sections' tint, -1..1 (user, 2026-12-03: "make the tint slider centered, sliding to the left darkens and to
+    # the right lightens. centered is 0 tint"): below 0 toward black, above toward white; written at quit. A new key:
+    # the old 0..1 liquid_tint and its Tint Colour (liquid_tint_color) are ignored
+    liquidTint = Property(float, lambda self: float(self._pref("liquid_tint_shade", 0.0)),
+                          lambda self, v: self._set_pref("liquid_tint_shade", max(-1.0, min(1.0, float(v))), save=False),
+                          notify=changed)
+    # how hard the sections' glass darkens (or lightens) what's behind it so their text reads, 0..1 (user,
+    # 2026-12-03: "it still tints with the tint setting all the way down" -- that was this guard, not the tint)
+    # off by default (user, 2026-12-03: "default completely clear ... no darker or lighter unless the slider is
+    # used"; Auto Text Colour keeps the text readable instead) -- a new key, so an old saved 100 % doesn't carry over
+    liquidInkGuard = Property(float, lambda self: float(self._pref("liquid_text_guard", 0.0)),
+                              lambda self, v: self._set_pref("liquid_text_guard", max(0.0, min(1.0, float(v))), save=False),
+                              notify=changed)
+    # the text backing (user, 2026-12-11: "a faded color matched patternless background behind all the text ... same
+    # exact way its done on the stage and substage tabs"): how strong, 0..1, on V2's Parameters card (TextVeil)
+    liquidTextBacking = Property(float, lambda self: float(self._pref("liquid_text_backing", 0.5)),
+                                 lambda self, v: self._set_pref("liquid_text_backing", max(0.0, min(1.0, float(v))),
+                                                                save=False),
+                                 notify=changed)
+    # Auto Text Colour (user, 2026-12-03: "if the background is too light studio should automatically change the
+    # text to dark"): under Liquid Glass the theme's text and surfaces follow the backdrop's lightness
+    liquidAutoInk = Property(bool, lambda self: bool(self._pref("liquid_auto_ink", True)),
+                             lambda self, v: self._set_pref("liquid_auto_ink", bool(v)), notify=changed)
+    # how much all the glass bends the picture behind it, 0..3 x its look's own (user, 2026-12-03: "a setting for
+    # how much the glass bends the picture behind it"): the rim's bend, the lens curve and the magnify together
+    liquidBend = Property(float, lambda self: float(self._pref("liquid_bend", 1.0)),
+                          lambda self, v: self._set_pref("liquid_bend", max(0.0, min(3.0, float(v))), save=False),
+                          notify=changed)
+    # (the temporary Tooltip Frost dial, liquid_tip_frost: gone 2026-12-03 -- 95 % is in Theme's "tip" look)
+    # which of the twenty textured gradients (Theme.liquidGradients' keys; user, 2026-12-03)
+    liquidGradient = Property(str, lambda self: str(self._pref("liquid_gradient", "indigo-hour")),
+                              lambda self, v: self._set_pref("liquid_gradient", str(v)), notify=changed)
+    # the texture over the backdrop, chosen apart from it (user, 2026-12-07: "rework the textures to work on any
+    # background"): "builtin" (the background's own), "none", or one of Theme.liquidPatterns' keys
+    liquidPattern = Property(str, lambda self: str(self._pref("liquid_pattern", "builtin")),
+                             lambda self, v: self._set_pref("liquid_pattern", str(v)), notify=changed)
+
+    # ---- glass presets (user, 2026-12-07: "a way to save presets of the glass themes"): the whole Liquid Glass look
+    # under a name -- background, texture and its dials, the glass dials, the accent, dark or light, film grain --
+    # kept in the prefs as [{"name": ..., "values": {Property name: value}}], newest last
+    GLASS_PRESET_PROPS = ("paletteIndex", "liquidGradient", "liquidTexture", "liquidImage", "liquidPattern",
+                          "liquidTextureScale", "liquidTextureLevel", "liquidFrost", "liquidTint", "liquidBend",
+                          "liquidInkGuard", "liquidTextBacking", "liquidFieldFrost", "liquidAutoInk", "liquidAccent",
+                          "filmGrain")
+
+    def _glass_presets(self) -> list:
+        raw = self._data.get("glass_presets", [])
+        return [p for p in raw if isinstance(p, dict) and str(p.get("name", "")).strip()
+                and isinstance(p.get("values"), dict)] if isinstance(raw, list) else []
+
+    glassPresets = Property("QVariantList", lambda self: self._glass_presets(), notify=changed)
+
+    @Slot(str)
+    def saveGlassPreset(self, name: str) -> None:
+        """The look as it is now under `name` (a preset of that name is replaced, in its place)."""
+        name = str(name).strip()[:40]
+        if not name:
+            return
+        values = {k: getattr(self, k) for k in self.GLASS_PRESET_PROPS}
+        presets = self._glass_presets()
+        for p in presets:
+            if p["name"].lower() == name.lower():
+                p["name"], p["values"] = name, values
+                break
+        else:
+            presets.append({"name": name, "values": values})
+        self._data["glass_presets"] = presets
+        self.save()
+        self.changed.emit()
+
+    @Slot(str)
+    def applyGlassPreset(self, name: str) -> None:
+        for p in self._glass_presets():
+            if p["name"] == name:
+                for k in self.GLASS_PRESET_PROPS:       # a key a preset doesn't have (older) keeps its current value
+                    if k in p["values"]:
+                        try:
+                            setattr(self, k, p["values"][k])
+                        except Exception:
+                            logger.warning("Glass preset %r: could not set %s", name, k, exc_info=True)
+                self.save()
+                self.changed.emit()
+                return
+
+    @Slot(str)
+    def deleteGlassPreset(self, name: str) -> None:
+        presets = [p for p in self._glass_presets() if p["name"] != name]
+        if len(presets) != len(self._glass_presets()):
+            self._data["glass_presets"] = presets
+            self.save()
+            self.changed.emit()
+    # How light the top of the user's picture is (0..1), for the ink of the text on the bare ground under
+    # Liquid Glass (Theme.groundInk): the top eighth of it, averaged at 64 x 64. Read once per picture.
+    @Property(float, notify=changed)
+    def liquidImageTopLuma(self):
+        path = str(self._pref("liquid_image", ""))
+        if getattr(self, "_top_luma_for", None) == path:
+            return self._top_luma
+        luma = 0.2
+        try:
+            from PySide6.QtGui import QImage
+            img = QImage(path) if path else QImage()
+            if not img.isNull():
+                img = img.scaled(64, 64, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                tot = 0.0
+                for y in range(8):
+                    for x in range(64):
+                        c = img.pixelColor(x, y)
+                        tot += 0.2126 * c.redF() + 0.7152 * c.greenF() + 0.0722 * c.blueF()
+                luma = tot / (8 * 64)
+        except Exception:
+            logger.warning("Could not read the Liquid Glass picture's brightness", exc_info=True)
+        self._top_luma_for, self._top_luma = path, luma
+        return luma
+
+    # (Liquid Glass's look and its Calm Behind Text switch: gone 2026-12-03 with the Lab look -- the Apple look is the
+    # only one; old studio.json keys liquid_style / liquid_calm_text are ignored)
 
     # The Web particle (personal/web): the user's own, not released -- Splatting offers it
     # only where it is installed (core.splatting.rain.web_module)
@@ -563,6 +836,11 @@ class StudioShell(QObject):
 
     # A third Inpainting engine of the user's own (personal/m2svid, not released): its page's URL
     # where it is installed, "" elsewhere -- InpaintingPage offers its sub tab only then
+    # Auto 3D hidden on the user's own copy (personal/ui_names.py): Studio mode never uses it there
+    @Property(bool, constant=True)
+    def personalHideAuto3d(self):
+        return personal_hide_auto3d()
+
     @Property(str, constant=True)
     def personalM2svidPage(self):
         return personal_m2svid_page()
@@ -636,19 +914,38 @@ class StudioShell(QObject):
 
     glass = Property(str, lambda self: self._pref("glass", "none"),
                      lambda self, v: self._set_pref("glass", str(v)), notify=changed)
+    # the model tab each stage was last on, opened again at start (user, 2026-12-28); -1: none yet
+    lastDepthModel = Property(int, lambda self: int(self._pref("last_depth_model", -1)),
+                              lambda self, v: self._set_nav("last_depth_model", int(v)), notify=navChanged)
+    lastInpaintModel = Property(int, lambda self: int(self._pref("last_inpaint_model", -1)),
+                                lambda self, v: self._set_nav("last_inpaint_model", int(v)), notify=navChanged)
     lastStage = Property(int, lambda self: int(self._pref("last_stage", 0)),
                          # kept, and written with the rest at quit (Studio audit
                          # 2026-09-28, PERF: studio.json was rewritten on every
                          # stage switch)
-                         lambda self, v: self._set_pref("last_stage", int(v), save=False), notify=changed)
+                         lambda self, v: self._set_nav("last_stage", int(v)), notify=navChanged)
     # ...and the Extra tab's tool with it (user, 2026-10-11: closed in the Depth Map Editor,
     # Studio reopened on Scene Cut -- only the tab was kept). 0 Scene Cut, 1 Depth Map Editor.
     lastExtraTool = Property(int, lambda self: int(self._pref("last_extra_tool", 0)),
-                             lambda self, v: self._set_pref("last_extra_tool", int(v), save=False), notify=changed)
+                             lambda self, v: self._set_nav("last_extra_tool", int(v)), notify=navChanged)
     # Full Preview's screen (user, 2026-10-13): full screen opens where it was last (a 3D TV, say),
     # Studio's own screen the first time. A screen's name ("" before any).
     fullPreviewScreen = Property(str, lambda self: str(self._pref("full_preview_screen", "") or ""),
                                  lambda self, v: self._set_pref("full_preview_screen", str(v or "")), notify=changed)
+
+    # The Stereo Controls window beside Full Preview (user, 2026-12-24): {stage: [x, y, width, height]}
+    stereoControlsGeometry = Property("QVariantMap", lambda self: dict(self._pref("stereo_controls_geometry", {}) or {}),
+                                      notify=changed)
+
+    controlsScales = Property("QVariantList", lambda self: list(CONTROLS_SCALES), constant=True)
+    controlsScale = Property(str, lambda self: (lambda v: v if v in CONTROLS_SCALES else "Auto")(self._pref("controls_scale", "Auto")),
+                             lambda self, v: self._set_pref("controls_scale", v if v in CONTROLS_SCALES else "Auto"), notify=changed)
+
+    @Slot(str, "QVariantList")
+    def setStereoControlsGeometry(self, stage: str, rect) -> None:
+        cur = dict(self._pref("stereo_controls_geometry", {}) or {})
+        cur[str(stage)] = [int(n) for n in rect][:4]
+        self._set_pref("stereo_controls_geometry", cur)
 
     # Hide Folders on Manual paths (user, 2026-09-30): {stage: True} while a
     # stage's folder fields are put away. (With a chapter picked they fold by
@@ -719,6 +1016,7 @@ class StudioShell(QObject):
             self._chapter_units = None
             self._sync_overrides()
             self.save()
+            self._markers.reload()          # the new project's imported marker colours
             # the stages land (project_memory): each says how, and the switch is summed
             # up once it has settled; a stage follows its neighbours' chapters as the
             # switch found them, not as the stages before it just landed
@@ -1010,6 +1308,30 @@ class StudioShell(QObject):
             if cover:
                 self.posterFound.emit(path, QUrl.fromLocalFile(cover).toString())
 
+    # ---- DaVinci Resolve's marker colours (marker_sets; user, 2026-12-05) ----------
+
+    markers = Property(QObject, lambda self: self._markers, constant=True)
+
+    @Slot(result="QVariantList")
+    def listStageEntries(self) -> List[dict]:
+        """A stage's chapter list: the imported marker colours first ("above the chapters"), then the chapters."""
+        return self._markers.entries() + self.listChapters()
+
+    def chapterKey(self, unit: str, n: int) -> Optional[int]:
+        """The chapter list's key for chapter `n` of `unit` (the episode folder relative to the project, "" for
+        a movie), or None when the project has no such chapter."""
+        if not getattr(self, "_chapter_table", None):
+            self._build_chapter_table()
+        unit = str(unit or "").replace("\\", "/").strip("/")
+        for key, (u, num, _name, _label) in self._chapter_table.items():
+            if num == n and str(u or "").replace("\\", "/").strip("/").lower() == unit.lower():
+                return key
+        return None
+
+    def chapterLabel(self, key: int) -> str:
+        entry = self._chapter_entry(key) if key >= 0 else None
+        return entry[3] if entry else ""
+
     @Slot(result="QVariantList")
     def listChapters(self) -> List[dict]:
         try:
@@ -1056,6 +1378,97 @@ class StudioShell(QObject):
         except Exception:
             logger.debug("Could not resolve chapter paths", exc_info=True)
             return {}
+
+    # -- Tidy Finished Folders (studio/tidy_finished.py; user, 2026-12-10) ---------
+    # A chapter's Source and Depth Maps folders: everything below their first finished/
+    # back up into it. app.py sets `jobs` (GpuJobs: no tidy while a stage runs) and
+    # `file_holders` (the previews, let go of their clips first: Chapter 28's depth map
+    # moved from under Splatting's preview, "could not load depth frame").
+
+    def _tidy_folders(self, num: int):
+        entry = self._chapter_entry(int(num)) if int(num) >= 0 else None
+        if entry is None:
+            return "", []
+        unit, n, real_name, label = entry
+        from core.ui import chapters
+        dirs = chapters.chapter_dirs(self._unit_base(unit), n, real_name)
+        out = [(self.ROLE_LABELS[r], dirs[r]) for r in ("source", "depth")]
+        # the splats' hi-res and lo-res folders too (user, 2026-12-11: "do the same for lo and hi res splats")
+        if dirs.get("splats"):
+            out += [("Hi-Res Splats", os.path.join(dirs["splats"], "hires")),
+                    ("Lo-Res Splats", os.path.join(dirs["splats"], "lowres"))]
+        return label, [(role, path) for role, path in out if path and os.path.isdir(path)]
+
+    def _tidy_refusal(self) -> str:
+        jobs = getattr(self, "jobs", None)
+        running = jobs.running() if jobs is not None else None
+        return f"{running[1]} is running: tidy the folders once it is done." if running else ""
+
+    @Slot(int, result="QVariantMap")
+    def tidyFinishedScan(self, num: int) -> dict:
+        """The dry run: per folder, how many files move up and which copies would go to the Recycle Bin."""
+        from studio import tidy_finished
+        label, folders = self._tidy_folders(num)
+        out = {"num": int(num), "chapter": label, "folders": [], "moves": 0, "recycles": 0,
+               "refused": self._tidy_refusal()}
+        for role, path in folders:
+            try:
+                acts = tidy_finished.plan(path)
+            except Exception:
+                logger.debug("Could not plan a tidy of %s", path, exc_info=True)
+                continue
+            _target, deeper = tidy_finished.levels(path)
+            moves = sum(1 for a in acts if a.kind == "move")
+            gone = [f"{os.path.basename(a.src)} ({a.why})" for a in acts if a.kind == "recycle"]
+            out["folders"].append({"role": role, "path": path.replace("\\", "/"), "levels": len(deeper) + 1,
+                                   "moves": moves, "recycles": len(gone), "recycleNames": gone[:12]})
+            out["moves"] += moves
+            out["recycles"] += len(gone)
+        return out
+
+    @Slot(int)
+    def tidyFinished(self, num: int) -> None:
+        """Tidy chapter `num`'s folders (after the previews let go); tidyFinishedDone says how it went."""
+        refused = self._tidy_refusal()
+        if refused:
+            self.tidyFinishedDone.emit({"chapter": "", "moved": 0, "recycled": 0, "kept": [], "refused": refused})
+            return
+        holders = list(getattr(self, "file_holders", None) or [])
+
+        def run() -> None:
+            from studio import tidy_finished
+            label, folders = self._tidy_folders(num)
+            res = {"chapter": label, "moved": 0, "recycled": 0, "kept": [], "refused": ""}
+            for _role, path in folders:
+                try:
+                    done = tidy_finished.apply(path, tidy_finished.plan(path))
+                except Exception as e:
+                    logger.warning("Tidy of %s failed: %s", path, e, exc_info=True)
+                    res["kept"].append([path, str(e)])
+                    continue
+                res["moved"] += done["moved"]
+                res["recycled"] += done["recycled"]
+                res["kept"] += done["kept"]
+            logger.info("Tidy Finished Folders, %s: %d moved up, %d to the Recycle Bin, %d left",
+                        label, res["moved"], res["recycled"], len(res["kept"]))
+            for h in holders:
+                try:
+                    h.restore_after_job()
+                except Exception:
+                    pass
+            self._folders_changed()        # the stages look again: their clips are one folder up now
+            self.tidyFinishedDone.emit(res)
+
+        def let_go(i: int) -> None:
+            if i >= len(holders):
+                run()
+                return
+            try:
+                holders[i].release_for_job(lambda: let_go(i + 1))
+            except Exception:
+                logger.debug("A preview could not let go before the tidy", exc_info=True)
+                let_go(i + 1)
+        let_go(0)
 
     @Slot(str, result="QVariantMap")
     def stageChapter(self, stage: str) -> dict:
@@ -1120,6 +1533,16 @@ class StudioShell(QObject):
         """Every chaptered stage (Scene Cut keeps its whole movie) quietly on `num`."""
         self.chapterForAll.emit(int(num))
         self.commonChapterChanged.emit()
+
+    #: app.py: StageQueue.holds -- a tab at work, or queued to start, keeps its chapter meanwhile
+    chapterHeld = None
+
+    @Slot(QObject, int)
+    def shareChapter(self, ctl, num: int) -> None:
+        """The chapter dropdown of `ctl`'s tab was set by hand: the stage's other tabs go there
+        too (user, 2026-12-26: "the chapter picker should be per stage, not per sub tab")."""
+        if getattr(ctl, "_landing_info", None):
+            self.stageChapterPicked.emit(ctl, int(num))
 
     def registerChapterStage(self, stage: str) -> None:
         """A stage that follows the project (project_memory.attach)."""
@@ -1248,6 +1671,12 @@ class StudioShell(QObject):
             if (p == key or p.startswith(key + "/")) and len(key) > len(best):
                 best, name = key, label
         return name
+
+    @Slot(QObject, result=str)
+    def outputToCheck(self, owner) -> str:
+        """The settings key of `owner`'s Output folder when an Import from a job outside the chapters
+        left it empty or on a chapter's folder (user, 2026-11-21), else "" -- the field is highlighted."""
+        return str(getattr(owner, "_check_output", "") or "")
 
     @Slot(QObject, result="QVariantList")
     def projectFieldKeys(self, owner) -> List[str]:
@@ -1512,7 +1941,10 @@ class StudioShell(QObject):
         a one-line page in the temp folder that jumps there. False when the
         manual is not in this Studio folder."""
         page, _, section = str(where or "").partition("#")
-        path = REPO / "docs" / "manual" / (page or "index.html")
+        manual, page = REPO / "docs" / "manual", page or "index.html"
+        path = manual / self.language / page        # in Studio's language when the manual has it (translate.py)
+        if not path.is_file():
+            path = manual / page
         if not path.is_file():
             return False
         url = QUrl.fromLocalFile(str(path))
@@ -1612,6 +2044,100 @@ class StudioShell(QObject):
     @Slot(str, result=str)
     def baseName(self, path: str) -> str:
         return os.path.splitext(os.path.basename(path or ""))[0]
+
+    @Slot(result=str)
+    def clipboardText(self) -> str:
+        """What the clipboard holds as text (a path box's Paste Path, user 2026-12-03)."""
+        cb = QGuiApplication.clipboard()
+        return cb.text() if cb is not None else ""
+
+    @Slot("QVariant", float, result=float)
+    def imageLuminance(self, image, top: float = 0.0) -> float:
+        """The average relative luminance (linear, 0..1) of a small grab of the Liquid Glass backdrop, from `top`
+        (a fraction of its height: the stage strip's rows left out) down -- for Auto Text Colour. -1 unreadable."""
+        try:
+            from PySide6.QtGui import QImage
+            img = image if isinstance(image, QImage) else QImage(image)
+            if img.isNull():
+                return -1.0
+            w, h = img.width(), img.height()
+            y0 = max(0, min(h - 1, int(h * float(top))))
+            def lin(v: float) -> float:
+                return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            tot, n = 0.0, 0
+            for y in range(y0, h):
+                for x in range(w):
+                    c = img.pixelColor(x, y)
+                    tot += 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF())
+                    n += 1
+            return tot / n if n else -1.0
+        except Exception:
+            logger.warning("Could not measure the Liquid Glass backdrop", exc_info=True)
+            return -1.0
+
+    @Slot("QVariant", int, int, result="QVariantList")
+    def imageLumGrid(self, image, cols: int = 16, rows: int = 16) -> list:
+        """The same small grab's relative luminance (linear) in cols x rows blocks, row by row -- what lies under each
+        part of the window, for text that picks its own ink there (the folder boxes; user, 2026-12-05: "change the
+        text to white ... some sort of local white/black matching"). [] unreadable."""
+        try:
+            from PySide6.QtGui import QImage
+            img = image if isinstance(image, QImage) else QImage(image)
+            if img.isNull() or cols < 1 or rows < 1:
+                return []
+            w, h = img.width(), img.height()
+            def lin(v: float) -> float:
+                return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            out = []
+            for r in range(rows):
+                y0, y1 = r * h // rows, max(r * h // rows + 1, (r + 1) * h // rows)
+                for c in range(cols):
+                    x0, x1 = c * w // cols, max(c * w // cols + 1, (c + 1) * w // cols)
+                    tot, n = 0.0, 0
+                    for y in range(y0, min(y1, h)):
+                        for x in range(x0, min(x1, w)):
+                            px = img.pixelColor(x, y)
+                            tot += 0.2126 * lin(px.redF()) + 0.7152 * lin(px.greenF()) + 0.0722 * lin(px.blueF())
+                            n += 1
+                    out.append(tot / n if n else 0.0)
+            return out
+        except Exception:
+            logger.warning("Could not measure the Liquid Glass backdrop's parts", exc_info=True)
+            return []
+
+    @Slot("QVariant", float, result=str)
+    def imageAverage(self, image, top: float = 0.0) -> str:
+        """The average colour ("#rrggbb", in linear light, back to sRGB) of the same small grab, from `top` down --
+        the hue the secondary text takes under Liquid Glass (user, 2026-12-03: finishing touches). "" unreadable."""
+        try:
+            from PySide6.QtGui import QImage
+            img = image if isinstance(image, QImage) else QImage(image)
+            if img.isNull():
+                return ""
+            w, h = img.width(), img.height()
+            y0 = max(0, min(h - 1, int(h * float(top))))
+            lin = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            srgb = lambda v: 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+            r = g = b = 0.0
+            n = 0
+            for y in range(y0, h):
+                for x in range(w):
+                    c = img.pixelColor(x, y)
+                    r += lin(c.redF()); g += lin(c.greenF()); b += lin(c.blueF()); n += 1
+            if not n:
+                return ""
+            to8 = lambda v: max(0, min(255, round(srgb(v / n) * 255)))
+            return "#%02x%02x%02x" % (to8(r), to8(g), to8(b))
+        except Exception:
+            logger.warning("Could not measure the Liquid Glass backdrop's colour", exc_info=True)
+            return ""
+
+    @Slot(str)
+    def copyText(self, text: str) -> None:
+        """Put `text` on the clipboard (a path box's Copy Path, user 2026-12-03)."""
+        cb = QGuiApplication.clipboard()
+        if cb is not None:
+            cb.setText(str(text or ""))
 
     @Slot()
     def checkEnvironment(self) -> None:

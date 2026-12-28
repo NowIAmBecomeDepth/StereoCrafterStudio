@@ -75,13 +75,14 @@ class Model:
     parts: Tuple[Part, ...] = ()
     gated: bool = False                     # the account must be granted access on the model page
     page: str = ""
-    kind: str = "download"                  # "download" | "rose" (Set Up ROSE) | "bundled" | "manual" | "package"
+    kind: str = "download"                  # "download" | "rose" (Set Up ROSE) | "bundled" | "manual" | "package" | "setup" (H3)
     note: str = ""
     tip: str = ""                           # on hovering its name
     manual_file: str = ""                   # kind "manual": the file to put in the folder (under SceneCut/)
     extra: str = ""                         # kind "package": the pyproject extra it installs
     modules: Tuple[str, ...] = ()           # ...and the modules that must import for it to count as here
     installed_size: str = ""                # ...as the page says it
+    licence: Optional[Dict[str, str]] = None    # asked before its first download: title, text, url, agree
     gpus: Tuple[str, ...] = ()              # listed only on a PC with one of these compute capabilities
 
 
@@ -199,6 +200,29 @@ MINIMAX_NET = Part("MiniMax-Remover transformer code", "", "", "MiniMax-Remover"
                    url="https://raw.githubusercontent.com/zibojia/MiniMax-Remover/28e12b450d8a72a7547b86940a4985e6ad90d75b/transformer_minimax_remover.py",
                    sha256="251aa2de588c9716ee1629270f079ca67cde72dc5948990cf6ddf6920ee769b1")
 
+#: Inpainting V2's Fewer-Steps LoRA (user, 2026-11-22; core/common/wan_lora.py): lightx2v's Wan2.1 T2V 14B step
+#: distillation, v2 rank 128, from Kijai's repo at the commit that uploaded it -- downloaded, not shipped (that repo
+#: states no licence). A plain file, so it lands beside the others in lightx2v-distill, not in a Lightx2v/ subfolder.
+DISTILL_LORA = Part("Fewer-Steps LoRA (rank 128)", "", "", "lightx2v-distill",
+                    (("lightx2v_T2V_14B_cfg_step_distill_v2_lora_rank128_bf16.safetensors", 1253192432),),
+                    key="distill_lora",
+                    url="https://huggingface.co/Kijai/WanVideo_comfy/resolve/6714d2392c4a3a2119834b8d45c5666c9bf9328c/"
+                        "Lightx2v/lightx2v_T2V_14B_cfg_step_distill_v2_lora_rank128_bf16.safetensors",
+                    sha256="ef33de1ae634c5f583920b38748553cb2e68f4b811be2ccabde20aa9affb5e21")
+
+#: Inpainting V2's Clean Edges LoRA (user, 2026-12-08; core/common/wan_edge_lora.py): trained on this PC, folded in
+#: after the Fewer-Steps LoRA; on the user's own Hugging Face page since 2026-12-27
+EDGE_LORA = Part("Clean Edges LoRA (rank 16)", "subtlewubs/stereocrafter2-clean-edges-lora",
+                 "f79df97f1cd06a04b97041194792909817ce1265", "v2-clean-edges",
+                 (("v2_clean_edges_r16.safetensors", 201899584),), key="edge_lora",
+                 extras=(("LICENSE", 1845), ("NOTICE", 13437), ("README.md", 3799)))
+
+#: LightVAE (user, 2026-12-04; core/common/light_vae.py): lightx2v's faster Wan 2.1 VAE decoders, Apache-2.0 --
+#: Pro for Inpainting V2 and Edge Fill's MiniMax-Remover, Lite behind their LightVAE Lite box
+LIGHTVAE = Part("LightVAE (Pro, Lite)", "lightx2v/LightVAE", "33cd518b3308cda8850f6e97b24acc5f8c5e8040", "LightVAE",
+                (("lightvae-pro-wan21-decoder.safetensors", 179047668),
+                 ("lightvae-lite-wan21-decoder_v2.safetensors", 70876308)), key="lightvae")
+
 #: AllTracker (aharley/alltracker, MIT), Edge Fill's Copy From Other Frames (user, 2026-11-07; core/removal/track_fill)
 ALLTRACKER = Part("AllTracker", "aharley/alltracker", "c8ba31225828cab9ec512d0627f0f826e641a877", "AllTracker",
                   (("alltracker.pth", 66005722),), key="alltracker", extras=(("README.md", 238),))
@@ -214,10 +238,89 @@ AUTO3D = Part("CLIP ViT-B/32 (laion400m)", "", "", "AutoStrength",
 PARTS: Dict[str, Part] = {p.key: p for p in (SVD, DEPTHCRAFTER, STEREOCRAFTER, WAN_VACE, STEREOCRAFTER2,
                                              STEREOCRAFTER2_FP8, SAM3, OMNISHOTCUT, DINOV3, SSCD,
                                              VDA_S, VDA_B, VDA_L, DVD, SEA_RAFT, MINIMAX, MINIMAX_PIPE, MINIMAX_NET,
-                                             AUTO3D, ALLTRACKER)}
+                                             AUTO3D, ALLTRACKER, DISTILL_LORA, EDGE_LORA, LIGHTVAE)}
 
-#: The rows of the Models window, in the stages' order.
-MODELS: Tuple[Model, ...] = (
+#: H3Depth (Depth Map's H3 tab; MiniMax approved its release, user, 2026-12-27): everything goes in H3Depth/, which
+#: studio/stages/h3/h3_env.py turns into H3's own environment. MiniMax H3's own two files first...
+H3_BASE = Part("MiniMax H3", "Comfy-Org/MiniMax-H3", "7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e", "H3Depth/models", (
+    ("diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", 20970379616),
+    ("vae/minimax_h3_video_vae_fp16.safetensors", 5207808496)), key="h3_base")
+#: ...then what Rowan made from it...
+H3_DEPTH = Part("H3Depth", "Rowan3D/H3Depth", "72aa494d644929f89dd3fd1d79f924da500695af", "H3Depth/models", (
+    ("loras/minimax_h3_depth_d10_step40000.safetensors", 1192944008),
+    ("depth_heads/h3_depth_head_c_d10.safetensors", 150158196),
+    ("depth_heads/h3_depth_head_2x_d10.safetensors", 3282356)), key="h3_depth")
+#: ...and the GPL-3.0 code that runs it (without its ComfyUI panel's web files; h3_env.EMPTY: its empty files)
+H3_NODES = Part("H3Depth's code", "Rowan3D/H3Depth", "72aa494d644929f89dd3fd1d79f924da500695af", "H3Depth", (
+    ("LICENSE", 17604), ("NOTICE", 757),
+    ("custom_nodes/h3_depth_tools/LICENSE", 35823),
+    ("custom_nodes/h3_depth_tools/__init__.py", 3281),
+    ("custom_nodes/h3_depth_tools/app_node.py", 29342),
+    ("custom_nodes/h3_depth_tools/app_routes.py", 21584),
+    ("custom_nodes/h3_depth_tools/auto3d.py", 17234),
+    ("custom_nodes/h3_depth_tools/auto3d_data/LICENSE.U-2-Net", 11564),
+    ("custom_nodes/h3_depth_tools/auto3d_data/autodiv_prompts.pt", 15397),
+    ("custom_nodes/h3_depth_tools/auto3d_data/u2netp.py", 14707),
+    ("custom_nodes/h3_depth_tools/cond_cache/h3_cond_02e8e740796e7871.pt", 370949),
+    ("custom_nodes/h3_depth_tools/depth_head.py", 7824),
+    ("custom_nodes/h3_depth_tools/downloads.py", 10130),
+    ("custom_nodes/h3_depth_tools/example_workflows/H3Depth.app.json", 2504),
+    ("custom_nodes/h3_depth_tools/export3d.py", 20748),
+    ("custom_nodes/h3_depth_tools/fast_decoder.py", 2716),
+    ("custom_nodes/h3_depth_tools/fast_head.py", 3282),
+    ("custom_nodes/h3_depth_tools/head_2x.py", 6671),
+    ("custom_nodes/h3_depth_tools/head_c.py", 8293),
+    ("custom_nodes/h3_depth_tools/long_video.py", 40893),
+    ("custom_nodes/h3_depth_tools/nodes_video.py", 32699),
+    ("custom_nodes/h3_depth_tools/owl3d.ps1", 8755),
+    ("custom_nodes/h3_depth_tools/rowan3d/dibr.py", 6214),
+    ("custom_nodes/h3_depth_tools/rowan3d/edges.py", 3597),
+    ("custom_nodes/h3_depth_tools/rowan_inpaint.py", 12743),
+    ("custom_nodes/h3_depth_tools/shift3d.py", 11282),
+    ("custom_nodes/h3_depth_tools/stats.py", 3838),
+    ("custom_nodes/h3_depth_tools/vendor/LICENSE.nunif", 1126),
+    ("custom_nodes/h3_depth_tools/vendor/README.txt", 270),
+    ("custom_nodes/h3_depth_tools/vendor/iw3/dilation.py", 5555),
+    ("custom_nodes/h3_depth_tools/vendor/nt_iw3/models/inpaint_v2.py", 13839),
+    ("custom_nodes/h3_depth_tools/vendor/nt_iw3/models/video_inpaint_v2.py", 18476),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/models/__init__.py", 400),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/models/model.py", 4341),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/attention.py", 38425),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/attention_bias.py", 10238),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/compile_wrapper.py", 666),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/gaussian_filter.py", 7317),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/init.py", 1591),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/norm.py", 9268),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/permute.py", 10603),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/replication_pad2d.py", 6093),
+    ("custom_nodes/h3_depth_tools/vendor/nunif/modules/rope.py", 6161),
+    ("custom_nodes/h3_depth_tools/video_io.py", 15300),
+), key="h3_nodes")
+H3_PARTS = (H3_BASE, H3_DEPTH, H3_NODES)
+
+#: Rowan's Community tab: questions, and reports of misuse
+H3_REPORT = "https://huggingface.co/Rowan3D/H3Depth/discussions"
+
+#: Asked before the first download (the licence's own terms, in short; its page has all of it)
+H3_LICENCE = {
+    "title": "Before you set up H3",
+    "text": "H3Depth is made from MiniMax H3 and comes under the MiniMax H3 Community License. In short:\n\n"
+            "\u2022 Where: the licence doesn't cover the European Union, the United Kingdom, South Korea or the United "
+            "States. If you are there, you need MiniMax's permission first (platform.minimax.io/h3-license).\n"
+            "\u2022 The depth maps come under it too. Don't use them, or H3, to train other AI models.\n"
+            "\u2022 Its Acceptable Use Policy applies: nothing unlawful, harmful or deceptive.\n\n"
+            "This is a summary: the licence itself is what counts.",
+    "url": "https://huggingface.co/Rowan3D/H3Depth/blob/72aa494d644929f89dd3fd1d79f924da500695af/LICENSE",
+    #: who made it, and where to thank him (user, 2026-12-28): on the same card, under the terms
+    "thanks": "H3Depth was made by Rowan, a member of the 3D community who gave it months of work, training it on his own consumer PC with a single graphics card. It's free: if it helps you, please think about supporting him on Ko-fi.",
+    "support": "https://ko-fi.com/rowan3d",
+    "permission": "https://platform.minimax.io/h3-license",
+    "tick": "I'm not in the European Union, the United Kingdom, South Korea or the United States, or I have MiniMax's permission.",
+    "agree": "I Agree, Set Up H3",
+}
+
+#: Every model Studio uses (the Models window's rows; STAGES below groups and orders them).
+_ALL: Tuple[Model, ...] = (
     Model("depthcrafter", "DepthCrafter", "DepthCrafter", (DEPTHCRAFTER,),
           page="https://huggingface.co/tencent/DepthCrafter"),
     Model("vda_s", "Video Depth Anything Small", "DepthCrafter (VDA)", (VDA_S,),
@@ -230,6 +333,11 @@ MODELS: Tuple[Model, ...] = (
           note="CC-BY-NC-4.0: non-commercial use only."),
     Model("dvd", "DVD", "DepthCrafter (DVD)", (DVD,), page="https://huggingface.co/FayeHongfeiZhang/DVD",
           note="CC-BY-NC-4.0: non-commercial use only."),
+    Model("h3", "H3Depth (MiniMax H3)", "DepthCrafter (H3)", H3_PARTS, kind="setup", licence=H3_LICENCE,
+          page="https://huggingface.co/Rowan3D/H3Depth",
+          note="By Rowan, powered by MiniMax H3. Builds its own environment: about 5 GB of packages besides the download.",
+          tip="Depth maps with fine detail (hair, sparks, wires) that hold steady over long clips. Needs an NVIDIA card "
+              "with 8 GB or more and a lot of RAM."),
     Model("svd", "Stable Video Diffusion 1.1", "DepthCrafter, Inpainting", (SVD,), gated=True,
           page="https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt-1-1",
           tip="Studio uses only its VAE and image encoder: 1.5 GB of the repository's 18 GB. DepthCrafter and "
@@ -241,6 +349,21 @@ MODELS: Tuple[Model, ...] = (
           note="Only the files V2 loads -- not VACE's own 59 GB transformer."),
     Model("stereocrafter2_fp8", "StereoCrafter2 FP8", "Inpainting V2 (FP8 resident)", (STEREOCRAFTER2_FP8,),
           page="https://huggingface.co/enoky/StereoCrafter2-FP8"),
+    Model("distill_lora", "Fewer-Steps LoRA", "Inpainting V2", (DISTILL_LORA,),
+          page="https://huggingface.co/Kijai/WanVideo_comfy",
+          note="lightx2v's step distillation for Wan 2.1, from Kijai's repository, which states no licence.",
+          tip="Lets Inpainting V2 fill in 4 steps instead of 10-15, on any graphics card: a 103-frame clip took "
+              "about 9 minutes instead of 33, with the same picture. Without it V2 runs 15 steps."),
+    Model("edge_lora", "Clean Edges LoRA", "Inpainting V2", (EDGE_LORA,),
+          page="https://huggingface.co/subtlewubs/stereocrafter2-clean-edges-lora",
+          note="Trained for Studio on StereoCrafter2: academic, research and education use only.",
+          tip="Goes in with the Fewer-Steps LoRA: Inpainting V2 fills a hole beside a person or thing with what's "
+              "behind it, without the thin line traced along hair or a glow off a face. Without it V2 still runs."),
+    Model("lightvae", "LightVAE", "Inpainting V2, Edge Fill (MiniMax-Remover)", (LIGHTVAE,),
+          page="https://huggingface.co/lightx2v/LightVAE", note="Apache-2.0.",
+          tip="A faster decoder for the Wan VAE that Inpainting V2 and MiniMax-Remover turn their result into "
+              "frames with: about 2.9x faster and a third of the graphics memory, with the same picture. Their "
+              "LightVAE Lite box (Edge Fill) uses its smaller, softer sibling. Without it they use Wan's own decoder."),
     Model("sam3", "SAM 3", "Depth Map Editor", (SAM3,), gated=True, page="https://huggingface.co/facebook/sam3"),
     Model("rose", "ROSE", "Erase from Clip, Edge Fill", kind="rose", page="https://github.com/Kunbyte-AI/ROSE",
           note="Builds its own environment: Set Up ROSE in the Depth Map Editor's Erase panel."),
@@ -249,11 +372,11 @@ MODELS: Tuple[Model, ...] = (
           tip="Auto 3D: looks at each clip and says how close its shot is, so a wide shot gets less 3D and a "
               "close-up more. Without it Auto 3D uses a rougher estimate from the depth map."),
     Model("alltracker", "AllTracker", "Edge Fill (Copy From Other Frames)", (ALLTRACKER,),
-          page="https://github.com/aharley/alltracker", note="MIT.",
+          page="https://github.com/aharley/alltracker", note="Comes with Studio (MIT).",
           tip="Edge Fill's Copy With: follows every pixel of the frames that show the strip's picture into the "
               "strip. Sharper and steadier than SEA-RAFT on the test pans; needs about 6 GB of graphics memory."),
     Model("sea_raft", "SEA-RAFT", "Edge Fill (Copy From Other Frames)", (SEA_RAFT,),
-          page="https://github.com/princeton-vl/SEA-RAFT", note="BSD 3-Clause.",
+          page="https://github.com/princeton-vl/SEA-RAFT", note="Comes with Studio (BSD 3-Clause).",
           tip="Optical flow: Edge Fill copies the real picture into the strip from frames where a pan or a move "
               "shows it, and ROSE fills only what no frame shows."),
     Model("minimax_remover", "MiniMax-Remover", "Edge Fill (Inpainter)", (MINIMAX, MINIMAX_PIPE, MINIMAX_NET),
@@ -265,9 +388,8 @@ MODELS: Tuple[Model, ...] = (
     Model("omnishotcut", "OmniShotCut", "Scene Cut", (OMNISHOTCUT,), page="https://huggingface.co/uva-cv-lab/OmniShotCut"),
     Model("transnetv2", "TransNetV2", "Scene Cut", kind="bundled", page="https://github.com/soCzech/TransNetV2",
           note="Comes with Studio's packages (transnetv2-pytorch)."),
-    Model("autoshot", "AutoShot", "Scene Cut", kind="manual", manual_file="ckpt_0_200_0.pth",
-          page="https://drive.google.com/file/d/1aJ96eJE4DstJ_HBzAusuYLvfU01Jnc92/view?usp=sharing",
-          note="Only on Google Drive: get ckpt_0_200_0.pth from the SceneCutGUI bundle and put it in SceneCut/."),
+    Model("autoshot", "AutoShot", "Scene Cut", kind="bundled", page="https://github.com/wentaozhu/AutoShot",
+          note="Comes with Studio (MIT)."),
     Model("dinov3", "DINOv3", "Scene Cut (cut validation)", (DINOV3,), gated=True,
           page="https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m"),
     Model("sscd", "SSCD", "Scene Cut (cut validation)", (SSCD,),
@@ -276,7 +398,7 @@ MODELS: Tuple[Model, ...] = (
           extra="tensorrt", modules=("tensorrt", "onnx", "onnxscript"), installed_size="2.3 GB",
           page="https://developer.nvidia.com/tensorrt",
           note="Python packages, installed into Studio's own environment.",
-          tip="Makes DepthCrafter and Inpainting about twice as fast when their TensorRT box is on. Each "
+          tip="Makes DepthCrafter, DVD and Inpainting up to twice as fast when their TensorRT box is on. Each "
               "builds its engines the first time it meets a new size (kept in trt_engines)."),
     # An RTX 20 user (2026-10-30): SageAttention 2 doesn't run there, Sage 1 with Triton 3.2 does. Sage 2
     # sends a 20 series card to the same Triton kernels anyway; Triton 3.6 is what fails on it.
@@ -288,7 +410,63 @@ MODELS: Tuple[Model, ...] = (
           tip="For RTX 20 series cards, where SageAttention 2 doesn't run: the SageAttention switch speeds "
               "up DepthCrafter and Inpainting again. Updates keep it."),
 )
-MODELS_BY_KEY: Dict[str, Model] = {m.key: m for m in MODELS}
+MODELS_BY_KEY: Dict[str, Model] = {m.key: m for m in _ALL}
+
+#: The Models window's headings (user, 2026-12-27: "organize each download by stage"): a model under the stage that
+#: uses it, the ones several stages use first; under each, what the stage can't run without comes first
+STAGES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("Used by Several Stages", ("svd", "rose", "lightvae", "tensorrt", "sage1")),
+    ("Scene Cut", ("omnishotcut", "transnetv2", "autoshot", "dinov3", "sscd")),
+    ("Depth Map", ("depthcrafter", "vda_s", "vda_b", "vda_l", "dvd", "h3")),
+    ("Depth Map Editor", ("sam3",)),
+    ("Splatting", ("auto3d",)),
+    ("Inpainting", ("stereocrafter",)),
+    ("Inpainting V2", ("inpainting_v2", "stereocrafter2_fp8", "distill_lora", "edge_lora")),
+    ("Edge Fill", ("minimax_remover", "alltracker", "sea_raft")),
+)
+_STAGE_OF: Dict[str, str] = {k: stage for stage, keys in STAGES for k in keys}
+
+#: The rows of the Models window, under STAGES' headings in their order.
+MODELS: Tuple[Model, ...] = tuple(MODELS_BY_KEY[k] for _stage, keys in STAGES for k in keys)
+
+
+#: A row's line under its name (user, 2026-12-27): Required -- the main pipeline or Auto Mode uses it ("any models used in
+#: auto mode will be considered required"; V2's, picked there or not, say they're for V2 only) -- or Optional,
+#: and exactly what it has to be downloaded for. TensorRT is Strongly recommended: optional, but the speed-up of most stages (user, 2026-12-28)
+NEED: Dict[str, str] = {
+    "svd": "Required: DepthCrafter and Inpainting both load it.",
+    "depthcrafter": "Required: makes the depth maps.",
+    "stereocrafter": "Required: fills the holes in Inpainting.",
+    "rose": "Optional. Only needed for Erase from Clip in the Depth Map Editor, or for Edge Fill with ROSE as its inpainter.",
+    "lightvae": "Optional. Makes Inpainting V2 and MiniMax-Remover faster; only needed for DVD's LightVAE Pro box.",
+    "tensorrt": "Strongly recommended: DepthCrafter, DVD and Inpainting run up to twice as fast with their "
+                "TensorRT box on. SAM 3 and ROSE get faster too. Studio works without it.",
+    "sage1": "Optional. Only needed to use the SageAttention switch on an RTX 20 series card.",
+    "omnishotcut": "Optional. Only needed for Scene Cut with OmniShotCut as its detector.",
+    "transnetv2": "Nothing to download: a Scene Cut detector that's always there.",
+    "autoshot": "Nothing to download: Auto Mode finds the scenes with it, and it's Scene Cut's default detector.",
+    "dinov3": "Optional. Only needed for Scene Cut's AI cut validation.",
+    "sscd": "Optional. Makes Scene Cut's AI cut validation more reliable; it runs on DINOv3 alone without it.",
+    "vda_s": "Required for Auto Mode, which draws its Convergence and Depth pictures with it. Otherwise only needed for Depth Map's VDA tab with Small.",
+    "vda_b": "Optional. Only needed for Depth Map's VDA tab, when you pick this size.",
+    "vda_l": "Optional. Only needed for Depth Map's VDA tab, when you pick this size.",
+    "dvd": "Optional. Only needed for Depth Map's DVD tab.",
+    "h3": "Optional. Only needed for Depth Map's H3 tab.",
+    "sam3": "Optional. Only needed for the Depth Map Editor's SAM 3 selection (the Segment page).",
+    "auto3d": "Required for Auto Mode, which sets each clip's 3D strength with it. Optional for Splatting: Auto 3D makes a rougher guess without it.",
+    "inpainting_v2": "Required for Inpainting V2, in Auto Mode too when you pick V2 there. Not needed if you only use V1.",
+    "stereocrafter2_fp8": "Optional. Only for cards with 20 GB of VRAM or more, with V2's Offload mode on FP8 resident. Smaller cards don't need it: V2 streams the normal model instead.",
+    "distill_lora": "Required to run Inpainting V2 in 3 to 6 steps, as Auto Mode does with V2; without it V2 takes 15 or more. Not needed if you only use V1.",
+    "edge_lora": "Required for clean fills beside people and things in Inpainting V2, in Auto Mode too. Not needed if you only use V1.",
+    "minimax_remover": "Optional. Only needed for Edge Fill with MiniMax-Remover as its inpainter (the default).",
+    "alltracker": "Nothing to download: Edge Fill's Copy From Other Frames uses it (the default).",
+    "sea_raft": "Nothing to download: Splatting's Rain can use it, and Edge Fill's Copy From Other Frames.",
+}
+
+
+def stage_of(key: str) -> str:
+    """The heading model `key` is under in the Models window."""
+    return _STAGE_OF.get(key, "")
 
 
 def gb(n: int) -> str:
@@ -388,12 +566,23 @@ def _bundled_transnetv2() -> Optional[Path]:
     return f if f.is_file() else None
 
 
+def _bundled_autoshot() -> Optional[Path]:
+    """AutoShot's checkpoint, in the repository (core/scenecut/detection.AUTOSHOT_BUNDLED; not imported from there: torch)."""
+    f = weights_paths.REPO / "dependency" / "models" / "SceneCut" / "ckpt_0_200_0.pth"
+    return f if f.is_file() else None
+
+
+#: kind "bundled": the file's name under SceneCut/ in the models folder, and the copy that comes with Studio
+_BUNDLED = {"transnetv2": ("transnetv2-pytorch-weights.pth", _bundled_transnetv2),
+            "autoshot": ("ckpt_0_200_0.pth", _bundled_autoshot)}
+
+
 def status(model: Model) -> Dict[str, object]:
     """A row of the Models window: state "installed" | "missing" | "partial", where it is, the size
     and what's left to download."""
     row: Dict[str, object] = {"key": model.key, "name": model.name, "usedBy": model.used_by, "gated": model.gated,
                               "page": model.page, "kind": model.kind, "note": model.note, "tip": model.tip,
-                              "where": "",
+                              "need": NEED.get(model.key, ""), "where": "",
                               "size": "", "left": "", "leftBytes": 0}
     if model.kind == "rose":
         from core.removal import rose_env
@@ -401,14 +590,25 @@ def status(model: Model) -> Dict[str, object]:
         row["where"] = str(rose_env.ROSE_DIR)
         row["size"] = f"{rose_env.DOWNLOAD_GB:.1f} GB"
         return row
+    row["licence"] = model.licence or {}
+    if model.kind == "setup":               # H3: its models and an environment of its own
+        from studio.stages.h3 import h3_env
+        base = h3_env.folder()
+        todo = missing(model.parts, base.parent)
+        left = sum(n for _p, _f, n in todo)
+        total = sum(p.size for p in model.parts)
+        row["state"] = "installed" if h3_env.ready() else "partial" if left < total else "missing"
+        row.update(where=str(base), size=gb(total), left=gb(left) if left else "Packages", leftBytes=left)
+        return row
     if model.kind == "package":
         row["state"] = "installed" if packages_ready(model) else "missing"
         row["where"] = _site_packages() if row["state"] == "installed" else ""
         row["size"] = model.installed_size
         return row
     if model.kind == "bundled":
-        own = weights_paths.find("SceneCut", "transnetv2-pytorch-weights.pth")
-        f = own if own.is_file() else _bundled_transnetv2()
+        name, bundled = _BUNDLED[model.key]
+        own = weights_paths.find("SceneCut", name)
+        f = own if own.is_file() else bundled()
         row["state"] = "installed" if f is not None else "missing"
         row["where"] = str(f) if f is not None else ""
         return row
@@ -611,6 +811,25 @@ def gpu_caps() -> Tuple[str, ...]:
         except (OSError, subprocess.SubprocessError):
             _GPU_CAPS = ()
     return _GPU_CAPS
+
+
+_GPU_TOTAL_GB: Optional[float] = None
+
+
+def gpu_total_gb() -> Optional[float]:
+    """The first NVIDIA card's memory in GB (GiB, as CUDA reports it), from nvidia-smi once (no torch, no CUDA
+    context); None without one."""
+    global _GPU_TOTAL_GB
+    if _GPU_TOTAL_GB is None:
+        try:
+            out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=10,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            first = next((s.strip() for s in out.splitlines() if s.strip()), "")
+            _GPU_TOTAL_GB = float(first) / 1024 if first else 0.0
+        except (OSError, subprocess.SubprocessError, ValueError):
+            _GPU_TOTAL_GB = 0.0
+    return _GPU_TOTAL_GB or None
 
 
 def listed(model: Model) -> bool:

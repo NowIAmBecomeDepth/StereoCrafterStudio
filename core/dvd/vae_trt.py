@@ -195,11 +195,16 @@ class VaeTensorRT:
     """DVD's VAE on TensorRT for one job: engines per run size, loaded (or built) the first time a size is
     met. encode / decode return None when they can't (the caller then runs the normal way)."""
 
-    def __init__(self, model, log: logging.Logger, status=None):
+    def __init__(self, model, log: logging.Logger, status=None, parts=("enc", "dec"), expect=None):
         import torch
         from pipelines import trt_unet as T
         self.m, self.log = model, log
+        #: the halves on engines: ("enc",) with the LightVAE Pro box, whose decoder takes the decode (user,
+        #: 2026-12-04) -- no decode engines built or loaded for nothing
+        self.parts = tuple(parts)
         self.status = status or (lambda text: None)     # the page's status line (a build takes minutes)
+        self.expect = expect or (lambda names: 0.0)     # the seconds these engine files take to build, 0: not known
+        self.build_s = 0.0                      # spent building in this job: not the clip's own speed
         self.dtype = torch.float16
         self.scratch = T.Scratch()
         T._TRT_OUT[0] = log                     # TensorRT's own errors in DVD's log
@@ -259,16 +264,20 @@ class VaeTensorRT:
             # the cache's states from a tiny stand-in (they don't depend on the size); the full-size one only for a
             # build -- it held ~3 GB of the card for nothing when the engines were already there (2026-11-07)
             rec = self._record(32, 32)
-            names = {(p, st): engine_name(p, st, w, h) for p in ("enc", "dec") for st in STAGES}
+            names = {(p, st): engine_name(p, st, w, h) for p in self.parts for st in STAGES}
             missing = [n for n in names.values() if not (T.ENGINE_DIR / n).exists()]
             if missing:
-                self.log.info("TensorRT: building DVD's VAE engines for %dx%d (%d of 6; about 10 minutes, once for "
-                              "this size -- kept in trt_engines)...", w, h, len(missing))
-                self.status(f"Building TensorRT engines for DVD at {w}x{h} (about 10 minutes, once for this size)...")
+                about = max(1, round((float(self.expect(missing) or 0.0) or 600.0) / 60))
+                about = f"about {about} minute{'' if about == 1 else 's'}"
+                self.log.info("TensorRT: building DVD's VAE engines for %dx%d (%d of %d; %s, once for "
+                              "this size -- kept in trt_engines)...", w, h, len(missing), len(names), about)
+                self.status(f"Building TensorRT engines for DVD at {w}x{h} ({about}, once for this size)...")
+                from core.common import trt_progress
                 t0 = time.monotonic()
                 was_on = self.m.dit_off()       # the room TensorRT's build wants
                 torch.cuda.empty_cache()
                 try:
+                    trt_progress.engine_set(missing)        # the pages: which of them, and the whole set's time left
                     full = self._record(h, w)
                     vm = self.m.vae.model
                     for (p, st), name in names.items():
@@ -276,10 +285,12 @@ class VaeTensorRT:
                         build(name, vm.encoder if p == "enc" else vm.decoder, pre, x_shape, shapes, self.dtype)
                     del full
                 finally:
+                    trt_progress.engine_set()
                     if was_on:
                         self.m.dit_on()
+                    self.build_s += time.monotonic() - t0
                 self.log.info("TensorRT: DVD's VAE engines for %dx%d built in %.0f s.", w, h, time.monotonic() - t0)
-            engines = {"enc": {}, "dec": {}}
+            engines = {p: {} for p in self.parts}
             for (p, st), name in names.items():
                 pre, _, post = rec[p][st]
                 eng = T.Engine(T.ENGINE_DIR / name, self.scratch)
@@ -316,7 +327,7 @@ class VaeTensorRT:
     def encode(self, x, scale):
         """VideoVAE_.encode's latents, or None."""
         h, w = x.shape[-2:]
-        if not self.ready(h, w):
+        if "enc" not in self.parts or not self.ready(h, w):
             return None
         vm = self.m.vae.model
         try:
@@ -333,7 +344,7 @@ class VaeTensorRT:
 
     def decode(self, z, scale, h: int, w: int):
         """VideoVAE_.decode's frames at h x w, or None."""
-        if not self.ready(h, w):
+        if "dec" not in self.parts or not self.ready(h, w):
             return None
         vm = self.m.vae.model
         s = [v.to(z.dtype) for v in scale]

@@ -42,7 +42,9 @@ def find(it, pred):
         r = find(c, pred)
         if r is not None: return r
 def by_text(page, text):
-    return find(page, lambda c: c.property("label") == text or c.property("text") == text)
+    # the compact pages' rows (SettingLine, 2026-12-21) have a `title`; their name's own Text comes second
+    row = find(page, lambda c: c.property("title") == text and c.property("shown") is not None)
+    return row or find(page, lambda c: c.property("label") == text or c.property("text") == text)
 
 pump(0.6)
 B = objs["Beginner"]; dc, sp, ip, mg = objs["DepthCrafter"], objs["Splatting"], objs["Inpainting"], objs["Merging"]
@@ -77,12 +79,12 @@ check("the title says Beginner Mode", win.title().endswith("(Beginner Mode)"), w
 check("DC: Guidance Scale hidden", guidance.property("shown") is False)
 check("DC: the window gets shorter", win.property("minimumHeight") < h_dc_off, f"{h_dc_off} -> {win.property('minimumHeight')}")
 check("DC: Encoder preset pinned to veryslow", dc.settings.property("output_preset_var") == "veryslow")
-fps_row = by_text(pages[0], "Target FPS (-1 Original)")
+fps_row = by_text(pages[0], "Target FPS")
 # Torch Compile took Single Clip ID's cell (2026-10-11): Pre Thresh hides on its own now
-pre = by_text(pages[2], "Inpaint Pre Thresh")
+pre = by_text(pages[2], "Pre threshold")
 tc = by_text(pages[2], "Torch Compile")
 check("Inpainting: Inpaint Pre Thresh hidden, Torch Compile still there",
-      pre is not None and pre.property("shown") is False and tc is not None and tc.property("shown") is not False)
+      pre is not None and not pre.isVisible() and tc is not None and tc.property("shown") is not False)
 check("DC: Target FPS hidden and held at -1", fps_row is not None and fps_row.property("shown") is False
       and float(dc.settings.property("target_fps")) == -1.0, str(dc.settings.property("target_fps")))
 # Save Checkpoint stays on the page in the mode, as the user set it (2026-10-11)
@@ -96,8 +98,8 @@ check("Splatting: Low Res pinned on, Dilate X renamed", sp.settings.property("en
       and by_text(pages[1], "Expand X:") is not None and by_text(pages[1], "Dilate X:") is None)
 check("Splatting: Dev Tools hidden", not find(pages[1], lambda c: c.property("title") == "Dev Tools").isVisible())
 check("Inpainting: Color Transfer pinned on", ip.settings.property("enable_color_transfer") is True)
-sw = find(pages[2], lambda c: c.property("model") is not None and c.metaObject().className().startswith("StageTabBar"))
-check("Inpainting: the V2 sub-tab is gone", sw is not None and len(sw.property("model").toVariant() if hasattr(sw.property("model"), "toVariant") else sw.property("model")) == 1)
+sw = find(pages[2], lambda c: c.objectName() == "inpEngineSwitch")   # the engine rail: gone with one engine
+check("Inpainting: the V2 sub-tab is gone", sw is not None and not sw.isVisible() and len(sw.property("model").toVariant() if hasattr(sw.property("model"), "toVariant") else sw.property("model")) == 1)
 check("Merging: grain follows Auto-match (off -> no grain)", mg.settings.property("grain_enable") is False)
 mg.settings.setProperty("grain_automatch", True); pump(0.3)
 check("...Auto-match on -> grain on", mg.settings.property("grain_enable") is True)

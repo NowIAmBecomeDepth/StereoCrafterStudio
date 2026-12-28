@@ -645,10 +645,10 @@ class DepthCrafterDemo:
             # save_video only implements the two video branches; its sequence
             # branch is commented out. Falling through would silently write an
             # MP4 under a sequence selection, so say so instead of pretending.
-            if output_format_for_full_video not in ("mp4", "main10_mp4"):
+            if output_format_for_full_video not in ("mp4", "main10_mp4", "main10_lossless_mp4"):
                 _logger.warning(
                     f"Output format '{output_format_for_full_video}' is not supported by the "
-                    f"full-video save path (only 'mp4' and 'main10_mp4' are). Writing 'main10_mp4' "
+                    f"full-video save path (only the mp4 ones are). Writing 'main10_mp4' "
                     f"instead. Use segment mode if you need sequence output."
                 )
                 output_format_for_full_video = "main10_mp4"

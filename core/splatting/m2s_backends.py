@@ -44,11 +44,8 @@ import torch
 
 logger = logging.getLogger(__name__)
 
-#: Mask backends the UI can ask for, in the order they are offered.
-MASK_MODES = ("SC", "M2S", "Hybrid", "Dual")
-
-#: Warp backends the UI can ask for.
-SPLAT_BACKENDS = ("SC", "M2S", "M2S+Fix")
+#: Mask / warp backends the UI can ask for (kept in m2s_modes: the UI reads them without torch)
+from core.splatting.m2s_modes import MASK_MODES, SPLAT_BACKENDS  # noqa: E402,F401
 
 _IMPORT_ERROR: Optional[BaseException] = None
 

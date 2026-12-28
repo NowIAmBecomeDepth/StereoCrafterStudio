@@ -30,7 +30,9 @@ class HygieneTests(unittest.TestCase):
             if "mkdtemp" not in src and "A.build" not in src:
                 continue
             last = [ln for ln in src.splitlines() if ln.strip()][-1]
-            if not re.match(r"^_fixtures\.(exit_now|skip)\(", last):
+            if last == "finish()" and "from _send_back_rig import *" in src:
+                continue                        # the rig's finish() ends through exit_now
+            if not re.match(r"^_fixtures\.(exit_now|skip)\(", last.strip()):
                 loose.append(f"{p.name}: {last.strip()}")
         self.assertEqual(loose, [])
 

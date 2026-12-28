@@ -1,0 +1,175 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Studio theme proposals -- swatches</title>
+<style>
+body{margin:0;padding:24px;background:#808080;font:13px "Poppins","Segoe UI",sans-serif}
+h1{font:600 18px "Bahnschrift","Segoe UI";color:#fff;margin:0 0 4px}
+p.note{color:#f0f0f0;margin:0 0 18px;max-width:900px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:18px}
+.theme{padding:12px 14px 14px;border-radius:6px}
+.tabs{display:flex;gap:16px;align-items:baseline;font:13px "Bahnschrift","Segoe UI";letter-spacing:.04em;margin-bottom:10px}
+.tab{padding-bottom:3px;border-bottom:2px solid transparent}.tab.on{font-weight:600}
+.name{margin-left:auto;font:600 15px "Bahnschrift","Segoe UI"}.name em{font-style:normal;font-weight:400;opacity:.7;font-size:12px}
+.section{border:1px solid;border-radius:4px;padding:10px 12px}
+.h{font:600 13px "Bahnschrift","Segoe UI";letter-spacing:.05em;margin-bottom:8px}
+.row{display:flex;align-items:center;gap:12px;height:28px;margin-bottom:4px}.row>span:first-child{width:110px}
+.track{flex:1;height:6px;border-radius:3px;overflow:hidden}.fill{height:100%}
+.field{flex:1;padding:4px 8px;border-radius:3px;font-size:12px}
+button{border:0;border-radius:3px;padding:6px 14px;font:13px "Cal Sans","Segoe UI";letter-spacing:.03em}
+.st{font-size:12px}
+.chips{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:10px}
+.chip span{display:block;height:22px;border-radius:3px;outline:1px solid rgba(128,128,128,.4)}
+.chip code{font:10px Consolas,monospace;opacity:.85}
+</style></head><body>
+<h1>StereoCrafter Studio -- proposed themes</h1>
+<p class="note">Mock-ups only, drawn from the hex values in theme_palette_research.md (muted / faint text are Theme.qml's own mixes, the button text is palette_for_qml's accentFg rule). Look at each on both screens; the last four are existing themes for comparison.</p>
+<div class="grid">
+
+<div class="theme" style="background:#15172b;color:#e4e6f5">
+ <div class="tabs"><span class="tab on" style="color:#9ba8ff;border-color:#9ba8ff">SPLATTING</span>
+  <span class="tab" style="color:#a0a2b5">INPAINTING</span><span class="tab" style="color:#a0a2b5">MERGING</span>
+  <span class="name">Dusk <em>proposed</em></span></div>
+ <div class="section" style="background:#1c1f38;border-color:#363b60">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#0d0e1c"><div class="fill" style="background:#9ba8ff;width:62%"></div></div><span style="color:#a0a2b5">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#252946;color:#e4e6f5">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#a0a2b5">Muted label</span><span style="color:#6c6f84">faint hint text</span></div>
+  <div class="row"><button style="background:#9ba8ff;color:#101010">START  SPLATTING</button>
+   <span class="st" style="color:#3fb950">&#9679; done</span><span class="st" style="color:#e3b341">&#9679; warning</span><span class="st" style="color:#f85149">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#15172b"></span><code>bg<br>#15172b</code></div><div class="chip"><span style="background:#1c1f38"></span><code>surface<br>#1c1f38</code></div><div class="chip"><span style="background:#252946"></span><code>field<br>#252946</code></div><div class="chip"><span style="background:#0d0e1c"></span><code>trough<br>#0d0e1c</code></div><div class="chip"><span style="background:#e4e6f5"></span><code>fg<br>#e4e6f5</code></div><div class="chip"><span style="background:#9ba8ff"></span><code>accent<br>#9ba8ff</code></div><div class="chip"><span style="background:#9ba8ff"></span><code>accentInk<br>#9ba8ff</code></div><div class="chip"><span style="background:#363b60"></span><code>outline<br>#363b60</code></div></div>
+</div>
+
+<div class="theme" style="background:#0c1820;color:#dcebf0">
+ <div class="tabs"><span class="tab on" style="color:#4cc9d6;border-color:#4cc9d6">SPLATTING</span>
+  <span class="tab" style="color:#97a6ad">INPAINTING</span><span class="tab" style="color:#97a6ad">MERGING</span>
+  <span class="name">Lagoon <em>proposed</em></span></div>
+ <div class="section" style="background:#12212b;border-color:#2a4450">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#071017"><div class="fill" style="background:#4cc9d6;width:62%"></div></div><span style="color:#97a6ad">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#1a2d39;color:#dcebf0">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#97a6ad">Muted label</span><span style="color:#63727a">faint hint text</span></div>
+  <div class="row"><button style="background:#4cc9d6;color:#101010">START  SPLATTING</button>
+   <span class="st" style="color:#3fb950">&#9679; done</span><span class="st" style="color:#e3b341">&#9679; warning</span><span class="st" style="color:#f85149">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#0c1820"></span><code>bg<br>#0c1820</code></div><div class="chip"><span style="background:#12212b"></span><code>surface<br>#12212b</code></div><div class="chip"><span style="background:#1a2d39"></span><code>field<br>#1a2d39</code></div><div class="chip"><span style="background:#071017"></span><code>trough<br>#071017</code></div><div class="chip"><span style="background:#dcebf0"></span><code>fg<br>#dcebf0</code></div><div class="chip"><span style="background:#4cc9d6"></span><code>accent<br>#4cc9d6</code></div><div class="chip"><span style="background:#4cc9d6"></span><code>accentInk<br>#4cc9d6</code></div><div class="chip"><span style="background:#2a4450"></span><code>outline<br>#2a4450</code></div></div>
+</div>
+
+<div class="theme" style="background:#111a2c;color:#e6eaf2">
+ <div class="tabs"><span class="tab on" style="color:#f0975a;border-color:#f0975a">SPLATTING</span>
+  <span class="tab" style="color:#a0a6b3">INPAINTING</span><span class="tab" style="color:#a0a6b3">MERGING</span>
+  <span class="name">Harbour <em>proposed</em></span></div>
+ <div class="section" style="background:#17223a;border-color:#2f3d5c">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#0a1120"><div class="fill" style="background:#f0975a;width:62%"></div></div><span style="color:#a0a6b3">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#202d4a;color:#e6eaf2">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#a0a6b3">Muted label</span><span style="color:#6a7284">faint hint text</span></div>
+  <div class="row"><button style="background:#f0975a;color:#101010">START  SPLATTING</button>
+   <span class="st" style="color:#3fb950">&#9679; done</span><span class="st" style="color:#e3b341">&#9679; warning</span><span class="st" style="color:#f85149">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#111a2c"></span><code>bg<br>#111a2c</code></div><div class="chip"><span style="background:#17223a"></span><code>surface<br>#17223a</code></div><div class="chip"><span style="background:#202d4a"></span><code>field<br>#202d4a</code></div><div class="chip"><span style="background:#0a1120"></span><code>trough<br>#0a1120</code></div><div class="chip"><span style="background:#e6eaf2"></span><code>fg<br>#e6eaf2</code></div><div class="chip"><span style="background:#f0975a"></span><code>accent<br>#f0975a</code></div><div class="chip"><span style="background:#f0975a"></span><code>accentInk<br>#f0975a</code></div><div class="chip"><span style="background:#2f3d5c"></span><code>outline<br>#2f3d5c</code></div></div>
+</div>
+
+<div class="theme" style="background:#18191c;color:#ecebe6">
+ <div class="tabs"><span class="tab on" style="color:#f0e27a;border-color:#f0e27a">SPLATTING</span>
+  <span class="tab" style="color:#a7a7a5">INPAINTING</span><span class="tab" style="color:#a7a7a5">MERGING</span>
+  <span class="name">Citron <em>proposed</em></span></div>
+ <div class="section" style="background:#212226;border-color:#3a3c42">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#101114"><div class="fill" style="background:#f0e27a;width:62%"></div></div><span style="color:#a7a7a5">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#2b2d32;color:#ecebe6">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#a7a7a5">Muted label</span><span style="color:#727273">faint hint text</span></div>
+  <div class="row"><button style="background:#f0e27a;color:#101010">START  SPLATTING</button>
+   <span class="st" style="color:#3fb950">&#9679; done</span><span class="st" style="color:#e3b341">&#9679; warning</span><span class="st" style="color:#f85149">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#18191c"></span><code>bg<br>#18191c</code></div><div class="chip"><span style="background:#212226"></span><code>surface<br>#212226</code></div><div class="chip"><span style="background:#2b2d32"></span><code>field<br>#2b2d32</code></div><div class="chip"><span style="background:#101114"></span><code>trough<br>#101114</code></div><div class="chip"><span style="background:#ecebe6"></span><code>fg<br>#ecebe6</code></div><div class="chip"><span style="background:#f0e27a"></span><code>accent<br>#f0e27a</code></div><div class="chip"><span style="background:#f0e27a"></span><code>accentInk<br>#f0e27a</code></div><div class="chip"><span style="background:#3a3c42"></span><code>outline<br>#3a3c42</code></div></div>
+</div>
+
+<div class="theme" style="background:#eef1f6;color:#1b2333">
+ <div class="tabs"><span class="tab on" style="color:#2a55bb;border-color:#2a55bb">SPLATTING</span>
+  <span class="tab" style="color:#656b77">INPAINTING</span><span class="tab" style="color:#656b77">MERGING</span>
+  <span class="name">Porcelain <em>proposed</em></span></div>
+ <div class="section" style="background:#f6f8fb;border-color:#c3ccda">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#cdd5e2"><div class="fill" style="background:#2f5fd0;width:62%"></div></div><span style="color:#656b77">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#fbfcfe;color:#1b2333">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#656b77">Muted label</span><span style="color:#9ea3ab">faint hint text</span></div>
+  <div class="row"><button style="background:#2f5fd0;color:#ffffff">START  SPLATTING</button>
+   <span class="st" style="color:#1f883d">&#9679; done</span><span class="st" style="color:#9a6700">&#9679; warning</span><span class="st" style="color:#cf222e">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#eef1f6"></span><code>bg<br>#eef1f6</code></div><div class="chip"><span style="background:#f6f8fb"></span><code>surface<br>#f6f8fb</code></div><div class="chip"><span style="background:#fbfcfe"></span><code>field<br>#fbfcfe</code></div><div class="chip"><span style="background:#cdd5e2"></span><code>trough<br>#cdd5e2</code></div><div class="chip"><span style="background:#1b2333"></span><code>fg<br>#1b2333</code></div><div class="chip"><span style="background:#2f5fd0"></span><code>accent<br>#2f5fd0</code></div><div class="chip"><span style="background:#2a55bb"></span><code>accentInk<br>#2a55bb</code></div><div class="chip"><span style="background:#c3ccda"></span><code>outline<br>#c3ccda</code></div></div>
+</div>
+
+<div class="theme" style="background:#e8edf3;color:#18233a">
+ <div class="tabs"><span class="tab on" style="color:#ad4c16;border-color:#ad4c16">SPLATTING</span>
+  <span class="tab" style="color:#626a7b">INPAINTING</span><span class="tab" style="color:#626a7b">MERGING</span>
+  <span class="name">Quay <em>proposed</em></span></div>
+ <div class="section" style="background:#f1f4f8;border-color:#bfcad8">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#d3dbe6"><div class="fill" style="background:#ad4c16;width:62%"></div></div><span style="color:#626a7b">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#f7f9fc;color:#18233a">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#626a7b">Muted label</span><span style="color:#9aa0ac">faint hint text</span></div>
+  <div class="row"><button style="background:#ad4c16;color:#ffffff">START  SPLATTING</button>
+   <span class="st" style="color:#1f883d">&#9679; done</span><span class="st" style="color:#9a6700">&#9679; warning</span><span class="st" style="color:#cf222e">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#e8edf3"></span><code>bg<br>#e8edf3</code></div><div class="chip"><span style="background:#f1f4f8"></span><code>surface<br>#f1f4f8</code></div><div class="chip"><span style="background:#f7f9fc"></span><code>field<br>#f7f9fc</code></div><div class="chip"><span style="background:#d3dbe6"></span><code>trough<br>#d3dbe6</code></div><div class="chip"><span style="background:#18233a"></span><code>fg<br>#18233a</code></div><div class="chip"><span style="background:#ad4c16"></span><code>accent<br>#ad4c16</code></div><div class="chip"><span style="background:#ad4c16"></span><code>accentInk<br>#ad4c16</code></div><div class="chip"><span style="background:#bfcad8"></span><code>outline<br>#bfcad8</code></div></div>
+</div>
+
+<div class="theme" style="background:#0d1117;color:#c9d1d9">
+ <div class="tabs"><span class="tab on" style="color:#58a6ff;border-color:#58a6ff">SPLATTING</span>
+  <span class="tab" style="color:#8c939b">INPAINTING</span><span class="tab" style="color:#8c939b">MERGING</span>
+  <span class="name">Ink <em>existing</em></span></div>
+ <div class="section" style="background:#161b22;border-color:#58a6ff">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#010409"><div class="fill" style="background:#58a6ff;width:62%"></div></div><span style="color:#8c939b">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#161b22;color:#c9d1d9">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#8c939b">Muted label</span><span style="color:#5e646b">faint hint text</span></div>
+  <div class="row"><button style="background:#58a6ff;color:#101010">START  SPLATTING</button>
+   <span class="st" style="color:#3fb950">&#9679; done</span><span class="st" style="color:#e3b341">&#9679; warning</span><span class="st" style="color:#f85149">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#0d1117"></span><code>bg<br>#0d1117</code></div><div class="chip"><span style="background:#161b22"></span><code>surface<br>#161b22</code></div><div class="chip"><span style="background:#161b22"></span><code>field<br>#161b22</code></div><div class="chip"><span style="background:#010409"></span><code>trough<br>#010409</code></div><div class="chip"><span style="background:#c9d1d9"></span><code>fg<br>#c9d1d9</code></div><div class="chip"><span style="background:#58a6ff"></span><code>accent<br>#58a6ff</code></div><div class="chip"><span style="background:#58a6ff"></span><code>accentInk<br>#58a6ff</code></div><div class="chip"><span style="background:#58a6ff"></span><code>outline<br>#58a6ff</code></div></div>
+</div>
+
+<div class="theme" style="background:#2e3440;color:#e5e9f0">
+ <div class="tabs"><span class="tab on" style="color:#88c0d0;border-color:#88c0d0">SPLATTING</span>
+  <span class="tab" style="color:#abb0ba">INPAINTING</span><span class="tab" style="color:#abb0ba">MERGING</span>
+  <span class="name">Nord <em>existing</em></span></div>
+ <div class="section" style="background:#3b4252;border-color:#88c0d0">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#272c36"><div class="fill" style="background:#88c0d0;width:62%"></div></div><span style="color:#abb0ba">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#3b4252;color:#e5e9f0">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#abb0ba">Muted label</span><span style="color:#7f8591">faint hint text</span></div>
+  <div class="row"><button style="background:#88c0d0;color:#101010">START  SPLATTING</button>
+   <span class="st" style="color:#3fb950">&#9679; done</span><span class="st" style="color:#e3b341">&#9679; warning</span><span class="st" style="color:#f85149">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#2e3440"></span><code>bg<br>#2e3440</code></div><div class="chip"><span style="background:#3b4252"></span><code>surface<br>#3b4252</code></div><div class="chip"><span style="background:#3b4252"></span><code>field<br>#3b4252</code></div><div class="chip"><span style="background:#272c36"></span><code>trough<br>#272c36</code></div><div class="chip"><span style="background:#e5e9f0"></span><code>fg<br>#e5e9f0</code></div><div class="chip"><span style="background:#88c0d0"></span><code>accent<br>#88c0d0</code></div><div class="chip"><span style="background:#88c0d0"></span><code>accentInk<br>#88c0d0</code></div><div class="chip"><span style="background:#88c0d0"></span><code>outline<br>#88c0d0</code></div></div>
+</div>
+
+<div class="theme" style="background:#1a1715;color:#e8e0d8">
+ <div class="tabs"><span class="tab on" style="color:#b8763a;border-color:#b8763a">SPLATTING</span>
+  <span class="tab" style="color:#a59e97">INPAINTING</span><span class="tab" style="color:#a59e97">MERGING</span>
+  <span class="name">Warm Carbon <em>existing</em></span></div>
+ <div class="section" style="background:#231e1a;border-color:#b8763a">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#120f0d"><div class="fill" style="background:#b8763a;width:62%"></div></div><span style="color:#a59e97">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#26211d;color:#e8e0d8">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#a59e97">Muted label</span><span style="color:#726c66">faint hint text</span></div>
+  <div class="row"><button style="background:#b8763a;color:#ffffff">START  SPLATTING</button>
+   <span class="st" style="color:#3fb950">&#9679; done</span><span class="st" style="color:#e3b341">&#9679; warning</span><span class="st" style="color:#f85149">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#1a1715"></span><code>bg<br>#1a1715</code></div><div class="chip"><span style="background:#231e1a"></span><code>surface<br>#231e1a</code></div><div class="chip"><span style="background:#26211d"></span><code>field<br>#26211d</code></div><div class="chip"><span style="background:#120f0d"></span><code>trough<br>#120f0d</code></div><div class="chip"><span style="background:#e8e0d8"></span><code>fg<br>#e8e0d8</code></div><div class="chip"><span style="background:#b8763a"></span><code>accent<br>#b8763a</code></div><div class="chip"><span style="background:#b8763a"></span><code>accentInk<br>#b8763a</code></div><div class="chip"><span style="background:#b8763a"></span><code>outline<br>#b8763a</code></div></div>
+</div>
+
+<div class="theme" style="background:#e5e9f0;color:#2e3440">
+ <div class="tabs"><span class="tab on" style="color:#44628c;border-color:#44628c">SPLATTING</span>
+  <span class="tab" style="color:#6f747d">INPAINTING</span><span class="tab" style="color:#6f747d">MERGING</span>
+  <span class="name">Frost <em>existing</em></span></div>
+ <div class="section" style="background:#eceff4;border-color:#5e81ac">
+  <div class="h">OUTPUT SETTINGS</div>
+  <div class="row"><span>Disparity</span><div class="track" style="background:#c7d0de"><div class="fill" style="background:#5e81ac;width:62%"></div></div><span style="color:#6f747d">31.0</span></div>
+  <div class="row"><span>Output folder</span><div class="field" style="background:#f3f6fb;color:#2e3440">F:\StereoCrafter Work\out</div></div>
+  <div class="row"><span style="color:#6f747d">Muted label</span><span style="color:#a0a4ac">faint hint text</span></div>
+  <div class="row"><button style="background:#5e81ac;color:#ffffff">START  SPLATTING</button>
+   <span class="st" style="color:#1f883d">&#9679; done</span><span class="st" style="color:#9a6700">&#9679; warning</span><span class="st" style="color:#cf222e">&#9679; error</span></div>
+ </div>
+ <div class="chips"><div class="chip"><span style="background:#e5e9f0"></span><code>bg<br>#e5e9f0</code></div><div class="chip"><span style="background:#eceff4"></span><code>surface<br>#eceff4</code></div><div class="chip"><span style="background:#f3f6fb"></span><code>field<br>#f3f6fb</code></div><div class="chip"><span style="background:#c7d0de"></span><code>trough<br>#c7d0de</code></div><div class="chip"><span style="background:#2e3440"></span><code>fg<br>#2e3440</code></div><div class="chip"><span style="background:#5e81ac"></span><code>accent<br>#5e81ac</code></div><div class="chip"><span style="background:#44628c"></span><code>accentInk<br>#44628c</code></div><div class="chip"><span style="background:#5e81ac"></span><code>outline<br>#5e81ac</code></div></div>
+</div>
+</div></body></html>

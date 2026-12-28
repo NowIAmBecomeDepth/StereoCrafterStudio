@@ -138,6 +138,8 @@ class DepthCrafterController(QObject):
         # Upcoming Jobs (user, 2026-10-10): the clips a Start would process
         from studio.clip_queue import ClipQueue
         self.queue = ClipQueue("depthcrafter", self._values, self)
+        from studio import marker_mode
+        marker_mode.attach(self, "depthcrafter", self.queue)      # Resolve marker colours (2026-12-05)
         QTimer.singleShot(0, self.queue.rescan)
 
         self._save_timer = QTimer(self)
@@ -192,8 +194,7 @@ class DepthCrafterController(QObject):
     help = Property("QVariantMap", lambda self: self._help, constant=True)
     exrAvailable = Property(bool, lambda self: self._exr, constant=True)
 
-    @Property("QVariantList", notify=presetsChanged)
-    def presets(self):
+    def _all_presets(self):
         cols = [{"category": cat, "items": [{"w": w, "h": h, "ratio": r or ""} for w, h, r in items]}
                 for cat, items in S.RESOLUTION_PRESETS]
         # this machine's own columns: each size with how far it is from its
@@ -202,11 +203,25 @@ class DepthCrafterController(QObject):
             ratio = S.ratio_value(cat)
             cols.append({"category": cat, "items": [
                 {"w": w, "h": h, "ratio": r or (S.disparity_label(w, h, ratio) if ratio else "")} for w, h, r in items]})
-        if not self._shape:
+        return cols
+
+    @Slot(str, result="QVariantList")
+    def presetsFor(self, shape: str):
+        """The columns for one aspect ratio ("" = every column), its Auto pick marked: Auto Convert's
+        DepthCrafter Resolution for each shape in the movie (user, 2026-11-16) -- the movie isn't the
+        page's loaded clip."""
+        return self._presets_for(str(shape or ""))
+
+    @Property("QVariantList", notify=presetsChanged)
+    def presets(self):
+        return self._presets_for(self._shape)
+
+    def _presets_for(self, shape: str):
+        cols = self._all_presets()
+        if not shape or shape not in S.CUSTOM_RATIOS:
             return cols
         # a clip is loaded: only its shape's columns, its auto pick marked
         # (user, 2026-10-05)
-        shape = self._shape
         cols = [c for c in cols if shape in S.BUILTIN_COVERS.get(c["category"], (c["category"],))]
         aw, ah = S.auto_sizes(settings_store.CONFIG_DIR)[shape]
         found = False
@@ -444,9 +459,8 @@ class DepthCrafterController(QObject):
     def progressCount(self):
         """v1 _update_progress_count: the job being WORKED ON, "n / total"."""
         current = self._done + 1 if self._task == "batch" else self._done
-        if self._total <= 1 or current <= 0:
-            return ""
-        return f"{min(current, self._total)} / {self._total}"
+        from studio import marker_run           # a colour's run: the whole run's count (2026-12-10)
+        return marker_run.count_text(self, current, self._total)
 
     @Slot(str)
     def _on_status(self, text):
@@ -564,11 +578,17 @@ class DepthCrafterController(QObject):
         if not picked:
             self.toast.emit("warning", "Process Selected", "Tick the clips to process in Upcoming Jobs first.")
             return
+        from studio import marker_run
+        if marker_run.intercept(self, picked, lambda p: self.start(p)):      # a marker colour: chapter by chapter (2026-12-05)
+            return
         self.start(picked)
 
     @Slot(str)
     def startClip(self, path: str) -> None:
         """Upcoming Jobs' "Process This Clip Now" (user, 2026-10-10)."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.startClip(p[0])):
+            return
         if path:
             self.start([path])
 
@@ -576,6 +596,9 @@ class DepthCrafterController(QObject):
     def testClip(self, path: str) -> None:
         """Upcoming Jobs' "Test Render" (user, 2026-10-15; studio.test_renders): the clip into
         <output>/Test Renders, nothing moved to finished/, not handed on."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.testClip(p[0]), test=True):
+            return
         if path:
             self.start([path], test=True)
 
@@ -635,8 +658,15 @@ class DepthCrafterController(QObject):
             return False
 
     @Slot()
-    def start(self, only=None, test: bool = False) -> None:
-        """The batch -- or, from Upcoming Jobs, only the clips in `only`; `test`: a Test Render."""
+    def start(self, only=None, test: bool = False, shape_sizes=None) -> None:
+        """The batch -- or, from Upcoming Jobs, only the clips in `only`; `test`: a Test Render.
+        `shape_sizes` (Auto Convert only, 2026-11-16): (main shape, {shape: (w, h)}) -- this run's own
+        size for each aspect ratio in the movie; a clip of the main shape runs at Target Width/Height,
+        another at its shape's size (else the saved Auto Size pick). The page's settings stay as they are."""
+        if only is None and not test:
+            from studio import marker_run
+            if marker_run.intercept(self, None, lambda p: self.start(p)):      # a marker colour: chapter by chapter (2026-12-05)
+                return
         from studio.clip_queue import move_pending
         from studio.project_memory import refuse_start
         if refuse_start(self) or move_pending(getattr(self, "queue", None), self.toast):
@@ -682,6 +712,14 @@ class DepthCrafterController(QObject):
             self._shape_path = self._shape_for = path
         opts["auto_loaded_class"] = self._shape or None
         opts["auto_sizes"] = S.auto_sizes(settings_store.CONFIG_DIR)
+        if shape_sizes:
+            main, sizes = shape_sizes
+            opts["auto_resolution_var"] = True          # this run only: runner._size_for_source per clip
+            opts["auto_loaded_class"] = main or None
+            opts["auto_sizes"] = dict(opts["auto_sizes"], **{k: (int(v[0]), int(v[1])) for k, v in sizes.items()})
+            logger.info("Auto Convert: Target %sx%s for %s clips; other shapes: %s", opts["target_width"],
+                        opts["target_height"], main or "?",
+                        ", ".join(f"{k} {int(v[0])}x{int(v[1])}" for k, v in sizes.items()) or "their Auto Size picks")
         self._test_run = bool(test)
         if test:
             from studio import test_renders
@@ -700,11 +738,15 @@ class DepthCrafterController(QObject):
             self._on_status(f"Starting processing {len(specs)} files/sequences...")
             self._batch_runner = runner
         if self._begin("batch", runner.run_batch, specs, seed, before=before):
+            from studio.stage_queue import note_clips     # what a stage queued behind this job takes (2026-12-28)
+            note_clips(self, [s["path"] for s in specs])
             stats = getattr(self, "job_stats", None)
             if stats is not None and getattr(self, "queue", None) is not None:
                 try:                    # the batch's ETA beside the clip's (user, 2026-10-21)
+                    from studio import marker_run   # a colour's run: its later chapters' clips too (2026-12-10)
                     stats.batch_begin("depthcrafter", self.queue.frames_of(
-                        [s["path"] for s in specs], int(opts.get("process_length", -1) or -1)))
+                        [s["path"] for s in specs] + marker_run.later_paths(self),
+                        int(opts.get("process_length", -1) or -1)))
                 except Exception:
                     logger.debug("No batch ETA for this run", exc_info=True)
 
@@ -712,6 +754,8 @@ class DepthCrafterController(QObject):
     def cancel(self) -> None:
         """Stop now (audit #13, user 2026-09-29): the clip is cut off at the
         model's next denoising step. The page asked first."""
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._thread is not None and self._thread.is_alive():
             logger.info("Stop requested: stopping now.")
             self._stop_now.set()
@@ -723,6 +767,8 @@ class DepthCrafterController(QObject):
     def cancelAtSafePoint(self) -> None:
         """Stop after the segment (or, for a clip processed whole, the clip)
         being processed: what is finished is kept, and Resume carries on."""
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._thread is not None and self._thread.is_alive():
             logger.info("Stop requested: stopping after the current segment.")
             self._stop.set()
@@ -849,7 +895,9 @@ class DepthCrafterController(QObject):
                 self._last_good["input_dir_or_file_var"] = os.path.normpath(source)
                 self._maybe_leave_chapter()
                 self._save_timer.start()
-                self._on_status("Imported source clips from Scene Cut.")
+                unsure = project_memory.check_output(self)
+                self._on_status("Imported source clips from Scene Cut."
+                                + (" Pick its Output folder: the one set is a chapter's, or none." if unsure else ""))
         except Exception:
             logger.exception("Import from Scene Cut failed")
 
@@ -883,7 +931,8 @@ class DepthCrafterController(QObject):
 
     @Slot()
     def refreshChapters(self) -> None:
-        self._chapters = self._shell.listChapters()
+        from studio import marker_mode
+        self._chapters = marker_mode.stage_entries(self._shell)      # Resolve's marker colours first (2026-12-05)
         saved = self._shell.stageChapter("depthcrafter")
         nums = {c["num"] for c in self._chapters}
         self._chapter_num = saved.get("num", -1) if saved.get("num") in nums else -1
@@ -891,9 +940,15 @@ class DepthCrafterController(QObject):
             self._chapter_expected = self._shell.stagePaths("depthcrafter", self._chapter_num, saved.get("name", ""))
         self.chapterChanged.emit()
 
+    #: the folders a chapter fills (marker_mode reads it; pickChapter writes them itself)
+    _CHAPTER_FIELDS = (("input", "input_dir_or_file_var"), ("output", "output_dir"))
+
     @Slot(int)
     def pickChapter(self, num: int) -> None:
         """Point input and output at one chapter; -1 = manual paths."""
+        from studio import marker_mode
+        if marker_mode.pick(self, "depthcrafter", num):      # a Resolve marker colour (2026-12-05)
+            return
         if num < 0:
             self._chapter_num = -1
             self._chapter_expected = {}

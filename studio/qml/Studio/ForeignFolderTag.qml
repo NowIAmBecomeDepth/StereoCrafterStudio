@@ -45,7 +45,7 @@ Rectangle {
         id: label
         anchors.centerIn: parent
         width: Math.min(implicitWidth, tag.width - 12)
-        text: "In " + tag.other
+        text: Tr.t("In " + tag.other)
         elide: Text.ElideRight
         color: Theme.warning
         font.family: Theme.bodyFont

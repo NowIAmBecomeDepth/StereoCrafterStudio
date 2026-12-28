@@ -197,7 +197,8 @@ def splat_fx(values: dict, depths: List[str], cache: Dict, paths: Optional[List[
     Editor (2026-09-30); the sixth, given the source clips, whether Detect Text
     saved a mask for it (2026-10-03) -- False without them; the seventh whether its
     sidecar has Particles on (2026-10-08); the eighth an object erased from it (2026-10-16); the ninth
-    whether its depth map came from Video Depth Anything (2026-10-25)."""
+    whether its depth map came from Video Depth Anything (2026-10-25), the tenth from DVD, the thirteenth from
+    Blend (2026-12-21), the fourteenth from H3 (2026-12-22)."""
     folder = _sidecar_folder(values)
     # One listing of the folder, not two stats per clip (Studio audit
     # 2026-09-28, PERF: 14 ms for 300 clips, on the UI thread, after most
@@ -251,11 +252,13 @@ def splat_fx(values: dict, depths: List[str], cache: Dict, paths: Optional[List[
     for row, kind in zip(out, _map_kinds(depths, cache)):
         row.append(kind == "vda")   # the ninth: a Video Depth Anything map (user, 2026-10-25)
         row.append(kind == "dvd")   # the tenth: a DVD map (user, 2026-11-07)
+        # the thirteenth: a blended map (user, 2026-12-21); 11 and 12 are V2's and Reverse's, never on here
+        row.extend([False, False, kind == "blend", kind == "h3"])
     return out
 
 
 def _map_kinds(depths: List[str], cache: Dict) -> List[str]:
-    """Per depth map: which model made it -- "vda", "dvd", "blend" or "dc" (its tag, core.vda.output.kind_of;
+    """Per depth map: which model made it -- "vda", "dvd", "blend", "h3" or "dc" (its tag, core.vda.output.kind_of;
     "" for no map) -- read again only when the file changes (size, time)."""
     from core.vda.output import kind_of
     out = []
@@ -367,7 +370,7 @@ def merge_related(values: dict, path: str) -> List[Tuple[str, str]]:
 # Merging: inpainted clips that have their splat (v2 preview_engine scan)
 # ---------------------------------------------------------------------------
 
-_INPAINTED = re.compile(r"_inpainted_(right_eye|(dual_)?sbs)F?\.(mp4|mov|mkv)$")
+_INPAINTED = re.compile(r"_inpainted_(right_eye|(dual_)?sbs)F?(?:\.v2)?\.(mp4|mov|mkv)$")
 
 
 def merge_core_name(path: str) -> str:
@@ -499,6 +502,11 @@ def merge_fx(values: dict, paths: List[str]) -> List[List[bool]]:
     it = iter(gone)
     for row, clip in zip(out, clips):
         row.extend([False, False, False, next(it) if clip else False])
+    # the eleventh (after Splatting's VDA and DVD, never Merging's): Inpainting V2 made it -- its name ends
+    # ".v2" before the extension (user, 2026-11-25: "indicators like in merging to inform when its a v2 clip")
+    from core.common.clip_names import is_v2_inpaint
+    for row, p in zip(out, paths):
+        row.extend([False, False, is_v2_inpaint(p)])
     return out
 
 
@@ -550,6 +558,13 @@ def inpaint_v2_clips(values: dict) -> List[str]:
         return []
     return [os.path.join(folder, n) for n in sorted(os.listdir(folder), key=natural_key)
             if n.lower().endswith(INPAINT_V2_EXTS) and not _frame_break_mask(n)]
+
+
+def inpaint_v2_fx(values: dict, paths: List[str]) -> List[List[bool]]:
+    """Inpainting V2's badges: flag 11, the clip goes in reverse (user, 2026-11-28; marked in its right-click
+    menu, or Direction: Reverse for all). The other flags are Splatting's / Merging's, off here."""
+    from studio.stages.inpainting_v2.reverse import clip_reversed
+    return [[False] * 11 + [clip_reversed(p, values)] for p in paths]
 
 
 def dc_finished_moves(paths: List[str]) -> List[Tuple[str, str]]:
@@ -688,12 +703,24 @@ def clip_ratio(path: str, cache: Dict) -> str:
     pixel aspect / height), cached by path and mtime; "" when unreadable
     (user, 2026-10-11: the shape beside each clip in the list). A splat's is one
     panel's -- the video's own shape, not the panels' together (user, 2026-10-14)."""
+    return _clip_header(path, cache)[0]
+
+
+def clip_size(path: str, cache: Dict) -> str:
+    """One panel's size, "1184x640", from the same header read and cache as clip_ratio; "" when unreadable
+    (user, 2026-12-11: Inpainting V2's estimate for any clip in the list, and for the whole list)."""
+    _label, w, h = _clip_header(path, cache)
+    return f"{w}x{h}" if w > 0 and h > 0 else ""
+
+
+def _clip_header(path: str, cache: Dict) -> Tuple[str, int, int]:
+    """(ratio class, panel width, panel height) from the clip's header, cached by path and mtime."""
     try:
         key = (path, os.path.getmtime(path))
     except OSError:
-        return ""
+        return "", 0, 0
     if key not in cache:
-        label = ""
+        label, pw, ph = "", 0, 0
         try:
             import cv2
             from studio.resolution_presets import ratio_class
@@ -706,13 +733,120 @@ def clip_ratio(path: str, cache: Dict) -> str:
             across, down = splat_panels(path)
             w, h = w / across, h / down
             label = (ratio_class(w * sar / h) or "") if w > 0 and h > 0 else ""
+            pw, ph = (int(w), int(h)) if w > 0 and h > 0 else (0, 0)
         except Exception:
-            label = ""
-        cache[key] = label
+            label, pw, ph = "", 0, 0
+        cache[key] = (label, pw, ph)
     return cache[key]
 
 
 # ---------------------------------------------------------------------------
+
+def _above_finished(folder: str) -> str:
+    """The live level a finished/ level belongs to: `folder` with its trailing finished/ parts taken off."""
+    from studio.chapter_paths import FINISHED
+    d = os.path.normpath(folder)
+    while os.path.basename(d).lower() == FINISHED and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    return d
+
+
+def bring_back_moves(kind: str, values: dict, rows: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    """Process Selected / Run Now on a Show Finished row (user, 2026-11-25: "Tick the clips ... first" with a
+    finished clip ticked): what its Move to Finished took into finished/, as (file, the live folder it goes back
+    to) -- the row's clip and the files of it at this stage, found in the finished/ levels below their own
+    folders. `rows` are (path, depth) as the list has them (depth: Splatting's map, "" elsewhere). Old
+    copies of the clip at another size (another splat width) stay where they are: only this clip's own files."""
+    from studio.chapter_paths import FINISHED, finished_chain
+    out: List[Tuple[str, str]] = []
+
+    def add(f: str) -> None:
+        if not f or not os.path.isfile(f) and not os.path.isdir(f):
+            return
+        home = _above_finished(os.path.dirname(f))
+        if os.path.normcase(home) != os.path.normcase(os.path.normpath(os.path.dirname(f)))                 and all(os.path.normcase(f) != os.path.normcase(m[0]) for m in out):
+            out.append((f, home))
+
+    def beside(f: str, names) -> None:
+        d = os.path.dirname(f)
+        for n in names:
+            add(os.path.join(d, n))
+
+    def folder(key: str) -> str:
+        v = str(values.get(key) or "")
+        v = os.path.dirname(v) if v and os.path.isfile(v) else v
+        return v if v and os.path.isdir(v) else ""
+
+    def below(level: str) -> List[str]:
+        return finished_chain(_above_finished(level))[1:] if level else []
+    for path, depth in rows:
+        stem = os.path.splitext(os.path.basename(path))[0]
+        add(path)
+        if kind == "splatting":
+            beside(path, [stem + SIDECAR_EXT, stem + "_submask.mp4"])
+            if depth:
+                add(depth)
+                beside(depth, [f"{stem}_depth{SIDECAR_EXT}"])
+            side = _sidecar_folder(values)
+            for d in below(side) if side and os.path.isdir(side) else []:
+                add(os.path.join(d, f"{stem}_depth{SIDECAR_EXT}"))
+        elif kind in ("inpainting", "inpainting_v2"):
+            beside(path, [stem + ".spsidecar"])
+            hires = folder("hires_blend_folder") if kind == "inpainting" else ""
+            for d in below(hires):
+                hi = inpaint_hires_of(path, d)
+                if hi:
+                    add(hi)
+                    break
+        elif kind == "merging":
+            from core.common.sidecar_manager import find_video_by_core_name
+            beside(path, [stem + ".fssidecar", stem + ".json"])
+            core = merge_core_name(path)
+            if not core:
+                continue
+            for d in below(folder("mask_folder")):
+                for g in sorted(glob.glob(os.path.join(d, glob.escape(core) + "_*"))):
+                    low = os.path.basename(g).lower()
+                    if (os.path.isfile(g) and is_own_file(core, os.path.basename(g))
+                            and ("_splatted" in low or low.endswith("_splat.mov") or "_mask." in low)):
+                        add(g)
+            for d in below(folder("original_folder")):
+                o = find_video_by_core_name(d, core)
+                if o:
+                    add(o)
+                    ostem = os.path.splitext(os.path.basename(o))[0]
+                    beside(o, [ostem + ".fssidecar", ostem + ".json"])
+                    break
+    return out
+
+
+def bring_back(queue, paths: List[str], toast=None, title: str = "Process Selected") -> Optional[List[str]]:
+    """`paths` (rows of `queue`) with every Show Finished row's files moved back out of finished/ first (see
+    bring_back_moves); the rows' new paths, in order -- None (and said why) when one wouldn't move. The list is
+    read again after a move. A file already back at the live level stays; the archived copy is left alone."""
+    archived = [p for p in paths if queue.is_archived(p)]
+    if not archived:
+        return list(paths)
+    import shutil
+    values = dict(queue._values_fn())
+    depth_of = {queue._key(p): d for p, d in zip(queue._paths, queue._depths or [""] * len(queue._paths))}
+    rows = [(p, depth_of.get(queue._key(p), "")) for p in archived]
+    moved_to: Dict[str, str] = {}
+    for src, home in bring_back_moves(queue._kind, values, rows):
+        dest = os.path.join(home, os.path.basename(src))
+        if not os.path.exists(dest):
+            try:
+                shutil.move(src, dest)
+                logger.info("%s: %s back out of finished/ to run it again.", title, os.path.basename(src))
+            except OSError as e:
+                if toast is not None:
+                    toast.emit("warning", "Couldn't bring it back",
+                               f"{os.path.basename(src)} is still in finished/ (in use?): {e}")
+                return None
+        moved_to[queue._key(src)] = dest
+    queue.rescan()
+    return [moved_to.get(queue._key(p), p) for p in paths]
+
 
 def move_pending(queue, toast=None) -> bool:
     """True (and said) while Upcoming Jobs' Move to Finished is still moving clips: a Start then
@@ -753,6 +887,7 @@ class ClipQueue(QObject):
         self._frames: List[int] = []
         self._frames_cache: Dict = {}
         self._ratios: List[str] = []
+        self._sizes: List[str] = []     # one panel's "WxH" per row, "" until read (V2's estimate)
         self._ratio_cache: Dict = {}
         self._hold = False
         self._stale = False     # a rescan was asked for while held: do it on release (#28)
@@ -766,7 +901,13 @@ class ClipQueue(QObject):
         # the others for "Rerun in <stage before>" only -- never processed or moved from here
         self._show_finished = False
         self._archived: set = set()          # normcased paths of those rows
+        self._made: List[bool] = []          # Inpainting V2: per row, its V2 inpaint made already
         self._pending_ticks: Optional[set] = None    # ticks for the next scan (a send from the stage after)
+        # A Resolve marker colour (marker_mode, 2026-12-05): the colour's clips by chapter, each row's chapter
+        self._marker_fn: Optional[Callable[[], Optional[list]]] = None
+        self._groups: List[dict] = []
+        self._row_group: List[int] = []
+        self._chain = (False, 0, 0)
         self._sig_done.connect(self._on_done)
         self._sig_frames.connect(self._on_frames)
         self._sig_moved.connect(self._on_moved)
@@ -775,20 +916,94 @@ class ClipQueue(QObject):
     clips = Property("QVariantList", lambda self: [os.path.basename(p) for p in self._paths], notify=changed)
     clipPaths = Property("QVariantList", lambda self: list(self._paths), notify=changed)
     clipFx = Property("QVariantList", lambda self: [list(f) for f in self._fx], notify=changed)
+    #: a clip in the list is Inpainting V2's (merge_fx's eleventh flag): Merging shows Local Color Match only then
+    #: (user, 2026-11-25) -- worked out here, not by QML walking clipFx (a Python list there is N x N)
+    anyV2 = Property(bool, lambda self: any(len(f) > 10 and f[10] for f in self._fx), notify=changed)
+    #: Inpainting V2: per row, whether its V2 inpaint is there already, from any session (its row green)
+    clipMade = Property("QVariantList", lambda self: list(self._made), notify=changed)
+    def _upscales(self) -> List[bool]:
+        return []
+
+    #: per row: its depth map is there at 1x and can go up to 2x (a tab's own list says so; 2026-12-23). A method behind
+    #: it, as canShowFinished: a Property defined again in a subclass crashes Qt when the page loads
+    clipUpscale = Property("QVariantList", lambda self: self._upscales(), notify=changed)
     #: each clip's frame count (user, 2026-09-27); 0 until counted / unreadable
     clipFrames = Property("QVariantList", lambda self: list(self._frames), notify=changed)
     #: each clip's aspect-ratio class, "1.85:1" (user, 2026-10-11); "" until read / unreadable
     clipRatios = Property("QVariantList", lambda self: list(self._ratios), notify=changed)
+    #: each clip's size, one panel's "1184x640" (user, 2026-12-11: V2's estimate per clip); "" until read
+    clipSizes = Property("QVariantList", lambda self: list(self._sizes), notify=changed)
+    #: the rows say that size (user, 2026-12-22: "the resolution of the low res splat it will be inpainting"): the
+    #: inpainters' lists, V1, V2 and M2S -- their clips are the low-res splats
+    showSizes = Property(bool, lambda self: self._kind not in ("splatting", "depthcrafter", "merging"), constant=True)
     #: each row: one Resume moved into finished/ (Show Finished)
     clipArchived = Property("QVariantList", lambda self: [self._key(p) in self._archived for p in self._paths],
                             notify=changed)
+    #: on a marker colour: each row's chapter ("" otherwise)
+    clipChapters = Property("QVariantList", lambda self: self._chapters_of_rows(), notify=changed)
+    markerMode = Property(bool, lambda self: bool(self._groups), notify=changed)
+
+    def _chapters_of_rows(self) -> List[str]:
+        if not self._groups:
+            return [""] * len(self._paths)
+        return [self._groups[g]["name"] if 0 <= g < len(self._groups) else "" for g in self._row_group]
+
+    def set_marker_source(self, fn: Callable[[], Optional[list]]) -> None:
+        """marker_mode.attach: while the stage is on a marker colour, `fn` gives its clips by chapter."""
+        self._marker_fn = fn
+
+    def by_chapter(self, paths: List[str]) -> List[Tuple[int, str, List[str]]]:
+        """On a marker colour: `paths` (rows of this list) by chapter, in chapter order --
+        [(chapter key, chapter name, paths)]; a path not listed here is left out."""
+        where = {self._key(p): g for p, g in zip(self._paths, self._row_group)}
+        out: Dict[int, List[str]] = {}
+        for p in paths:
+            g = where.get(self._key(p))
+            if g is not None and 0 <= g < len(self._groups):
+                out.setdefault(g, []).append(p)
+        return [(self._groups[g]["key"], self._groups[g]["name"], out[g]) for g in sorted(out)]
+
+    # A marker colour's run, chapter by chapter (marker_run; user, 2026-12-05: "the batch progress only shows the clips
+    # in the single chapter ... when they complete they go back to blank"): whether one is going, how many of its
+    # clips came before this chapter, how many in all -- Upcoming Jobs counts the whole run and keeps its done rows
+    chainActive = Property(bool, lambda self: self._chain[0], notify=changed)
+    chainBase = Property(int, lambda self: self._chain[1], notify=changed)
+    chainTotal = Property(int, lambda self: self._chain[2], notify=changed)
+
+    def set_chain(self, active: bool, base: int, total: int) -> None:
+        chain = (bool(active), int(base), int(total))
+        if chain != self._chain:
+            self._chain = chain
+            self.changed.emit()
+
+    @Slot()
+    def clearChain(self) -> None:
+        """An ordinary run starts: the last colour's counts go."""
+        self.set_chain(False, 0, 0)
+
+    def by_group(self, paths: List[str]) -> List[Tuple[int, str, List[str], dict]]:
+        """by_chapter with each group's own folder fields: a chapter whose marked clips lie at different finished
+        levels is a group per level (marker_mode.groups), each run with its own folders (2026-12-05)."""
+        where = {self._key(p): g for p, g in zip(self._paths, self._row_group)}
+        out: Dict[int, List[str]] = {}
+        for p in paths:
+            g = where.get(self._key(p))
+            if g is not None and 0 <= g < len(self._groups):
+                out.setdefault(g, []).append(p)
+        return [(self._groups[g]["key"], self._groups[g]["name"], out[g], dict(self._groups[g].get("values") or {}))
+                for g in sorted(out)]
+
+    def chapter_values(self, key: int) -> Optional[dict]:
+        """On a marker colour: the folder fields of chapter `key` ({}: the stage's own -- a colour matched by
+        name), None when it isn't one of the colour's."""
+        return next((dict(g["values"]) for g in self._groups if g["key"] == key), None)
 
     def _can_show_finished(self) -> bool:
         from studio.send_back import PREV
         return self._kind in PREV
 
     #: the lists with a stage before them offer Show Finished
-    canShowFinished = Property(bool, _can_show_finished, constant=True)
+    canShowFinished = Property(bool, lambda self: self._can_show_finished(), constant=True)
     showFinished = Property(bool, lambda self: self._show_finished, notify=changed)
 
     @Slot(bool)
@@ -815,9 +1030,11 @@ class ClipQueue(QObject):
     checkedCount = Property(int, lambda self: sum(self._get_checked()), notify=checkedChanged)
     moving = Property(bool, lambda self: self._moving, notify=checkedChanged)
 
-    def checked_paths(self) -> List[str]:
-        """The ticked clips, in the list's order -- not Show Finished's rows: a run never takes those."""
-        return [p for p in self._paths if self._key(p) in self._checked and self._key(p) not in self._archived]
+    def checked_paths(self, finished_too: bool = False) -> List[str]:
+        """The ticked clips, in the list's order -- not Show Finished's rows: a run never takes those. `finished_too`:
+        theirs as well (Inpainting V2's Process Selected brings them back out of finished/ first, 2026-11-25)."""
+        return [p for p in self._paths if self._key(p) in self._checked
+                and (finished_too or self._key(p) not in self._archived)]
 
     def frames_of(self, paths, cap: int = -1) -> List[Tuple[str, int]]:
         """[(path, frames)] for a run's clips: the list's own counts, else the header's; at most
@@ -909,10 +1126,32 @@ class ClipQueue(QObject):
             logger.exception("Send to the next stage: no plan for %s", path)
             return {"error": str(e)}
 
+    def _values_for(self, path: str) -> dict:
+        """The folder fields a row's clip goes with: the stage's own, and on a marker colour its chapter's over them
+        (user, 2026-12-05: "cant play the newly inpainted clips" -- the stage's own Output, which a colour leaves as
+        it was, held no result, and the moved splat was played instead: "It isn't there any more")."""
+        values = dict(self._values_fn())
+        if self._groups:
+            k = self._key(path)
+            for p, g in zip(self._paths, self._row_group):
+                if self._key(p) == k and 0 <= g < len(self._groups):
+                    values.update(self._groups[g].get("values") or {})
+                    break
+        return values
+
+    @staticmethod
+    def _or_moved(path: str) -> str:
+        """`path`, or its copy one finished/ down when the job has just moved it there (Resume)."""
+        if path and not os.path.exists(path):
+            moved = os.path.join(os.path.dirname(path), "finished", os.path.basename(path))
+            if os.path.exists(moved):
+                return moved
+        return path
+
     def _related(self, path: str) -> list:
         """The files that go with this row's clip at this stage, as [(kind, path)], whether or not
         they are there: what "Play ..." and "Open ... in Explorer" offer."""
-        values = dict(self._values_fn())
+        values = self._values_for(path)
         if self._kind == "depthcrafter":
             return [("Image Sequence Folder" if os.path.isdir(path) else "Source Clip", path)]
         if self._kind == "splatting":
@@ -924,9 +1163,53 @@ class ClipQueue(QObject):
         if self._kind == "inpainting_v2":
             # its inpainted clip too, once there (user, 2026-11-24: play a clip done while the batch goes on)
             from studio.send_on import inpainted_of
-            return [("Splat", path), ("Inpainted Clip", inpainted_of(path, values))]
+            # V2's own inpaint only, never a V1 one of the same clip (user, 2026-11-25)
+            return [("Splat", path), ("Inpainted Clip", inpainted_of(path, values, v2_only=True))]
         return [("Inpainted Clip", path)] + [(text[len("Play "):] if text.startswith("Play ") else text, p)
                                              for text, p in merge_related(values, path)]
+
+    def _play_input(self, path: str) -> str:
+        """What a row's still plays before the clip's job: the stage's main input -- the row's clip, but
+        Splatting's depth map (user, 2026-11-30), when it's a video that's there."""
+        if self._kind == "splatting":
+            depth = self.depthOf(path)
+            if depth and os.path.isfile(depth) and os.path.splitext(depth)[1].lower() in (
+                    ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"):
+                return depth
+        return self._or_moved(path)
+
+    def _play_result(self, path: str) -> str:
+        """What the stage has made from the row's clip, "" until it's there (send_on.stage_result)."""
+        from studio.send_on import stage_result
+        return stage_result(self._kind, path, self._values_for(path))
+
+    @Slot(str, result="QVariantMap")
+    def thumbPlay(self, path: str) -> dict:
+        """What a row's still plays (JobQueue.thumbPlays; user, 2026-11-25 for Inpainting V2, 2026-11-30 for every
+        list): {"input": the stage's input, "result": what the stage made of it ("" until then), "done"}. Before
+        the clip's job its input -- DepthCrafter's source clip, Splatting's depth map, Inpainting's Lo-Res splat,
+        Merging's inpainted clip -- after it the stage's own result, this run's or any before. Looked up at the
+        hover / click only (a folder listing; never one per row), so a clip that finished a moment ago plays
+        its result before the list rescans."""
+        if not path:
+            return {"input": "", "result": "", "done": False}
+        inp = path
+        try:
+            inp = self._play_input(path) or path
+        except Exception:
+            logger.debug("Still's play: no input looked up for %s", path, exc_info=True)
+        result = ""
+        try:
+            result = self._play_result(path) or ""
+        except Exception:
+            logger.debug("Still's play: no result looked up for %s", path, exc_info=True)
+        return {"input": inp, "result": result, "done": bool(result)}
+
+    @Slot(str, result=str)
+    def thumbPlayPath(self, path: str) -> str:
+        """thumbPlay's file: the result once there, else the input."""
+        p = self.thumbPlay(path)
+        return p["result"] or p["input"]
 
     @Slot(str, result="QVariantList")
     def playables(self, path: str) -> list:
@@ -1207,12 +1490,42 @@ class ClipQueue(QObject):
         if self._hold:
             self._fx_stale = True   # re-read when the job lets go (#28)
             return
-        if self._kind == "splatting" and self._depths:
-            self._fx = splat_fx(dict(self._values_fn()), self._depths, self._fx_cache, self._paths)
-            self.changed.emit()
-        elif self._kind == "merging" and self._paths:
-            self._fx = merge_fx(dict(self._values_fn()), self._paths)
-            self.changed.emit()
+        if (self._depths if self._kind == "splatting" else self._paths):
+            fx = self._all_badges(dict(self._values_fn()))
+            if fx or self._fx:
+                self._fx = fx
+                self.changed.emit()
+
+    def _all_badges(self, values: dict) -> list:
+        """_badges for every row; on a marker colour each chapter's rows with that chapter's folders."""
+        if not self._groups:
+            return self._badges(values)
+        paths, depths = self._paths, self._depths
+        out: List = [[] for _ in paths]
+        try:
+            for gi, g in enumerate(self._groups):
+                rows = [i for i, r in enumerate(self._row_group) if r == gi]
+                if not rows:
+                    continue
+                self._paths = [paths[i] for i in rows]
+                if self._kind == "splatting":
+                    self._depths = [depths[i] if i < len(depths) else "" for i in rows]
+                v = dict(values)
+                v.update(g.get("values") or {})
+                fx = self._badges(v)
+                for j, i in enumerate(rows):
+                    if j < len(fx):
+                        out[i] = fx[j]
+        finally:
+            self._paths, self._depths = paths, depths
+        return out if any(out) else []
+
+    def _badges(self, values: dict) -> list:
+        """The rows' badges (fx), read on the GUI thread; a stage's own queue may give its own (2026-11-29)."""
+        return (splat_fx(values, self._depths, self._fx_cache, self._paths) if self._kind == "splatting"
+                else merge_fx(values, self._paths) if self._kind == "merging"
+                else inpaint_v2_fx(values, self._paths) if self._kind == "inpainting_v2"
+                else [])                    # DepthCrafter / Inpainting: no badges
 
     def hold(self, on: bool) -> None:
         """A job is running: keep the list as it is. When it is let go the
@@ -1231,9 +1544,66 @@ class ClipQueue(QObject):
             return
         self._running = True
         values = dict(self._values_fn())
-        threading.Thread(target=self._scan, args=(values,), name=f"{self._kind}-clip-queue", daemon=True).start()
+        groups = None
+        if self._marker_fn is not None:
+            try:
+                groups = self._marker_fn()
+            except Exception:
+                logger.debug("Marker groups failed", exc_info=True)
+        # the colour's groups only when there are any: a list of its own may keep the one-argument _scan (the M2SVid
+        # list's, personal/m2svid -- it raised on the second, 2026-12-05)
+        threading.Thread(target=self._scan, args=(values,) if groups is None else (values, groups),
+                         name=f"{self._kind}-clip-queue",
+                         daemon=True).start()
 
-    def _scan(self, values: dict) -> None:
+    def _scan(self, values: dict, groups: Optional[list] = None) -> None:
+        if groups is None:
+            paths, depths, archived, made = self._scan_one(values)
+            row_group: List[int] = []
+            groups = []
+        else:
+            # a marker colour: each chapter's folders read as the stage would read them, its marked clips kept
+            from core.resolve.markers import clip_stem
+            paths, depths, archived, made, row_group = [], [], [], [], []
+            for gi, g in enumerate(groups):
+                v = dict(values)
+                v.update(g.get("values") or {})
+                gp, gd, ga, gm = self._scan_one(v)
+                stems = g.get("stems") or {}
+                # one row per marked clip: its NEWEST file in the folder (user, 2026-12-05: "i only splatted 16
+                # clips but inpainting sees 27" -- today's splats were saved as "<name> (2)" beside last month's,
+                # and both carry the clip's name)
+                best: Dict[str, Tuple[int, float]] = {}
+                for i, path in enumerate(gp):
+                    st = clip_stem(path)
+                    if st not in stems:
+                        continue
+                    try:
+                        mt = os.path.getmtime(path)
+                    except OSError:
+                        mt = 0.0
+                    if st not in best or mt >= best[st][1]:
+                        best[st] = (i, mt)
+                keep = {i for i, _mt in best.values()}
+                for i, path in enumerate(gp):
+                    if i not in keep:
+                        continue
+                    paths.append(path)
+                    row_group.append(gi)
+                    if self._kind == "splatting":
+                        depths.append(gd[i] if i < len(gd) else "")
+                    if i < len(gm):
+                        made.append(gm[i])
+                archived.extend(a for a in ga if clip_stem(a) in stems)
+        self._sig_done.emit((paths, depths, archived, made, row_group, groups))
+        # then the frame counts: the list shows first, the numbers follow
+        frames = [frame_count(p, self._frames_cache) for p in paths]
+        ratios = [clip_ratio(p, self._ratio_cache) for p in paths]
+        sizes = [clip_size(p, self._ratio_cache) for p in paths]       # the same header read, cached
+        self._sig_frames.emit((paths, frames, ratios, sizes))
+
+    def _scan_one(self, values: dict):
+        """One folder set's rows: (paths, depths, archived, made)."""
         try:
             if self._kind == "splatting":
                 pairs = splat_pairs(values)
@@ -1262,11 +1632,14 @@ class ClipQueue(QObject):
                             depths = depths + [fin_depths[i] if i < len(fin_depths) else ""]
             except Exception:
                 logger.debug("Show Finished scan failed", exc_info=True)
-        self._sig_done.emit((paths, depths, archived))
-        # then the frame counts: the list shows first, the numbers follow
-        frames = [frame_count(p, self._frames_cache) for p in paths]
-        ratios = [clip_ratio(p, self._ratio_cache) for p in paths]
-        self._sig_frames.emit((paths, frames, ratios))
+        made: List[bool] = []
+        if self._kind == "inpainting_v2":         # a V2 inpaint of it there already: its row green (2026-11-25)
+            try:
+                from studio.send_on import v2_made
+                made = v2_made(paths, values)
+            except Exception:
+                logger.debug("V2's made-before scan failed", exc_info=True)
+        return paths, depths, archived, made
 
     def _on_done(self, out) -> None:
         self._running = False
@@ -1276,8 +1649,12 @@ class ClipQueue(QObject):
             if out[0] != self._paths:
                 self._frames = []           # the new clips' counts follow
                 self._ratios = []           # ...and their shapes
+                self._sizes = []
             self._paths, self._depths = out[0], out[1]
             self._archived = {self._key(p) for p in (out[2] if len(out) > 2 else [])}
+            self._made = list(out[3]) if len(out) > 3 else []
+            self._row_group = list(out[4]) if len(out) > 4 else []
+            self._groups = list(out[5]) if len(out) > 5 else []
             if self._pending_ticks is not None and not self._again:
                 # a send from the stage after (send_back): its clips ticked, the rest not
                 self._checked = set(self._pending_ticks)
@@ -1285,10 +1662,7 @@ class ClipQueue(QObject):
             self._prune_checked()
             # the badges read here, not on the scan's thread: a sidecar saved
             # while the scan ran must not be overwritten by what it saw first
-            values = dict(self._values_fn())
-            self._fx = (splat_fx(values, self._depths, self._fx_cache, self._paths) if self._kind == "splatting"
-                        else merge_fx(values, self._paths) if self._kind == "merging"
-                        else [])                    # DepthCrafter / Inpainting: no badges
+            self._fx = self._all_badges(dict(self._values_fn()))
             self.changed.emit()
         if self._again:
             self._again = False
@@ -1297,9 +1671,11 @@ class ClipQueue(QObject):
     def _on_frames(self, out) -> None:
         paths, frames = out[0], out[1]
         ratios = out[2] if len(out) > 2 else []
+        sizes = out[3] if len(out) > 3 else []
         # the counts of the clips listed now land even while a job holds the
         # list (#28: Splatting's H / L bars divide by them, and never filled)
         if paths == self._paths:
             self._frames = frames
             self._ratios = ratios
+            self._sizes = sizes
             self.changed.emit()

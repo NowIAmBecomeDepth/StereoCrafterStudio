@@ -126,6 +126,31 @@ def svg(v: dict) -> str:
             f'<path d="{wb}" stroke="url(#gb)" stroke-width="{sw}" fill="none" stroke-linecap="round"/>{over}{grain}</g>{rim}</svg>')
 
 
+# ---- the launcher's splash backdrop (user, 2026-12-05: "extending the helix pattern side to side with the rings and
+# grain in the whole background, but still transparent from the glass"; the helix "true anaglyph", "mostly aligned
+# with the screen but with just the curved bits coming out a little"; "rings should sink in too"; the card "2x").
+# tools/launcher draws it itself at the card's size (a picture sharp enough for the 2x card was ~370 KB an icon), from
+# the icon's colours written here: assets/icons/<id>.splash, one "key=value" a line.
+def splash_colours(v: dict) -> str:
+    (bg1, bg2), (a1, a2), (b1, b2) = v["bg"], v["a"], v["b"]
+    pc, po = v.get("pc", "#ffffff"), v.get("po", 0.07)
+    if v.get("pattern") == "contours_ana":
+        pc, po = v.get("pc", a1), po * 0.8      # their fake red / cyan ring edges: the splash's rings are really 3D
+    lines = [f"bg={bg1},{bg2}", f"a={a1},{a2}", f"b={b1},{b2}", f"ring={pc},{po:.3f}",
+             f"shine={v.get('shine', 0.16) * 0.6:.3f}"]
+    return "\n".join(lines) + "\n"
+
+
+def build_splashes(out: Path = OUT) -> int:
+    n = 0
+    for key, _name, art in COMBOS:
+        for finish in ("matte", "glossy"):
+            v = matte(art) if finish == "matte" else art
+            (out / f"{key}_{finish}.splash").write_text(splash_colours(v), encoding="utf-8", newline="\r\n")
+            n += 1
+    return n
+
+
 def _rgb(h):
     return [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
 
@@ -214,6 +239,7 @@ def build(out: Path = OUT) -> list:
             _pil(render(text, 128, _grain_at(128, finish == "matte"))).save(out / f"{ident}.png")
             listing.append({"id": ident, "name": name, "finish": finish})
     listing.append({"id": "classic", "name": "Classic", "finish": ""})
+    build_splashes(out)
     (out / "icons.json").write_text(json.dumps(listing, indent=1), encoding="utf-8")
     return listing
 
@@ -221,8 +247,13 @@ def build(out: Path = OUT) -> list:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--set-default", metavar="ID", help="also copy that icon over assets/StereoCrafter.ico")
+    ap.add_argument("--splashes-only", action="store_true",
+                    help="only the launcher's splash colours (assets/icons/<id>.splash), the icons left as they are")
     args = ap.parse_args(argv)
     app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])  # noqa: F841 -- QSvgRenderer wants one
+    if args.splashes_only:
+        print(f"wrote {build_splashes()} splash colour files to {OUT}")
+        return 0
     listing = build()
     print(f"wrote {len(listing)} icons to {OUT}")
     if args.set_default:

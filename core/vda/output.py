@@ -31,10 +31,12 @@ TAG = "Video Depth Anything (StereoCrafter Studio)"
 BLEND_TAG = "Depth Blend (StereoCrafter Studio)"
 #: The tag a DVD map carries (Depth Map's DVD tab, studio/stages/dvd; user, 2026-11-07).
 DVD_TAG = "DVD (StereoCrafter Studio)"
+#: The tag an H3 map carries (Depth Map's H3 tab, studio/stages/h3; 2026-12-22).
+H3_TAG = "H3Depth (StereoCrafter Studio)"
 #: Where the DepthCrafter map it replaces goes, inside the output folder.
 SET_ASIDE = "DepthCrafter"
 #: Each kind of map's folder, inside the output folder, for when a map of another kind takes its place.
-KIND_FOLDERS = {"dc": SET_ASIDE, "vda": "VDA", "blend": "Blend", "dvd": "DVD"}
+KIND_FOLDERS = {"dc": SET_ASIDE, "vda": "VDA", "blend": "Blend", "dvd": "DVD", "h3": "H3"}
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -74,7 +76,7 @@ def tagged(path: str) -> bool:
 
 
 def kind_of(path: str) -> str:
-    """"vda", "dvd", "blend" or "dc" (no tag: DepthCrafter's, or the Depth Map Editor's edit of one), from the
+    """"vda", "dvd", "blend", "h3" or "dc" (no tag: DepthCrafter's, or the Depth Map Editor's edit of one), from the
     tag in the file's last bytes."""
     try:
         with open(path, "rb") as f:
@@ -89,6 +91,8 @@ def kind_of(path: str) -> str:
         return "blend"
     if DVD_TAG.encode("utf-8") in tail:
         return "dvd"
+    if H3_TAG.encode("utf-8") in tail:
+        return "h3"
     return "dc"
 
 
@@ -112,7 +116,7 @@ def _move(src: str, dest: str, tries: int = 10) -> None:
             time.sleep(0.3)
 
 
-_KIND_NAMES = {"dc": "DepthCrafter", "vda": "Video Depth Anything", "blend": "blended", "dvd": "DVD"}
+_KIND_NAMES = {"dc": "DepthCrafter", "vda": "Video Depth Anything", "blend": "blended", "dvd": "DVD", "h3": "H3"}
 
 
 def set_aside(path: str, new_kind: str = "vda") -> Optional[str]:

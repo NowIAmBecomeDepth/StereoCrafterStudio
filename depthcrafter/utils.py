@@ -956,6 +956,41 @@ _SDR_COLOR_TAGS = [
 ]
 
 
+def _save_lossless_main10(frames, path: str, fps, use_nvenc: bool = True) -> str:
+    """Output Format main10_lossless_mp4 (user, 2026-12-23): 10-bit HEVC that gives back every code exactly, through
+    the writer the VDA, DVD and Blend maps use. `frames`: (T, H, W) floats, 0..1 on codes 64..940."""
+    from core.common.partial_output import discard, part_path, publish
+    from core.depthedit.depth_io import ClipInfo, DepthWriter, from_unit, nvenc_available
+
+    if len(frames) == 0:
+        _logger.warning("Empty list of frames provided. Cannot save video.")
+        return path
+    first = np.asarray(frames[0])
+    if first.ndim != 2 or not np.issubdtype(first.dtype, np.floating):
+        raise ValueError(f"main10_lossless_mp4 takes (H, W) float frames, not {first.shape} {first.dtype}")
+    h, w = first.shape
+    info = ClipInfo(path=path, width=w, height=h, num_frames=len(frames), fps=str(fps),
+                    pix_fmt="yuv420p10le", full_range=False)
+    part = part_path(path)
+    for nvenc in ([True, False] if use_nvenc and nvenc_available() else [False]):
+        writer = DepthWriter(part, info, use_nvenc=nvenc)
+        try:
+            for frame in frames:
+                writer.write(from_unit(np.asarray(frame), info))
+            writer.close()
+            break
+        except Exception as e:
+            writer.abort()
+            discard(part)
+            if not nvenc:
+                raise
+            _logger.warning(f"NVENC encode failed ({e}); retrying with libx265 (CPU), also lossless.")
+    if part != path and not publish(part, path):
+        discard(part)
+        raise OSError(f"could not rename {part} to {path}")
+    return path
+
+
 def save_video(
     video_frames: Union[List[np.ndarray], List[PIL.Image.Image], np.ndarray],
     output_video_path: str = None,
@@ -965,6 +1000,9 @@ def save_video(
     preset: Optional[str] = None,
     use_nvenc: bool = True,
 ) -> str:
+    if output_format == "main10_lossless_mp4":      # nothing to choose: no CRF, no preset
+        return _save_lossless_main10(video_frames, output_video_path, fps, use_nvenc)
+
     # Resolve the encoder defaults before anything else so the logging below
     # reports the values actually used, not the placeholders.
     if crf is None:

@@ -304,9 +304,36 @@ class TiledVaeTest(unittest.TestCase):
         self.assertEqual(got.shape, (5, 480, 896))
         self.assertTrue(torch.allclose(got, want, atol=1e-5))
 
+    def test_room_counts_what_pytorch_reserves(self):
+        """2026-12-04: 0.62 MB a latent (the allocated figure) chose whole frames at 1344x720 with ~13 GB free and
+        the first window filled the 16 GB card; ~1 MB is reserved. The default 1152x480 still runs whole."""
+        from types import SimpleNamespace
+        from unittest import mock
+        m = SimpleNamespace(device=torch.device("cuda"))
+        with mock.patch.object(torch.cuda, "mem_get_info", lambda *a: (13 << 30, 16 << 30)):
+            self.assertGreater(M.choose_tile_area(m, 720, 1344, 81), 0)
+            self.assertEqual(M.choose_tile_area(m, 480, 1152, 81), 0)
+            area = M.choose_tile_area(m, 720, 1344, 81)
+            self.assertLessEqual(area * M.VAE_PER_LATENT[False] + M.VAE_RESERVE + 81 * 720 * 1344 * M.WINDOW_PER_PIXEL,
+                                 13 << 30)
+        self.assertGreaterEqual(M.VAE_PER_LATENT[False], 1.04 * 2**20)       # the reserved figure, measured
+
     def test_no_tiles_off_the_card(self):
         from types import SimpleNamespace
         self.assertEqual(M.choose_tile_area(SimpleNamespace(device=torch.device("cpu")), 720, 1344, 81), 0)
+
+    def test_tiled_unparked_window_hands_the_cache_back(self):
+        """16 GB at 1344x720: tiled, not parked -- the cache crept ~0.9 GB a window until the card spilled."""
+        from types import SimpleNamespace
+        from unittest import mock
+        m = SimpleNamespace(device=torch.device("cpu"), dtype=torch.float32, trt=None, parker=None, light=None,
+                            vae=SimpleNamespace(scale=[torch.zeros(16), torch.ones(16)], model=self._Vae()))
+        frames = torch.zeros(5, 3, 32, 48, dtype=torch.uint8)
+        for area, want in ((0, 0), (1600, 1)):
+            m.tile_area = area
+            with mock.patch.object(torch.cuda, "is_available", return_value=True),                     mock.patch.object(torch.cuda, "empty_cache") as ec,                     mock.patch.object(M, "_dit_forward", lambda m, z: z):
+                self.assertEqual(M.run_window(m, frames).shape, (5, 32, 48))
+            self.assertEqual(ec.call_count, want, area)
 
 
 class ParkTest(unittest.TestCase):
@@ -350,6 +377,65 @@ class TokenSliceTest(unittest.TestCase):
         self.assertTrue(torch.allclose(got, want, atol=1e-6))
 
 
+class LightVaeDecodeTest(unittest.TestCase):
+    """The LightVAE Pro box (user, 2026-12-04): core.dvd.model._decode hands the decode to m.light with DVD's
+    normalized latents turned back to raw ones, falls back for good on out of memory, and TensorRT then keeps
+    only its encode engines."""
+
+    class _Light:
+        def __init__(self, fail=False):
+            self.seen, self.fail = None, fail
+
+        def decode(self, z):
+            if self.fail:
+                raise torch.OutOfMemoryError("no room")
+            self.seen = z.clone()
+            return torch.zeros(1, 3, z.shape[2], z.shape[3] * 8, z.shape[4] * 8)
+
+    def _model(self, light):
+        from types import SimpleNamespace
+        wan = SimpleNamespace(calls=0)
+
+        def decode(z, scale):
+            wan.calls += 1
+            return torch.ones(1, 3, z.shape[2], z.shape[3] * 8, z.shape[4] * 8)
+        wan.decode = decode
+        return SimpleNamespace(trt=None, parker=None, light=light, vae=SimpleNamespace(model=wan)), wan
+
+    def test_light_decodes_raw_latents(self):
+        light = self._Light()
+        m, wan = self._model(light)
+        z = torch.rand(1, 16, 2, 4, 6)
+        scale = [torch.rand(16), torch.rand(16) + 0.5]
+        out = M._decode(m, z, scale, 32, 48)
+        self.assertEqual((wan.calls, float(out.abs().max())), (0, 0.0))
+        want = z / scale[1].view(1, -1, 1, 1, 1) + scale[0].view(1, -1, 1, 1, 1)
+        self.assertTrue(torch.allclose(light.seen, want, atol=1e-6))
+
+    def test_out_of_memory_falls_back_for_the_rest(self):
+        m, wan = self._model(self._Light(fail=True))
+        z = torch.rand(1, 16, 2, 4, 6)
+        out = M._decode(m, z, [torch.zeros(16), torch.ones(16)], 32, 48)
+        self.assertEqual((wan.calls, m.light, float(out.min())), (1, None, 1.0))
+
+    def test_no_light_uses_wan(self):
+        m, wan = self._model(None)
+        M._decode(m, torch.rand(1, 16, 1, 2, 2), None, 16, 16)
+        self.assertEqual(wan.calls, 1)
+
+    def test_tensorrt_encode_only(self):
+        from types import SimpleNamespace
+        from core.dvd import vae_trt as V
+        t = V.VaeTensorRT(SimpleNamespace(device=torch.device("cpu")), M.logger, parts=("enc",))
+        t.ready = lambda h, w: self.fail("decode engines looked for with the Pro box on")
+        self.assertIsNone(t.decode(torch.zeros(1, 16, 1, 2, 2), None, 16, 16))
+        self.assertEqual(V.VaeTensorRT(SimpleNamespace(device=torch.device("cpu")), M.logger).parts, ("enc", "dec"))
+
+    def test_off_by_default(self):
+        self.assertIs(S.DEFAULTS["use_lightvae"], False)
+        self.assertIs(S.coerce("use_lightvae", "true"), True)
+
+
 class VaeTensorRTTest(unittest.TestCase):
     """core.dvd.vae_trt's pure parts (the engines themselves need a GPU and a build: a real run proves them)."""
 
@@ -371,6 +457,81 @@ class VaeTensorRTTest(unittest.TestCase):
     def test_off_by_default(self):
         self.assertIs(S.DEFAULTS["use_tensorrt"], False)
         self.assertIs(S.coerce("use_tensorrt", "true"), True)
+
+    def test_a_size_new_to_dvd_says_how_long_its_builds_take(self):
+        """User, 2026-12-24: "add the eta to dvd's tensor builds". Six engines a size, timed one by one."""
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest import mock
+        from core.common import trt_progress as P
+        from core.dvd import vae_trt as V
+        from pipelines import trt_unet as T
+        from studio.autoconvert import timing
+        said, seen = [], []
+        m = SimpleNamespace(device=torch.device("cpu"), dit_off=lambda: False, dit_on=lambda: None,
+                            vae=SimpleNamespace(model=SimpleNamespace(encoder=None, decoder=None)))
+        t = V.VaeTensorRT(m, M.logger, status=said.append, expect=lambda names: sum(map(timing.build_seconds, names)))
+        t._record = lambda h, w: {p: {s: ([], ((1,), []), []) for s in V.STAGES} for p in ("enc", "dec")}
+
+        def build(name, *a):
+            P.begin("DVD's VAE", name)
+            seen.append(P.state())
+            P.end()
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(T, "ENGINE_DIR", Path(d)), \
+                mock.patch.object(V, "build", build), mock.patch.object(timing, "_kept_builds", lambda: {}), \
+                mock.patch.object(T, "Engine", side_effect=RuntimeError("no engine here")), \
+                mock.patch.object(T, "_gpu_tag", lambda: "RTX"), mock.patch.object(T, "_trt_version", lambda: "1"):
+            t.ready(656, 624)
+            self.assertEqual([s["set"].index(s["name"]) for s in seen], list(range(6)))
+            self.assertTrue(all(timing.build_seconds(n) > 20 for n in seen[0]["set"]), "each engine is timed")
+            self.assertAlmostEqual(sum(map(timing.build_seconds, seen[0]["set"])), 385, delta=5)   # the user's set
+        self.assertIn("about 6 minutes", said[0])
+        self.assertGreater(t.build_s, 0.0)
+        P.begin("UNet", "dc_unet_768x448_x.engine")
+        self.assertEqual(P.state()["set"], [], "the set is over")
+        P.end()
+
+    def test_the_clips_time_left_leaves_the_build_out(self):
+        """The user's log, 2026-12-24: "1/344 frames, 0.0 fps, 42:44:04 left" after a 385 s build."""
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        from studio.stages.dvd import runner as R
+        clock, heard = [1000.0], []
+        model = SimpleNamespace(device=torch.device("cpu"), trt=SimpleNamespace(build_s=0.0), tile_area=0)
+
+        def window(m, frames):
+            clock[0] += 20.0
+            if m.trt.build_s == 0.0:
+                clock[0] += 385.0
+                m.trt.build_s = 385.0
+            return torch.rand(frames.shape[0], 16, 16)
+
+        class Frames:
+            def __init__(self, *a): pass
+            def get(self, a, b): return torch.zeros(b - a, 3, 16, 16)
+            def close(self): pass
+        with tempfile.TemporaryDirectory() as d:
+            r = R.DvdRunner.__new__(R.DvdRunner)
+            r.opts = {"input_size": 480, "width": 0, "early_downsample": False, "window": 81, "overlap": 9, "output_dir": d}
+            r.hooks = SimpleNamespace(clip=lambda *a: None, frames=lambda done, total, phase: heard.append([done]),
+                                      speed=lambda fps, left: heard[-1].extend((fps, left)), status=lambda t: None)
+            r.stop_now = __import__("threading").Event()
+            r.outcome, r.made, r.timings = SimpleNamespace(hint=""), [], []
+            r.encode = lambda *a: (d, "")
+            info = SimpleNamespace(num_frames=344, width=16, height=16)
+            with mock.patch.object(R, "_Frames", Frames), mock.patch("core.depthedit.depth_io.probe", lambda p: info), \
+                    mock.patch.object(M, "infer_size", lambda *a: (16, 16)), mock.patch.object(M, "run_window", window), \
+                    mock.patch.object(M, "choose_tile_area", lambda *a: 0), \
+                    mock.patch.object(R.time, "monotonic", lambda: clock[0]):
+                self.assertTrue(r.process_clip(model, {"path": "a.mp4", "basename": "a", "type": "video"}))
+        first = heard[1]
+        self.assertEqual(first[0], 81, "the whole window's frames, not its first")
+        self.assertAlmostEqual(first[1], first[0] / 20.0, places=3)
+        self.assertLess(first[2], 90)
+        self.assertEqual([h[0] for h in heard].count(344), 1)
+        self.assertEqual(heard[-1][0], 344)
 
     def test_export_copy_keeps_norms_finite_in_fp16(self):
         # F.normalize's sum of squares over 384 channels of ~200 overflows fp16 when added up in fp16 (ONNX /

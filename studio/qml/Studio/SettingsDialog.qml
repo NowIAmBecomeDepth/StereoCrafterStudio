@@ -17,8 +17,65 @@ Popup {
     objectName: "settingsDialog"
     parent: Overlay.overlay
     modal: true
-    // counted while shown: the page under it ignores clicks (Theme.modalOpen)
-    onVisibleChanged: Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
+    // counted while shown: the page under it ignores clicks (Theme.modalOpen); and under Liquid Glass it is clear
+    // glass at 95 % frost over the window (user, 2026-12-03: "make the settings page and the notifications liquid
+    // glass"), which needs the window's picture while it shows
+    onVisibleChanged: {
+        Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
+        Theme.glassPopups = Math.max(0, Theme.glassPopups + (visible ? 1 : -1))
+        if (visible) refreshTidy()
+    }
+    // ---- Tidy Finished Folders (user, 2026-12-10; Shell.tidyFinished, studio/tidy_finished.py) ----
+    // A chapter's Source and Depth Maps clips, pushed into finished/finished/... by re-runs, back up into one
+    // finished/ folder. The dry run is shown first; a copy put aside only ever goes to the Recycle Bin.
+    property var tidyChapters: []
+    property int tidyIndex: -1          // the chapter picked in the row (it sits in a Repeater's delegate)
+    function refreshTidy() {
+        tidyChapters = (Shell.listChapters() || []).filter(c => c.num >= 0)
+        const on = Shell.stageChapter("splatting").num
+        let i = 0
+        for (let k = 0; k < tidyChapters.length; ++k) if (tidyChapters[k].num === on) i = k
+        tidyIndex = tidyChapters.length ? i : -1
+    }
+    function askTidy(num) {
+        const s = Shell.tidyFinishedScan(num)
+        if (s.refused) { Theme.toast("warning", "Tidy Finished Folders", s.refused); return }
+        if (s.moves + s.recycles === 0) {
+            Theme.toast("success", "Nothing to tidy", (s.chapter || "This chapter") + ": nothing is below its first finished folder.")
+            return
+        }
+        const lines = []
+        for (const f of s.folders) {
+            if (f.moves + f.recycles === 0) continue
+            lines.push(f.role + ": " + f.moves + " item" + (f.moves === 1 ? "" : "s") + " from " + f.levels
+                       + " finished levels up into\n    " + f.path + "/finished")
+            for (const n of f.recycleNames) lines.push("    to the Recycle Bin: " + n)
+            if (f.recycles > f.recycleNames.length)
+                lines.push("    ...and " + (f.recycles - f.recycleNames.length) + " more to the Recycle Bin")
+        }
+        tidyAsk.ask({
+            title: "Tidy " + s.chapter + "'s finished folders?",
+            message: lines.join("\n") + "\n\nNothing is overwritten: of two files with one name, an identical copy "
+                     + "goes to the Recycle Bin, else the older one does (a clip and its sidecar together). "
+                     + "Clips not run yet stay where they are.",
+            buttons: [{ text: "Tidy", code: 1, kind: "filled" }, { text: "Cancel", code: 0, kind: "ghost" }],
+            onDone: code => { if (code === 1) Shell.tidyFinished(num) }
+        })
+    }
+    PromptDialog { id: tidyAsk; objectName: "tidyFinishedAsk" }
+    Connections {
+        target: Shell
+        function onTidyFinishedDone(r) {
+            if (r.refused) { Theme.toast("warning", "Tidy Finished Folders", r.refused); return }
+            const said = r.moved + " moved up" + (r.recycled ? ", " + r.recycled + " to the Recycle Bin" : "")
+            if (r.kept.length)
+                Theme.toast("warning", r.chapter + " tidied, " + r.kept.length + " left where they were",
+                            said + ". In use or no Recycle Bin: " + r.kept.slice(0, 3).map(k => k[0].split(/[\\/]/).pop()).join(", ")
+                            + (r.kept.length > 3 ? " ..." : "") + " (the console lists them)")
+            else
+                Theme.toast("success", r.chapter + " tidied", said + ".")
+        }
+    }
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     anchors.centerIn: parent
@@ -28,6 +85,16 @@ Popup {
 
     // [{ name, menus: [StudioMenu] }] after Appearance, in nav order
     property var sections: []
+    // what the pages are built from: `sections` as it stood when the dialog last opened. Main's binding hands a
+    // new list on every stage switch -- rebuilding every row of the stage's menus there, closed, made each switch
+    // ~35 ms slower (user, 2026-12-04: "switching stages feels quite sluggish"); now only on opening, and only
+    // when the stage is another than last time
+    property var builtSections: []
+    function sectionsKey(list) { return (list || []).map(s => s.name + "|" + (s.menus || []).length).join(",") }
+    function syncBuilt() { if (sectionsKey(builtSections) !== sectionsKey(sections)) builtSections = sections }
+    // and a look at DaVinci Resolve for the Import Markers row (a child process, a few seconds; never during a job)
+    onAboutToShow: { syncBuilt(); if (!Theme.calm) Shell.markers.probe() }
+    onSectionsChanged: if (visible) syncBuilt()
     property int current: 0
     // Appearance's place in the nav: right after Studio (user, 2026-10-10: the stage,
     // Studio, Appearance, Keyboard Shortcuts, GPU)
@@ -44,25 +111,22 @@ Popup {
 
     function openAt(i) { current = i; open() }
 
+    // no dimming under the glass: the glass shows the window as drawn, undimmed, and would sit in it like a hole
     Overlay.modal: Rectangle {
-        color: Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3)
+        color: Theme.liquid ? "transparent" : Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3)
     }
-    enter: Transition {
-        ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
-            NumberAnimation { property: "scale"; from: 0.95; to: 1; duration: Theme.dur(260); easing.type: Easing.OutCubic }
-        }
-    }
-    exit: Transition {
-        NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(120) }
-    }
+    transformOrigin: Popup.TopRight      // toward the gear it opens from
+    enter: PopIn { fromScale: 0.9 }
+    exit: PopOut {}
     background: Rectangle {
-        PopupGrain { radius: 14 }   // the window's film grain
-        radius: 14
-        color: Theme.field
-        border.width: 1
+        PopupGrain { radius: 14; visible: !settingsGlass.visible }   // the window's film grain
+        radius: settingsGlass.visible ? 24 : 14
+        color: settingsGlass.visible ? "transparent" : Theme.field
+        border.width: settingsGlass.visible ? 0 : 1
         border.color: Theme.borderStrong
-        layer.enabled: true
+        LiquidGlass { id: settingsGlass; objectName: "settingsGlass"; z: -1; variant: "clear"; useWindow: true
+                      frostSet: 0.95; radius: parent.radius; margin: 14; hoverable: false; inkGuard: 0 }
+        layer.enabled: !settingsGlass.visible
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: "#000000"
@@ -73,19 +137,19 @@ Popup {
     }
 
     // ---- pieces ------------------------------------------------------------------
-    // the buttons' face (user, 2026-10-02): Cal Sans, all caps -- bolder than
-    // the buttons (Qt thickens the font's one weight)
+    // a group's title over its card (user, 2026-12-03: grouped rows, Apple's way -- was Cal Sans caps)
     component Heading: Text {
-        color: Theme.fg
-        font.family: Theme.buttonFont
-        font.pixelSize: Theme.headingSize + 2
-        font.weight: Font.Bold
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: 0.8
-        Layout.topMargin: 10
+        objectName: "settingsHeading"
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+        font.family: Theme.bodyFont
+        font.pixelSize: Theme.bodySize
+        font.weight: Font.DemiBold
+        Layout.topMargin: 14
+        Layout.bottomMargin: -2
+        Layout.leftMargin: 16
     }
     component Note: Text {
-        color: Theme.fgMuted
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize + 1
         wrapMode: Text.WordWrap
@@ -105,8 +169,8 @@ Popup {
             Layout.fillWidth: true
             spacing: 0
             Text {
-                text: sr.text
-                color: sr.enabled ? Theme.fg : Theme.fgFaint
+                text: Tr.t(sr.text)
+                color: sr.enabled ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
                 Layout.fillWidth: true
@@ -122,6 +186,28 @@ Popup {
             checked: sr.on
             onClicked: { const v = checked; checked = Qt.binding(() => sr.on); sr.flipped(v) }
         }
+    }
+    // a label with a number box at the right: a menu item carrying valueStore / valueKey (and valueOwner, the
+    // controller that rejects a bad entry) -- Inpainting V2's LoRA strength (user, 2026-11-28)
+    component ValueRow: RowLayout {
+        id: vr
+        property string text: ""
+        property string tip: ""
+        property var store: null
+        property string key: ""
+        property var owner: null
+        Layout.fillWidth: true
+        spacing: 12
+        Text {
+            text: Tr.t(vr.text)
+            color: vr.enabled ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+            font.family: Theme.bodyFont
+            font.pixelSize: Theme.bodySize
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            HoverTip { tip: vr.tip }
+        }
+        TextBox { objectName: "settingsValue"; store: vr.store; key: vr.key; owner: vr.owner; boxWidth: 70; enabled: vr.enabled }
     }
     // a label with a button at the right
     // `ghost`: no label, the setting's own name on a ghost button (user: in
@@ -158,8 +244,8 @@ Popup {
         Item { visible: ar.ghost; Layout.fillWidth: true }
         Text {
             visible: !ar.ghost
-            text: ar.text
-            color: ar.enabled ? Theme.fg : Theme.fgFaint
+            text: Tr.t(ar.text)
+            color: ar.enabled ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
             Layout.fillWidth: true
@@ -169,8 +255,8 @@ Popup {
         Text {
             objectName: "settingsDetail"
             visible: !ar.ghost && ar.detail !== ""
-            text: ar.detail
-            color: Theme.fgMuted
+            text: Tr.t(ar.detail)
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize + 1
             elide: Text.ElideMiddle
@@ -179,8 +265,8 @@ Popup {
         Text {
             objectName: "settingsShortcut"
             visible: !ar.ghost && ar.shortcut !== ""
-            text: ar.shortcut
-            color: Theme.fgMuted
+            text: Tr.t(ar.shortcut)
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
         }
@@ -192,44 +278,61 @@ Popup {
         property var menu: null
         signal closeRequested()
         Layout.fillWidth: true
-        spacing: 10
-        Heading { visible: !!mr.menu && mr.menu.title !== ""; text: mr.menu ? mr.menu.title : "" }
-        Repeater {
-            model: mr.menu ? mr.menu.count : 0
-            Loader {
-                id: row
-                required property int index
-                readonly property var item: mr.menu.itemAt(index)
-                // MenuItem has triggered(); a MenuSeparator has not
-                readonly property bool action: !!item && typeof item.triggered === "function"
-                Layout.fillWidth: true
-                sourceComponent: !action ? gap : (item.checkable ? switchRow : actionRow)
-                Component {
-                    id: gap
-                    Rectangle { implicitHeight: 1; color: Theme.border; opacity: 0.6 }
-                }
-                Component {
-                    id: switchRow
-                    SwitchRow {
-                        objectName: "settingsItem"
-                        text: row.item.text
-                        on: row.item.checked
-                        tip: row.item.tip || ""
-                        enabled: row.item.enabled
-                        // as a checkable MenuItem does: flip, then triggered
-                        onFlipped: (v) => { row.item.checked = v; row.item.triggered() }
+        spacing: 6
+        Heading { visible: !!mr.menu && mr.menu.title !== ""; text: Tr.t(mr.menu ? mr.menu.title : "") }
+        GroupCard {
+            Repeater {
+                model: mr.menu ? mr.menu.count : 0
+                Loader {
+                    id: row
+                    required property int index
+                    readonly property var item: mr.menu.itemAt(index)
+                    // MenuItem has triggered(); a MenuSeparator has not
+                    // (`absent`: an item this copy has no use for)
+                    readonly property bool action: !!item && typeof item.triggered === "function" && !item.absent
+                    visible: action                       // a separator: no row (the card has its own lines)
+                    Layout.fillWidth: true
+                    sourceComponent: !action ? gap : (item.valueKey ? valueRow : item.checkable ? switchRow : actionRow)
+                    Component {
+                        id: gap
+                        Item { visible: false }      // the card draws a line between every row
                     }
-                }
-                Component {
-                    id: actionRow
-                    ActionRow {
-                        objectName: "settingsItem"
-                        text: row.item.text.replace(/(\.\.\.|…)$/, "")
-                        button: "Open"
-                        ghost: !/(\.\.\.|…)$/.test(row.item.text)
-                        tip: row.item.tip || ""
-                        enabled: row.item.enabled
-                        onRun: { const it = row.item; mr.closeRequested(); it.triggered() }
+                    Component {
+                        id: valueRow
+                        ValueRow {
+                            objectName: "settingsItem"
+                            text: row.item.text
+                            tip: row.item.tip || ""
+                            enabled: row.item.enabled
+                            store: row.item.valueStore
+                            key: row.item.valueKey
+                            owner: row.item.valueOwner || null
+                        }
+                    }
+                    Component {
+                        id: switchRow
+                        SwitchRow {
+                            objectName: "settingsItem"
+                            text: row.item.text
+                            on: row.item.checked
+                            tip: row.item.tip || ""
+                            enabled: row.item.enabled
+                            // as a checkable MenuItem does: flip, then triggered
+                            onFlipped: (v) => { row.item.checked = v; row.item.triggered() }
+                        }
+                    }
+                    Component {
+                        id: actionRow
+                        ActionRow {
+                            objectName: "settingsItem"
+                            text: row.item.text.replace(/(\.\.\.|…)$/, "")
+                            // `button` on the item: a real button for it, not the ghost its name would be (Models; user, 2026-12-28)
+                            button: row.item.button || "Open"
+                            ghost: !row.item.button && !/(\.\.\.|…)$/.test(row.item.text)
+                            tip: row.item.tip || ""
+                            enabled: row.item.enabled
+                            onRun: { const it = row.item; mr.closeRequested(); it.triggered() }
+                        }
                     }
                 }
             }
@@ -243,7 +346,7 @@ Popup {
         Rectangle {
             Layout.fillHeight: true
             Layout.preferredWidth: 190
-            color: Theme.alpha(Theme.fg, 0.03)
+            color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.03)
             radius: 14
             Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.border }
             Column {
@@ -251,8 +354,8 @@ Popup {
                 anchors.margins: 14
                 spacing: 4
                 Text {
-                    text: "Settings"
-                    color: Theme.fg
+                    text: Tr.t("Settings")
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.headingFont
                     font.pixelSize: Theme.headingSize + 3
                     font.weight: Font.DemiBold
@@ -260,7 +363,7 @@ Popup {
                     leftPadding: 8
                 }
                 Repeater {
-                    model: { const n = dlg.sections.map(s => s.name); n.splice(dlg.appearanceAt, 0, "Appearance", "Keyboard Shortcuts", "Tips"); return n }
+                    model: { const n = dlg.builtSections.map(s => s.name); n.splice(dlg.appearanceAt, 0, "Appearance", "Keyboard Shortcuts", "Tips"); return n }
                     Rectangle {
                         required property int index
                         required property string modelData
@@ -273,8 +376,8 @@ Popup {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             x: 10
-                            text: parent.modelData
-                            color: dlg.current === parent.index ? Theme.fg : Theme.fgMuted
+                            text: Tr.t(parent.modelData)
+                            color: dlg.current === parent.index ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont
                             font.pixelSize: Theme.bodySize
                             font.weight: dlg.current === parent.index ? Font.DemiBold : Font.Normal
@@ -328,54 +431,169 @@ Popup {
 
                     // ---- Appearance
                     ColumnLayout {
+                        id: appearanceCol
                         objectName: "settingsAppearance"
                         visible: dlg.current === dlg.appearanceAt
                         Layout.fillWidth: true
-                        spacing: 12
-                        // Theme, glass, UI scale and outlines moved to the header's
-                        // theme button (ThemePicker, user 2026-09-27)
-                        Heading { text: "Window"; Layout.topMargin: 0 }
-                        SwitchRow {
-                            objectName: "tipsSwitch"
-                            text: "Show Tips"
-                            note: "The tips above each stage's progress bar."
-                            on: Shell.showTips
-                            onFlipped: (v) => Shell.showTips = v
+                        spacing: 6
+                        // the theme, glass and outlines are the header's theme button (ThemePicker, user 2026-09-27);
+                        // UI Scale and the app icon came back here from its Window page (user, 2026-12-07)
+                        Heading { text: Tr.t("Window"); Layout.topMargin: 0 }
+                        GroupCard {
+                            SwitchRow {
+                                objectName: "tipsSwitch"
+                                text: "Show Tips"
+                                note: "The tips above each stage's progress bar."
+                                on: Shell.showTips
+                                onFlipped: (v) => Shell.showTips = v
+                            }
+                            ActionRow {
+                                text: "Fit Window to Content"
+                                button: "Fit"
+                                shortcut: "Ctrl+0"
+                                onRun: if (dlg.window) dlg.window.fitToContent()
+                            }
                         }
-                        ActionRow {
-                            text: "Fit Window to Content"
-                            button: "Fit"
-                            shortcut: "Ctrl+0"
-                            onRun: if (dlg.window) dlg.window.fitToContent()
+                        Heading { text: Tr.t("Language") }
+                        GroupCard {
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 14
+                                Text {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: Tr.t("The language Studio's own text is shown in. The log file, the manual and saved files stay in English.")
+                                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                                    font.family: Theme.bodyFont
+                                    font.pixelSize: Theme.smallSize
+                                }
+                                Dropdown {
+                                    objectName: "languageBox"
+                                    boxWidth: 150
+                                    model: Shell.languages.map(l => l.name)
+                                    currentIndex: Shell.languages.findIndex(l => l.code === Shell.language)
+                                    onActivated: (i) => Shell.language = Shell.languages[i].code
+                                }
+                            }
+                            // a form in the browser: Studio itself sends nothing (user, 2026-12-26)
+                            AccentButton {
+                                objectName: "requestLanguage"
+                                text: "Request a Language"
+                                kind: "outline"
+                                onClicked: Qt.openUrlExternally("https://docs.google.com/forms/d/e/1FAIpQLSfC03VBM4-GpwGf23AXdukAmdSIBrPG9B9S6yHdox886Unt8A/viewform")
+                                HoverTip { tip: "Opens a short form in your browser, where you can ask for Studio in your language. Studio itself sends nothing." }
+                            }
                         }
-                        // the caption's project button lists this folder's projects (user, 2026-10-01)
-                        Heading { text: "Projects" }
-                        ActionRow {
-                            objectName: "projectsRootRow"
-                            text: "Projects Folder"
-                            tip: "The folder that holds your projects, one folder per movie or show -- or Movies and "
-                                 + "TV Shows folders holding them. The project button in the middle of the title bar "
-                                 + "lists them. A show is a project with an Episode folder inside."
-                            detail: Shell.projectsRoot || "Not set"
-                            button: "Change…"
-                            onRun: projectsRootSettingsDlg.open()
+                        // UI Scale: 75-100%, double-click for Auto (by screen). The whole window rescales at each
+                        // value, so it applies once the turning stops.
+                        Heading { text: Tr.t("UI Scale") }
+                        GroupCard {
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 14
+                                Text {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: Tr.t("How large the whole window is drawn. Auto picks by the screen's height ("
+                                          + scaleKnobStore.autoPct + " % here); double-click the knob for Auto.")
+                                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                                    font.family: Theme.bodyFont
+                                    font.pixelSize: Theme.smallSize
+                                }
+                                QtObject {
+                                    id: scaleKnobStore
+                                    readonly property real autoPct: Math.round((dlg.window ? dlg.window.autoZoom : 1) * 100)
+                                    function current() { return Shell.uiScale === "auto" ? autoPct : Math.round(Number(Shell.uiScale) * 100) }
+                                    property real pct: current()
+                                    property real pending: -1
+                                    function apply() {
+                                        if (pending < 0) return
+                                        const v = Math.round(pending); pending = -1
+                                        Shell.uiScale = v === autoPct ? "auto" : String(v / 100)
+                                        pct = Qt.binding(() => current())
+                                    }
+                                }
+                                Timer { id: scaleApply; interval: 450; onTriggered: scaleKnobStore.apply() }
+                                DialField {
+                                    objectName: "uiScaleKnob"
+                                    store: scaleKnobStore; key: "pct"
+                                    label: Shell.uiScale === "auto" && scaleKnobStore.pending < 0 ? "Scale · Auto" : "UI Scale"
+                                    size: 50; captionLines: 1
+                                    Layout.preferredWidth: 80
+                                    from: 75; to: 100; step: 5; decimals: 0
+                                    defaultValue: scaleKnobStore.autoPct
+                                    Layout.alignment: Qt.AlignTop
+                                    onMoved: (v) => { scaleKnobStore.pending = v; scaleApply.restart() }
+                                    onReleased: (v) => { scaleKnobStore.pending = v; scaleApply.restart() }
+                                    help: "UI Scale: how large the whole window is drawn, 75-100%. Auto picks by the screen's "
+                                          + "height (" + scaleKnobStore.autoPct + "% here). Double-click (or right-click) for Auto."
+                                }
+                            }
                         }
-                        // shows kept somewhere else (user, 2026-10-02)
-                        ActionRow {
-                            objectName: "showsRootRow"
-                            text: "TV Shows Folder"
-                            tip: "Optional: if your TV shows are kept apart from the movies, the folder holding them. "
-                                 + "Every folder in it is listed under TV Shows. Not set, shows are found in the Projects Folder."
-                            detail: Shell.showsRoot || "Not set (optional)"
-                            button: "Change…"
-                            onRun: showsRootSettingsDlg.open()
+                        // The app icon (user, 2026-10-08): the window's, the taskbar's, the title bar's and the
+                        // notifications'. Fifteen colourways, matte (with grain) or glossy, and the icon Studio had
+                        // before as Classic.
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Heading { text: Tr.t("App Icon"); Layout.fillWidth: true }
+                            SegmentedControl {
+                                id: iconFinish
+                                objectName: "iconFinish"
+                                compact: true
+                                controlled: true
+                                fontSize: 12
+                                model: ["Matte", "Glossy"]
+                                // the finish shown: the current icon's; while it is Classic, the set picked
+                                // (Matte at first). Never assigned: assigning broke the binding, and after
+                                // Classic the switch and grid no longer followed the icon (bug sweep A1)
+                                property string classicFinish: "matte"
+                                readonly property string finish: Shell.appIcon.endsWith("_glossy") ? "glossy"
+                                                                 : Shell.appIcon.endsWith("_matte") ? "matte" : classicFinish
+                                currentIndex: finish === "glossy" ? 1 : 0
+                                onActivated: (i) => {
+                                    const want = i === 1 ? "glossy" : "matte"
+                                    const cur = Shell.appIcon
+                                    if (cur.endsWith("_matte") || cur.endsWith("_glossy"))
+                                        Shell.appIcon = cur.replace(/_(matte|glossy)$/, "_" + want)  // the same colours, the other finish
+                                    else
+                                        classicFinish = want                                        // Classic: just show that set
+                                }
+                                HoverTip { tip: "Matte has a fine film grain and no sheen; Glossy is smooth with a soft highlight." }
+                            }
                         }
-                        ActionRow {
-                            objectName: "showsRootClear"
-                            visible: Shell.showsRoot !== ""
-                            text: "Use the Projects Folder for shows"
-                            button: "Clear"
-                            onRun: Shell.showsRoot = ""
+                        Grid {
+                            id: iconGrid
+                            objectName: "appIconGrid"
+                            columns: 8
+                            spacing: 4
+                            Repeater {
+                                model: Shell.appIcons.filter(i => i.finish === iconFinish.finish || i.id === "classic")
+                                Rectangle {
+                                    id: iconCell
+                                    required property var modelData
+                                    readonly property bool current: modelData.id === Shell.appIcon
+                                    objectName: "appIconCell"
+                                    width: Math.min(64, (appearanceCol.width - 7 * iconGrid.spacing) / 8)
+                                    height: width
+                                    radius: 10
+                                    color: iconHover.hovered ? Theme.hover : "transparent"
+                                    border.width: current ? 1.5 : 0
+                                    border.color: Theme.accent
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: parent.width - 10; height: width
+                                        source: iconCell.modelData.url
+                                        sourceSize: Qt.size(128, 128)
+                                        smooth: true
+                                        mipmap: true
+                                        scale: iconHover.hovered ? 1.08 : 1
+                                        Behavior on scale { NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutBack } }
+                                    }
+                                    HoverHandler { id: iconHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: Shell.appIcon = iconCell.modelData.id }
+                                    HoverTip { tip: iconCell.modelData.name + (iconCell.modelData.finish ? " (" + iconCell.modelData.finish + ")" : "") }
+                                }
+                            }
                         }
                     }
 
@@ -385,7 +603,7 @@ Popup {
                         visible: dlg.current === dlg.shortcutsAt
                         Layout.fillWidth: true
                         spacing: 6
-                        Note { text: "Shortcuts with a single letter or arrow work when you're not typing in a box." }
+                        Note { text: Tr.t("Shortcuts with a single letter or arrow work when you're not typing in a box.") }
                         Repeater {
                             model: [
                                 { title: "Everywhere", rows: [
@@ -431,46 +649,49 @@ Popup {
                                 id: group
                                 required property var modelData
                                 Layout.fillWidth: true
-                                spacing: 4
-                                Heading { text: group.modelData.title }
-                                Repeater {
-                                    model: group.modelData.rows
-                                    RowLayout {
-                                        id: keyRow
-                                        required property var modelData
-                                        objectName: "shortcutRow"
-                                        Layout.fillWidth: true
-                                        spacing: 14
-                                        Rectangle {
-                                            Layout.preferredWidth: 210
-                                            Layout.alignment: Qt.AlignTop
-                                            implicitHeight: keyText.implicitHeight + 8
-                                            color: "transparent"
+                                spacing: 6
+                                Heading { text: Tr.t(group.modelData.title) }
+                                GroupCard {
+                                    spacing: 12
+                                    Repeater {
+                                        model: group.modelData.rows
+                                        RowLayout {
+                                            id: keyRow
+                                            required property var modelData
+                                            objectName: "shortcutRow"
+                                            Layout.fillWidth: true
+                                            spacing: 14
                                             Rectangle {
-                                                width: keyText.implicitWidth + 14
-                                                height: parent.height
-                                                radius: 6
-                                                color: Theme.alpha(Theme.fg, 0.06)
-                                                border.width: 1
-                                                border.color: Theme.border
-                                                Text {
-                                                    id: keyText
-                                                    anchors.centerIn: parent
-                                                    text: keyRow.modelData[0]
-                                                    color: Theme.fg
-                                                    font.family: Theme.tabFont
-                                                    font.pixelSize: Theme.smallSize + 1
+                                                Layout.preferredWidth: 210
+                                                Layout.alignment: Qt.AlignTop
+                                                implicitHeight: keyText.implicitHeight + 8
+                                                color: "transparent"
+                                                Rectangle {
+                                                    width: keyText.implicitWidth + 14
+                                                    height: parent.height
+                                                    radius: 6
+                                                    color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.06)
+                                                    border.width: 1
+                                                    border.color: Theme.border
+                                                    Text {
+                                                        id: keyText
+                                                        anchors.centerIn: parent
+                                                        text: Tr.t(keyRow.modelData[0])
+                                                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                                                        font.family: Theme.tabFont
+                                                        font.pixelSize: Theme.smallSize + 1
+                                                    }
                                                 }
                                             }
-                                        }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            Layout.alignment: Qt.AlignVCenter
-                                            text: keyRow.modelData[1]
-                                            color: Theme.fgMuted
-                                            font.family: Theme.bodyFont
-                                            font.pixelSize: Theme.bodySize
-                                            wrapMode: Text.WordWrap
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.alignment: Qt.AlignVCenter
+                                                text: Tr.t(keyRow.modelData[1])
+                                                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                                                font.family: Theme.bodyFont
+                                                font.pixelSize: Theme.bodySize
+                                                wrapMode: Text.WordWrap
+                                            }
                                         }
                                     }
                                 }
@@ -485,36 +706,39 @@ Popup {
                         visible: dlg.current === dlg.tipsAt
                         Layout.fillWidth: true
                         spacing: 6
-                        Note { text: "Every tip in Studio, by what it's for. Each stage shows its own, one at a time, above its progress bar." }
+                        Note { text: Tr.t("Every tip in Studio, by what it's for. Each stage shows its own, one at a time, above its progress bar.") }
                         Repeater {
                             model: Tips.GROUPS
                             ColumnLayout {
                                 id: tipGroup
                                 required property var modelData
                                 Layout.fillWidth: true
-                                spacing: 5
-                                Heading { text: tipGroup.modelData.title }
-                                Repeater {
-                                    model: tipGroup.modelData.tips
-                                    RowLayout {
-                                        id: tipRow
-                                        required property var modelData
-                                        objectName: "tipRow"
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        Rectangle {
-                                            Layout.alignment: Qt.AlignTop
-                                            Layout.topMargin: Math.round(Theme.bodySize * 0.55)
-                                            implicitWidth: 5; implicitHeight: 5; radius: 2.5
-                                            color: Theme.accent
-                                        }
-                                        Text {
+                                spacing: 6
+                                Heading { text: Tr.t(tipGroup.modelData.title) }
+                                GroupCard {
+                                    spacing: 12
+                                    Repeater {
+                                        model: tipGroup.modelData.tips
+                                        RowLayout {
+                                            id: tipRow
+                                            required property var modelData
+                                            objectName: "tipRow"
                                             Layout.fillWidth: true
-                                            text: tipRow.modelData
-                                            color: Theme.fg
-                                            font.family: Theme.bodyFont
-                                            font.pixelSize: Theme.bodySize
-                                            wrapMode: Text.WordWrap
+                                            spacing: 8
+                                            Rectangle {
+                                                Layout.alignment: Qt.AlignTop
+                                                Layout.topMargin: Math.round(Theme.bodySize * 0.55)
+                                                implicitWidth: 5; implicitHeight: 5; radius: 2.5
+                                                color: Theme.accent
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Tr.t(tipRow.modelData)
+                                                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                                                font.family: Theme.bodyFont
+                                                font.pixelSize: Theme.bodySize
+                                                wrapMode: Text.WordWrap
+                                            }
                                         }
                                     }
                                 }
@@ -524,7 +748,7 @@ Popup {
 
                     // ---- the old menus: the stage's own, Studio, GPU
                     Repeater {
-                        model: dlg.sections
+                        model: dlg.builtSections
                         ColumnLayout {
                             id: sec
                             required property var modelData
@@ -532,7 +756,7 @@ Popup {
                             objectName: "settingsSection"
                             visible: dlg.current === dlg.navIndex(index)
                             Layout.fillWidth: true
-                            spacing: 18
+                            spacing: 8
                             // the manual (user, 2026-10-04): its contents from Studio, a
                             // stage's own section from the stage's
                             RowLayout {
@@ -543,10 +767,10 @@ Popup {
                                 Layout.rightMargin: 40
                                 spacing: 10
                                 Text {
-                                    text: sec.modelData.manualName
+                                    text: Tr.t(sec.modelData.manualName
                                           ? "How " + sec.modelData.manualName + " works, step by step, with every setting explained."
-                                          : "The StereoCrafter Studio manual: setup, every stage, and troubleshooting."
-                                    color: Theme.fgMuted
+                                          : "The StereoCrafter Studio manual: setup, every stage, and troubleshooting.")
+                                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                                     font.family: Theme.bodyFont
                                     font.pixelSize: Theme.bodySize
                                     wrapMode: Text.WordWrap
@@ -573,6 +797,140 @@ Popup {
                                     onCloseRequested: dlg.close()
                                 }
                             }
+                            // Projects (user, 2026-12-05: "the whole projects section doesnt make sense in appearance
+                            // and should go in the studio section"): on the Studio page, after its menus
+                            ColumnLayout {
+                                objectName: "settingsProjects"
+                                visible: sec.modelData.name === "Studio"
+                                Layout.fillWidth: true
+                                spacing: 8
+                                // the caption's project button lists this folder's projects (user, 2026-10-01)
+                                Heading { text: Tr.t("Projects") }
+                                GroupCard {
+                                    ActionRow {
+                                        objectName: "projectsRootRow"
+                                        text: "Projects Folder"
+                                        tip: "The folder that holds your projects, one folder per movie or show -- or Movies and "
+                                             + "TV Shows folders holding them. The project button in the middle of the title bar "
+                                             + "lists them. A show is a project with an Episode folder inside."
+                                        detail: Shell.projectsRoot || "Not set"
+                                        button: "Change…"
+                                        onRun: projectsRootSettingsDlg.open()
+                                    }
+                                    // shows kept somewhere else (user, 2026-10-02)
+                                    ActionRow {
+                                        objectName: "showsRootRow"
+                                        text: "TV Shows Folder"
+                                        tip: "Optional: if your TV shows are kept apart from the movies, the folder holding them. "
+                                             + "Every folder in it is listed under TV Shows. Not set, shows are found in the Projects Folder."
+                                        detail: Shell.showsRoot || "Not set (optional)"
+                                        button: "Change…"
+                                        onRun: showsRootSettingsDlg.open()
+                                    }
+                                    ActionRow {
+                                        objectName: "showsRootClear"
+                                        visible: Shell.showsRoot !== ""
+                                        text: "Use the Projects Folder for shows"
+                                        button: "Clear"
+                                        onRun: Shell.showsRoot = ""
+                                    }
+                                    // the clips marked in Resolve, by colour, above every stage's chapters (user, 2026-12-05)
+                                    ActionRow {
+                                        objectName: "resolveMarkersRow"
+                                        text: "Import Markers from DaVinci Resolve"
+                                        tip: "Reads the clip markers on the timeline open in DaVinci Resolve now, and changes "
+                                             + "nothing there. Each colour then sits at the top of every stage's chapter list: "
+                                             + "pick one and the stage works on just those clips, each in its own chapter's "
+                                             + "folders. Without chapters, the clips are found by name in the stage's folders. "
+                                             + "Import again after changing markers in Resolve."
+                                        detail: Shell.markers.resolveText
+                                        button: Shell.markers.importing ? "Importing…" : "Import"
+                                        enabled: !Shell.markers.importing && Shell.markers.removing === ""
+                                        onRun: Shell.markers.importFromResolve()
+                                    }
+                                    // a colour's clip markers off the open timeline in Resolve itself, each kept first
+                                    // (user, 2026-12-10); a button per colour Resolve has now, asked before
+                                    RowLayout {
+                                        objectName: "resolveRemoveRow"
+                                        visible: Shell.markers.removable.length > 0
+                                        Layout.fillWidth: true
+                                        spacing: 12
+                                        Text {
+                                            text: Tr.t(Shell.markers.removing !== "" ? "Removing " + Shell.markers.removing + " Markers…"
+                                                                                 : "Remove Markers in DaVinci Resolve")
+                                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                                            font.family: Theme.bodyFont
+                                            font.pixelSize: Theme.bodySize
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            HoverTip { tip: "Takes every clip marker of one colour off the timeline open in DaVinci "
+                                                            + "Resolve -- in Resolve itself, asked first. A copy of each marker is kept "
+                                                            + "first, in the project folder's .resolve_markers_removed folder, and the "
+                                                            + "colour leaves every stage's chapter list." }
+                                        }
+                                        Flow {
+                                            Layout.maximumWidth: 420
+                                            spacing: 6
+                                            layoutDirection: Qt.RightToLeft
+                                            Repeater {
+                                                model: Shell.markers.removable
+                                                Row {
+                                                    required property var modelData
+                                                    spacing: 5
+                                                    Rectangle {      // the colour, as Resolve shows it
+                                                        width: 9; height: 9; radius: 4.5
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        color: Theme.markerColor(parent.modelData.color)
+                                                    }
+                                                    AccentButton {
+                                                        objectName: "resolveRemove_" + parent.modelData.color
+                                                        kind: "outline"
+                                                        text: parent.modelData.color + " · " + parent.modelData.count
+                                                        enabled: Shell.markers.removing === "" && !Shell.markers.importing
+                                                        onClicked: Shell.markers.askToRemove(parent.modelData.color)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                GroupCard {
+                                    objectName: "tidyFinishedCard"
+                                    visible: dlg.tidyChapters.length > 0
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 12
+                                        Text {
+                                            text: Tr.t("Tidy Finished Folders")
+                                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                                            font.family: Theme.bodyFont
+                                            font.pixelSize: Theme.bodySize
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            HoverTip {
+                                                tip: "A re-run moves a chapter's clips one finished folder deeper each time. "
+                                                     + "This brings the chapter's Source, Depth Maps and hi-res and lo-res Splats "
+                                                     + "clips, sidecars and all, "
+                                                     + "back up into one finished folder. You see what moves first."
+                                            }
+                                        }
+                                        Dropdown {
+                                            objectName: "tidyFinishedChapter"
+                                            boxWidth: 240
+                                            model: dlg.tidyChapters.map(c => c.name)
+                                            currentIndex: dlg.tidyIndex
+                                            onActivated: (i) => dlg.tidyIndex = i
+                                        }
+                                        AccentButton {
+                                            objectName: "tidyFinishedButton"
+                                            text: "Tidy…"
+                                            kind: "outline"
+                                            enabled: !Theme.calm && dlg.tidyIndex >= 0 && dlg.tidyIndex < dlg.tidyChapters.length
+                                            onClicked: dlg.askTidy(dlg.tidyChapters[dlg.tidyIndex].num)
+                                        }
+                                    }
+                                }
+                            }
                             // a stage's own panel after its menus (DepthCrafter's custom
                             // resolution presets, user 2026-10-05): its page's settingsExtra
                             Loader {
@@ -584,7 +942,7 @@ Popup {
                             }
                             Note {
                                 visible: sec.modelData.menus.length === 0 && !sec.modelData.extra
-                                text: "This stage has no settings of its own here."
+                                text: Tr.t("This stage has no settings of its own here.")
                             }
                         }
                     }
@@ -597,7 +955,7 @@ Popup {
                 x: flick.x; y: flick.y
                 width: flick.width - 12; height: 28
                 opacity: flick.moreAbove ? 1 : 0
-                visible: opacity > 0
+                visible: opacity > 0 && !settingsGlass.visible
                 Behavior on opacity { NumberAnimation { duration: Theme.dur(160) } }
                 gradient: Gradient {
                     GradientStop { position: 0; color: Theme.field }
@@ -609,7 +967,7 @@ Popup {
                 x: flick.x; y: flick.y + flick.height - height
                 width: flick.width - 12; height: 56
                 opacity: flick.moreBelow ? 1 : 0
-                visible: opacity > 0
+                visible: opacity > 0 && !settingsGlass.visible
                 Behavior on opacity { NumberAnimation { duration: Theme.dur(160) } }
                 gradient: Gradient {
                     GradientStop { position: 0; color: Theme.alpha(Theme.field, 0) }
@@ -622,7 +980,7 @@ Popup {
                 anchors.horizontalCenter: flick.horizontalCenter
                 y: flick.y + flick.height - height - 6
                 width: moreRow.implicitWidth + 24; height: 28; radius: 14
-                color: moreHover.hovered ? Theme.hover : Theme.alpha(Theme.fg, 0.07)
+                color: moreHover.hovered ? Theme.hover : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.07)
                 border.width: 1
                 border.color: Theme.border
                 opacity: flick.moreBelow ? 1 : 0
@@ -634,12 +992,12 @@ Popup {
                     spacing: 6
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "More below"
-                        color: Theme.fgMuted
+                        text: Tr.t("More below")
+                        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.smallSize
                     }
-                    Icon { anchors.verticalCenter: parent.verticalCenter; glyph: Theme.icon.down; size: 9; color: Theme.fgMuted }
+                    Icon { anchors.verticalCenter: parent.verticalCenter; glyph: Theme.icon.down; size: 9; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
                 }
                 HoverHandler { id: moreHover; cursorShape: Qt.PointingHandCursor }
                 // a page's worth down (not to the end: the next setting stays in sight)

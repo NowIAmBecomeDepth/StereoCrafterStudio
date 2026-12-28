@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primeros pasos · Manual de StereoCrafter Studio</title>
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+
+<div class="caption">
+  <img src="../../../assets/StereoCrafter.ico" alt="">
+  <span>StereoCrafter Studio · Manual</span> <span class="where">Parte 1 de 5</span>
+</div>
+
+<nav class="tabs">
+  <a href="index.html">Contenido</a> <a href="part1.html" class="current"><span class="n">1.</span>Primeros pasos</a> <a href="part2.html"><span class="n">2.</span>El proceso</a> <a href="part3.html"><span class="n">3.</span>Editor de profundidad</a> <a href="part4.html"><span class="n">4.</span>Ejecutar trabajos</a> <a href="part5.html"><span class="n">5.</span>Personalizar</a> <a href="appendices.html">Apéndices</a>
+</nav>
+
+<main class="page">
+
+<header class="hero">
+  <div class="kicker">Parte 1</div>
+  <h1>Primeros pasos</h1>
+  <p>Qué hace Studio, cómo iniciarlo, para qué sirve todo lo que ves en pantalla y cómo organizar las carpetas para que Studio encuentre tu trabajo por sí solo.</p>
+</header>
+
+<!-- ======================================================================== -->
+<section class="section" id="what">
+  <h2><span class="num">1</span> Qué hace Studio <a class="anchor" href="#what">#</a></h2>
+
+  <p>StereoCrafter Studio convierte un vídeo 2D normal en 3D. Lo hace por pasos, y cada paso tiene su pestaña en la parte superior de la ventana. Se recorren de izquierda a derecha, y el resultado de cada uno es el punto de partida del siguiente.</p>
+
+  <div class="pipeline">
+    <div class="stage extra">
+      <div class="n">EXTRA</div>
+      <div class="name">Corte de escenas</div>
+      <div class="does">Divide una película entera en clips cortos, uno por plano, y los ordena por capítulos. El corte es obligatorio; usar esta herramienta para hacerlo es opcional.</div>
+    </div>
+    <div class="stage">
+      <div class="n">1.</div>
+      <div class="name">Mapa de profundidad</div>
+      <div class="does">Crea un <b>mapa de profundidad</b> para cada clip, con DepthCrafter, H3, VDA (Video Depth Anything) o DVD: un vídeo en blanco y negro donde el blanco está cerca y el negro lejos.</div>
+    </div>
+    <div class="stage">
+      <div class="n">2.</div>
+      <div class="name">Splatting</div>
+      <div class="does">Usa el mapa de profundidad para construir la vista del segundo ojo: las cosas se desplazan de lado según lo cerca que estén. <b>Aquí es donde ajustas sobre todo el efecto 3D</b>: Disparidad (Fuerza de profundidad), preprocesado del mapa (alineación de bordes) y efectos especiales.</div>
+    </div>
+    <div class="stage">
+      <div class="n">3.</div>
+      <div class="name">Inpainting</div>
+      <div class="does">La etapa Splatting crea huecos en el fotograma donde la imagen se deformó. El Inpainting usa IA generativa para rellenarlos y conseguir una vista del ojo derecho mucho más limpia.</div>
+    </div>
+    <div class="stage">
+      <div class="n">4.</div>
+      <div class="name">Unión</div>
+      <div class="does">Junta el ojo izquierdo y el derecho en el vídeo 3D terminado.</div>
+    </div>
+  </div>
+  <p class="pipeline-foot">Además de las cuatro etapas, la pestaña <span class="btn">Extra</span> contiene <b>Corte de escenas</b>, el <b>Editor de profundidad</b>, donde puedes corregir a mano un mapa de profundidad antes de que lo use Splatting (Parte 3), y <b>Rellenar bordes</b>, para la franja que una deformación fuerte deja en el borde del fotograma.</p>
+
+  <h3>De dónde salen los clips</h3>
+  <p><b>DepthCrafter necesita la película cortada en clips cortos, uno por plano.</b> Es un modelo <i>temporal</i>: mira juntos una serie de fotogramas y mantiene estable la profundidad de uno a otro, mientras pertenezcan a la misma escena. Si le das un clip con varios planos, intenta mantener coherente la profundidad también a través de los cortes, entre escenas que no tienen nada en común, y el mapa empeora enseguida. Por eso cada clip debe ser un solo plano.</p>
+  <p><b>Lo opcional es la herramienta con la que cortas.</b> Puedes usar la que quieras: la detección de cortes de DaVinci Resolve, otro editor o cortar a mano. Pon los clips en la carpeta Source (sección 4) y empieza por DepthCrafter. <b>Corte de escenas</b> se incluye por comodidad, para que puedas cortar sin salir de Studio; por eso está en la pestaña <span class="btn">Extra</span> y no es una etapa propia.</p>
+
+  <h3>Dónde se crea el aspecto 3D</h3>
+  <p>Casi todas las decisiones creativas se toman en <b>Splatting</b>. La <b>Disparidad</b> (Fuerza de profundidad) marca lo profundo que es el 3D, <b>Preparación del mapa</b> (Alineación de bordes) arregla el mapa de profundidad para que sus bordes coincidan con los de los objetos de la imagen (sin contornos temblorosos ni dentados), y los <b>Efectos especiales</b> añaden cosas como el impulso pop-out, la salida del marco y la lluvia (gotas a profundidades propias). Las demás etapas, una vez configuradas, van casi solas.</p>
+  <div class="note"><b>Dos nombres</b><span>Un nombre entre paréntesis es el más sencillo que muestra el Modo principiante en su lugar: <span class="set">Disparidad</span> es <b>Fuerza prof.</b>, el panel <span class="set">Preparación del mapa</span> es <b>Alineación bordes</b>, y sus controles <span class="set">Dilatar</span> son <b>Expandir</b>. Este manual pone primero los nombres normales.</span></div>
+
+  <h3>Qué obtienes al final</h3>
+  <p>Un vídeo 3D <b>lado a lado</b>: la imagen del ojo izquierdo y la del derecho juntas en un mismo fotograma. Los televisores 3D, los visores de RV y los reproductores 3D saben mostrar cada una al ojo que le toca.</p>
+
+  <div class="note"><b>Conviene saber</b><span>Todos los pasos se ejecutan en la tarjeta gráfica, y los de IA (DepthCrafter e Inpainting) tardan: minutos por clip, no segundos. Studio está hecho para procesar solo un capítulo entero mientras haces otra cosa.</span></div>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="install">
+  <h2><span class="num">2</span> Instalar e iniciar Studio <a class="anchor" href="#install">#</a></h2>
+
+  <h3>Qué necesita tu ordenador</h3>
+  <ul>
+    <li><b>Windows</b> y una <b>tarjeta gráfica NVIDIA RTX</b>: cualquiera de las series RTX 20, 30, 40 o 50, o una RTX de estación de trabajo, con un controlador actualizado (versión 580 o posterior). Studio trabaja en la tarjeta. Las GTX de la serie 10 y las NVIDIA más antiguas no pueden ejecutarlo, y tampoco las de otros fabricantes.</li>
+    <li><b>Memoria gráfica (VRAM):</b> <b>12 GB o más es muy recomendable.</b> Con 16 GB funciona todo con holgura; una tarjeta de 8 GB sirve, pero la profundidad puede ser menos estable; las tarjetas más pequeñas van bien con ajustes más ligeros (ver <a href="appendices.html#cards">Apéndice A</a>). Lo más pesado es Inpainting V2: en la mayoría de las tarjetas va cargando el modelo desde la memoria del sistema, así que quiere 32 GB de RAM (ver <a href="part2.html#inp-v2">Inpainting V2</a>). Studio se ha probado en un equipo con una RTX 5060 Ti con 16 GB de VRAM y 32 GB de RAM.</li>
+    <li>Dos herramientas gratuitas que deben estar instaladas y <i>en el PATH</i> (para que cualquier programa las encuentre): <b>Git</b> (el instalador lo instala si falta) y <b>FFmpeg</b>, en versión completa, con <code>ffprobe</code>. <i>No</i> necesitas el CUDA Toolkit: el PyTorch de Studio trae su propia CUDA. Studio comprueba el controlador y FFmpeg cada vez que se inicia y te dice qué falta.</li>
+    <li>Mucho espacio en disco. Cada paso escribe vídeos completos, y un capítulo largo puede ocupar decenas de gigabytes mientras trabaja.</li>
+  </ul>
+
+  <h3>Instalación</h3>
+  <ol>
+    <li>Crea una carpeta donde quieras tener Studio y ejecuta desde ella el script de instalación <code>StereoCrafter_Studio_Installer.bat</code>.</li>
+    <li>Inicia Studio (abajo) y consigue los modelos en <b>Ajustes → Studio → <a href="#models">Modelos</a></b>: allí aparece cada uno, si está en este PC, y un <span class="btn">Descargar</span> para cada uno que falte, solo con los archivos que carga Studio (Stable Video Diffusion, por ejemplo, ocupa ahí 1,5 GB en vez de 18). Para el proceso principal son DepthCrafter, Stable Video Diffusion y StereoCrafter, unos 7,5 GB. Stable Video Diffusion es de <b>acceso restringido</b>: primero acepta sus condiciones en <a href="https://huggingface.co/stabilityai/stable-video-diffusion-img2vid-xt-1-1">su página de Hugging Face</a> e inicia sesión allí con un token de lectura.</li>
+  </ol>
+  <p>Cada modelo solo hace falta para las herramientas que lo usan:</p>
+  <ul>
+    <li><b>DepthCrafter</b> y <b>Stable Video Diffusion</b> (acceso restringido) para DepthCrafter; <b>StereoCrafter</b> y Stable Video Diffusion para Inpainting.</li>
+    <li><b>SAM 3</b> (Editor de profundidad, 3,4 GB, acceso restringido): también con <span class="btn">Descargar pesos</span> en la página Segmentar del editor; ver <a href="part3.html#sam3">Preparar SAM 3</a>.</li>
+    <li><b>ROSE</b> (Borrar del clip, Rellenar bordes, unos 3,7 GB): <span class="btn">Instalar ROSE</span> en el panel Borrar del editor, que crea un entorno propio.</li>
+    <li><b>NVIDIA TensorRT</b> (2,3 GB de paquetes): <b>muy recomendable</b>. DepthCrafter, DVD e Inpainting van hasta el doble de rápido con su casilla TensorRT activada, y SAM 3 y ROSE también se aceleran. Studio funciona sin él.</li>
+    <li><b>AllTracker</b> (la copia desde otros fotogramas de Rellenar bordes, opción por defecto): viene con Studio.</li>
+    <li><b>SEA-RAFT</b> (la Lluvia de Splatting y la copia desde otros fotogramas de Rellenar bordes, la otra opción): viene con Studio.</li>
+    <li><b>MiniMax-Remover</b> (el otro inpainter de Rellenar bordes, 2,6 GB; solo para uso no comercial): se descarga en Modelos.</li>
+    <li><b>LightVAE</b> (Inpainting V2 y MiniMax-Remover, 250 MB): un decodificador más rápido para su Wan VAE; se descarga en Modelos.</li>
+    <li><b>Corte de escenas</b>: OmniShotCut, y DINOv3 (acceso restringido) y SSCD para validar cortes, se descargan en Modelos; AutoShot y TransNetV2 vienen con Studio.</li>
+    <li><b>Inpainting V2</b> (46,6 GB): también con <span class="btn">Descargar pesos V2</span> en su página: codificador de texto, VAE y tokenizador de Wan 2.1 VACE, y StereoCrafter2.</li>
+  </ul>
+  <div class="tip"><b>Consejo</b><span>Si falta el modelo de una etapa, te lo dice al pulsar <span class="btn">Iniciar</span>, junto con cuál conseguir en Modelos.</span></div>
+
+  <h3>Iniciar Studio</h3>
+  <p>Haz doble clic en <code>StereoCrafter Studio.exe</code> en la carpeta de Studio. Puede aparecer un instante una pequeña ventana negra mientras Studio comprueba que todo está instalado; luego se abre la ventana de Studio en la última etapa que usaste.</p>
+  <p><b>La carpeta del proyecto</b> está en el centro de la barra de título, en lo alto de la ventana. Hasta que elijas una pone <i>Elige el proyecto…</i>: haz clic ahí, luego en la casilla <b>Añadir proyecto</b>, y elige la carpeta donde está tu proyecto. Desde entonces cada etapa guarda dentro la entrada y la salida de cada capítulo, y en su lugar se ve el nombre del proyecto. Cuando tengas varios, el mismo clic los muestra todos como casillas para cambiar entre ellos (<a href="#switch-project">Cambiar de proyecto</a>; la <a href="#project">sección 4</a> explica cómo organizar un proyecto).</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/38_project_button.webp" alt="El botón del proyecto en el centro de la barra de título, con su lista de proyectos abierta"></div></div>
+    <figcaption>El botón del proyecto en el centro de la barra de título, aquí en <b>Demo Project</b>, con la lista que abre: cada proyecto es una casilla, con un póster sacado de una imagen de su carpeta. La casilla <b>Añadir proyecto</b> tras el último póster añade cualquier carpeta.</figcaption>
+  </figure>
+  <div class="tip"><b>Un acceso directo en el escritorio</b><span>Haz clic derecho en <code>StereoCrafter Studio.exe</code> y elige <b>Enviar a &gt; Escritorio (crear acceso directo)</b> (en Windows 11, antes <b>Mostrar más opciones</b>) para iniciar Studio desde el escritorio, o ánclalo a la barra de tareas. El selector <b>Icono de la aplicación</b> en <b>Ajustes</b> → <b>Aspecto</b> cambia al momento el color del icono: en la ventana, en la barra de tareas y en ese acceso directo.</span></div>
+  <p>Studio recuerda solo tus ajustes, carpetas, tema y tamaño de ventana, y los guarda al cerrar. Si algo falla antes de que aparezca la ventana, se abre otra con el error para que veas qué pasó.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="tour">
+  <h2><span class="num">3</span> Un recorrido por la ventana <a class="anchor" href="#tour">#</a></h2>
+
+  <p>Las páginas de todas las etapas están organizadas igual: conocida una, las conoces todas. Esta es la de DepthCrafter.</p>
+
+  <figure class="shot" data-markers="01_window">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/01_window.webp" alt="La ventana de Studio en la página de DepthCrafter">
+      <span class="marker" style="left:27%;top:3%">1</span>
+      <span class="marker" style="left:48%;top:8.7%">2</span>
+      <span class="marker" style="left:80.3%;top:11.7%">3</span>
+      <span class="marker" style="left:53%;top:8.7%">4</span>
+      <span class="marker" style="left:69.5%;top:11.7%">5</span>
+      <span class="marker" style="left:68%;top:2.8%">6</span>
+      <span class="marker" style="left:6.95%;top:23%">7</span>
+      <span class="marker" style="left:8.5%;top:80%">8</span>
+      <span class="marker" style="left:6.8%;top:98.3%">9</span>
+    </div></div>
+    <figcaption>La página DepthCrafter con un capítulo elegido.</figcaption>
+  </figure>
+
+  <ol class="callouts">
+    <li><div><b>Barra de título.</b> Arrástrala para mover la ventana, haz doble clic para llenar la pantalla. Los tres botones de la derecha son los habituales: minimizar, maximizar y cerrar. En el centro está el nombre del proyecto en el que trabajas: haz clic en él para cambiar a otro (ver <a href="#switch-project">Cambiar de proyecto</a>).</div></li>
+    <li><div><b>Pestañas de las etapas.</b> Una por paso, en el orden en que se usan, y luego <span class="btn">Extra</span>. Haz clic en una para cambiar de etapa. <kbd>Ctrl</kbd>+<kbd>Tab</kbd> pasa a la siguiente. Pasa el ratón por <span class="btn">Extra</span> para elegir una de sus herramientas en la lista que se despliega, o por <span class="btn">Mapa de profundidad</span> para elegir DepthCrafter, H3, VDA, DVD o Blend; un clic en la pestaña abre la última que usaste.</div></li>
+    <li><div><b>Tema.</b> Colores y aspecto: <b>Cristal líquido</b> con un fondo, o <b>Minimalista</b> con un tema de color liso, además del color de acento, el grano de película y más (<a href="part5.html#themes">Parte 5</a>).</div></li>
+    <li><div><b>Modo principiante.</b> Oculta los ajustes avanzados y lo explica todo con palabras más sencillas. Ver la <a href="#beginner">sección 5</a>.</div></li>
+    <li><div><b>Ajustes</b> (el engranaje, o <kbd>Ctrl</kbd>+<kbd>,</kbd>). Todo lo que no está en la página: la carpeta del proyecto, guardar ajustes, la GPU y las opciones extra de cada etapa. A su derecha, la <b>campana</b> guarda todos los mensajes que Studio ha mostrado en esta sesión (un trabajo terminado, una carpeta fijada, un problema), los más nuevos primero; el número cuenta los que no has visto. Haz clic para leerlos; <span class="btn">Borrar todo</span> la vacía.</div></li>
+    <li><div><b>VRAM.</b> Cuánta memoria de la tarjeta gráfica se está usando ahora, por todos los programas, no solo Studio. Haz clic para ver los detalles y <span class="btn">Liberar memoria de GPU</span>, que descarga los modelos que retienen las etapas y libera la tarjeta y la RAM para otra cosa (no mientras se ejecuta un trabajo; Inpainting V2 suelta sus modelos solo al acabar el lote).</div></li>
+    <li><div><b>La página.</b> Los ajustes de la etapa, en paneles. Pasa el ratón por un ajuste, o por su nombre, para ver qué hace. Los que rara vez necesitas están plegados en un cajón al pie del panel: haz clic en su título para abrirlo. Una etapa con más de un motor (Mapa de profundidad, Inpainting) tiene una pestaña para cada uno en el borde izquierdo de la página.</div></li>
+    <li><div><b>Progreso.</b> El trabajo en curso, una línea que dice qué hace y los botones para iniciarlo y detenerlo. Sus iconos pequeños son el menú <span class="btn">…</span> (las demás acciones de la etapa), <b>Abrir carpeta de salida</b> y <b>Abrir consola</b>. Más en la <a href="part4.html#queue">Parte 4</a>.</div></li>
+    <li><div><b>Línea de estado.</b> <i>Listo</i> cuando no se ejecuta nada; si no, qué etapa está ocupada y qué hace, mires la pestaña que mires.</div></li>
+  </ol>
+  <p><span class="btn">Pasar a Modo Auto</span>, arriba a la derecha, deja de lado las etapas y convierte por ti una película entera: ver <a href="part4.html#automode">Modo Auto</a>.</p>
+
+  <h3>Ajustes</h3>
+  <p>El engranaje abre los Ajustes. La lista de la izquierda empieza con las opciones de la etapa que estás viendo, así que cambia con las pestañas; luego vienen <b>Studio</b>, <b>Aspecto</b>, <b>Atajos de teclado</b>, <b>Consejos</b> y <b>GPU</b>. <b>Consejos</b> reúne todos los consejos de Studio, por etapa: los mismos que cada etapa muestra de uno en uno justo encima de su barra de progreso.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/03_settings_studio.webp" alt="Ajustes, abiertos en Studio"></div></div>
+    <figcaption>Ajustes → Studio: guardar todo ahora, fijar la carpeta del proyecto, buscar un Studio más nuevo, abrir la consola o salir.</figcaption>
+  </figure>
+  <p><b>Aspecto</b> reúne el aspecto de la ventana:</p>
+  <ul>
+    <li><b>Mostrar consejos</b> activa o desactiva los consejos sobre el progreso de cada etapa, y <b>Ajustar ventana al contenido</b> ajusta la ventana a la página en la que estás (<kbd>Ctrl</kbd>+<kbd>0</kbd> hace lo mismo desde cualquier sitio).</li>
+    <li><b>Escala de interfaz</b> lo agranda o reduce todo, y <b>Icono de la aplicación</b> elige el icono de Studio (<a href="part5.html#settings-appearance">Parte 5</a>).</li>
+  </ul>
+  <p><b>Studio</b> tiene la <b>Carpeta de proyectos</b>, donde están todos tus proyectos, y una <b>Carpeta de series</b> opcional si guardas las series en otro sitio (<a href="#switch-project">Cambiar de proyecto</a>), los <a href="#resolve-markers">marcadores de DaVinci Resolve</a> y <a href="#tidy-finished">Ordenar carpetas finished</a>.</p>
+  <p>En lo alto de <b>Studio</b>, <span class="btn">Abrir el manual</span> abre este manual, y en lo alto de la sección de cada etapa un botón abre la parte que le corresponde (<kbd>F1</kbd> hace lo mismo desde cualquier página). Un clic en <b>StereoCrafter Studio</b>, en la esquina superior izquierda de la ventana, también lo abre por el contenido.</p>
+  <p><b>Buscar actualizaciones</b> busca un Studio más nuevo en su página de GitHub y puede instalarlo: no hay nada que configurar. <b>Buscar actualizaciones al iniciar</b> (desactivado hasta que lo actives) hace esa comprobación una vez, unos segundos después de abrir Studio, y te avisa si hay algo nuevo; no vuelve a comprobar en esa sesión salvo que hagas clic en <b>Buscar actualizaciones</b>, y nunca instala nada por su cuenta.</p>
+  <p>Una copia de Studio descargada como ZIP también puede actualizarse. La primera comprobación lo indica y lista los archivos que difieren de la última versión; <span class="btn">Instalar y reiniciar</span> la pone al día y la prepara para que las siguientes actualizaciones funcionen como siempre. Tus ajustes, modelos, proyectos y resultados se conservan; los cambios hechos en los archivos de Studio se sustituyen.</p>
+  <p id="models"><b>Modelos</b> muestra dónde guarda Studio sus modelos y cuáles están en este PC, agrupados por la etapa que los usa (primero los que usan varias etapas). Cada fila dice <b>Obligatorio</b> u <b>Opcional</b> y para qué hace falta; todo lo que usa el Modo Auto es obligatorio. NVIDIA TensorRT es <b>muy recomendable</b>: no hace falta, pero es lo que más acelera la mayoría de las etapas:</p>
+  <ul>
+    <li><b>Carpeta de modelos</b>: <span class="btn">Cambiar…</span> indica a Studio otra carpeta o unidad, con más espacio o compartida por dos instalaciones. No se mueve ni se copia nada: mueve tú las carpetas de los modelos, o descárgalas allí. Un modelo aún sin mover se sigue encontrando en la carpeta <code>weights</code> de Studio, y <span class="btn">Usar predeterminada</span> vuelve a ella. No mientras se ejecuta un trabajo.</li>
+    <li><b>Hugging Face</b>: Stable Video Diffusion, SAM 3 y DINOv3 son de <b>acceso restringido</b>. Abre la página del modelo (<span class="btn">Pedir acceso</span> en su fila, o la ⓘ de al lado) y pide acceso: el de Stable Video Diffusion se concede al momento, los demás los dan sus autores. Luego crea un token <b>Read</b> en tus ajustes de Hugging Face (<span class="btn">Obtener un token</span>), pégalo y pulsa <span class="btn">Iniciar sesión</span>. Se guarda donde lo guarda <code>hf auth login</code>, así que la orden <code>hf</code> y Studio lo comparten; Studio nunca lo guarda en sus propios ajustes.</li>
+    <li><span class="btn">Descargar</span> en la fila de un modelo trae solo los archivos que carga Studio, a la carpeta de modelos. Se descarga uno cada vez y los demás esperan en cola; mientras se ejecuta un trabajo, la descarga espera a que acabe para no frenarlo. <span class="btn">Detener</span> conserva lo que ya llegó: la siguiente descarga sigue desde ahí.</li>
+    <li><b>Paquetes de Python</b>: unas pocas filas añaden algo a Studio en vez de a sus modelos: <span class="btn">Instalar</span> en lugar de Descargar, en el propio entorno de Studio. <b>NVIDIA TensorRT</b> (unos 2,3 GB) acelera DepthCrafter e Inpainting (sus casillas TensorRT, Parte 2). En una tarjeta de la serie RTX 20 aparece también <b>SageAttention 1 (RTX serie 20)</b>: SageAttention 2 no funciona en esas tarjetas, y Sage 1 sí. Ocupa el lugar de SageAttention 2 y su Triton, y Torch Compile queda desactivado mientras esté instalado. Instálalo antes de ejecutar DepthCrafter o Inpainting (si ya lo hiciste en esta sesión, reinicia Studio primero). Las actualizaciones conservan ambos.</li>
+  </ul>
+  <div class="tip"><b>¿Ya tienes StereoCrafter?</b><span>Indica en <span class="btn">Cambiar…</span> su carpeta <code>weights</code> y Studio usará esos modelos donde están: nada que volver a descargar. Studio busca los mismos nombres de carpeta (<code>stable-video-diffusion-img2vid-xt-1-1</code>, <code>DepthCrafter</code>, <code>StereoCrafter</code>, y <code>SceneCut</code> del paquete SceneCutGUI), así que esas filas dirán Instalado. Elige la propia carpeta <code>weights</code>, no la instalación que la contiene. Un modelo que falte se descarga en esa carpeta, y ROSE necesita de nuevo <span class="btn">Instalar ROSE</span>.</span></div>
+
+  <h3 id="folder-boxes">Casillas de carpeta</h3>
+  <p>Cada carpeta de la que una etapa lee o en la que escribe es una casilla con el nombre de la carpeta, o el del clip cuando está puesta en un solo clip.</p>
+  <ul>
+    <li><b>Haz clic</b> para elegir una carpeta, o un clip donde se pueda.</li>
+    <li><b>Suelta</b> encima una carpeta o un clip desde el Explorador de archivos de Windows. Mientras arrastras, las casillas que pueden recibirlo se perfilan en el color de acento; una que no puede se pone roja y dice por qué.</li>
+    <li><b>Pasa el ratón por encima</b> para ver la ruta completa, con <span class="btn">Copiar ruta</span> y <span class="btn">Pegar ruta</span>.</li>
+    <li>Una carpeta que ya no existe dice <b>No encontrada</b>.</li>
+  </ul>
+
+  <h3>Elegir carpetas y clips</h3>
+  <p>Un clic en una casilla de carpeta abre el selector de Studio, organizado como el Explorador de archivos de Windows: a la izquierda tus carpetas ancladas y unidades, en el centro el contenido de la carpeta y a la derecha una vista previa de lo resaltado. Cada carpeta muestra cuántos clips (o carpetas) contiene.</p>
+  <ul>
+    <li><b>Clic</b> en una carpeta o clip para resaltarlo; <b>doble clic</b> en una carpeta para entrar. <span class="btn">Seleccionar carpeta</span> usa la carpeta resaltada, o aquella en la que estás si no hay nada resaltado.</li>
+    <li>Donde basta un solo clip (las carpetas de entrada de DepthCrafter, Splatting, Inpainting y Unión), <b>haz clic en un clip</b> y pulsa <span class="btn">Seleccionar clip</span> para trabajar solo con ese; un doble clic lo elige directamente. Las carpetas de salida solo admiten una carpeta: sus clips se ven, pero en gris.</li>
+    <li>Las flechas van <b>atrás</b>, <b>adelante</b> y <b>arriba</b> una carpeta (<kbd>Alt</kbd>+<kbd>←</kbd>, <kbd>Alt</kbd>+<kbd>→</kbd>, <kbd>Alt</kbd>+<kbd>↑</kbd>; <kbd>Backspace</kbd> también va atrás). Cada tramo de la ruta admite clic; haz clic en la parte vacía, o pulsa <kbd>Ctrl</kbd>+<kbd>L</kbd>, para escribir o pegar una ruta, y luego <kbd>Enter</kbd>.</li>
+    <li>La casilla de <b>búsqueda</b> (<kbd>Ctrl</kbd>+<kbd>F</kbd>) encuentra carpetas y clips en la carpeta en la que estás y en las que contiene.</li>
+    <li>Haz clic en el título de una columna (nombre, fecha de modificación, tipo, tamaño) para ordenar por ella, y otra vez para invertir el orden. <b>Detalles</b>, <b>Mosaicos</b> y <b>Iconos grandes</b> cambian la vista, y <b>Panel de vista previa</b> muestra u oculta el lado derecho; ambas cosas se quedan como las dejes.</li>
+    <li>Arrastra una carpeta o un clip desde el Explorador de archivos al selector para ir directamente allí.</li>
+    <li><span class="btn">Nueva carpeta</span> (o clic derecho, o <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>) crea una carpeta en la que estás: escribe su nombre y pulsa <kbd>Enter</kbd> (<kbd>Esc</kbd> cancela).</li>
+    <li><b>Haz clic derecho en una carpeta o un clip</b> (o pulsa <kbd>Delete</kbd>) para <b>Mover a la Papelera</b>. Studio pregunta antes, y puedes recuperarlo desde la Papelera de reciclaje. En una unidad sin papelera (una carpeta de red, algunas unidades USB) no se elimina nada. Algo demasiado grande para la papelera de su unidad no cabe en ella: Studio lo dice y pregunta, como hace Windows; <b>Eliminar para siempre</b> lo quita para siempre, <b>Conservarlo</b> lo deja. La carpeta del proyecto abierto (y la que la contiene) y las que usa un trabajo en curso no se pueden enviar a la papelera.</li>
+    <li>A la izquierda, en <b>Fijadas</b>, están la carpeta del proyecto y cuatro <b>accesos</b> para las carpetas que más usas. Haz clic en uno vacío (<b>+ Acceso directo</b>) para guardar ahí la carpeta resaltada (o aquella en la que estás); más tarde, haz clic en él para volver al momento. Clic derecho en un acceso para cambiarlo o quitarlo. En <b>Este PC</b> están tus unidades, desplegadas hasta la carpeta en la que estás.</li>
+    <li><span class="btn">Explorador de Windows…</span> abre en su lugar la ventana de Windows, si prefieres elegir así. Donde también vale un clip, pregunta si vas a elegir una carpeta o un clip. Para elegir siempre de ese modo, activa <b>Ajustes &gt; Studio &gt; Elegir carpetas con el Explorador de Windows</b>: cada casilla abrirá directamente la ventana de Windows.</li>
+  </ul>
+
+  <h3>La consola</h3>
+  <p>La consola es una ventana aparte que muestra, línea a línea, lo que Studio hace entre bastidores. No la necesitas para usar Studio, pero es el primer sitio donde mirar cuando algo falla. Ábrela con el icono de la consola en el Progreso de cualquier etapa, o con <kbd>Ctrl</kbd>+<kbd>`</kbd>.</p>
+  <figure class="shot" style="max-width:760px">
+    <div class="frame"><div class="canvas"><img src="../shots/07_console.webp" alt="La ventana de la consola"></div></div>
+    <figcaption>Una pestaña por etapa, más <b>Todos</b>, que lo tiene todo. Las barras de progreso se dibujan como barras.</figcaption>
+  </figure>
+  <ul>
+    <li>La pestaña de cada etapa muestra solo sus mensajes; <b>Todos</b> los muestra todos. Las de DepthCrafter, Splatting e Inpainting se quedan con lo esencial: la línea separadora de cada clip, las barras de progreso, los tiempos totales y los avisos o errores. El resto del detalle está en <b>Todos</b> (las opciones de depuración de Splatting e Inpainting lo devuelven a sus pestañas).</li>
+    <li>Cada clip empieza con una línea separadora con su número en el lote y su nombre, así que es fácil ver dónde acaban los mensajes de uno y empiezan los del siguiente.</li>
+    <li>El nombre del proyecto también aparece en lo alto de la consola.</li>
+    <li>Arrastra sobre las líneas para seleccionarlas, y <kbd>Ctrl</kbd>+<kbd>C</kbd> copia lo elegido: práctico para pedir ayuda. El botón de copiar copia toda la pestaña.</li>
+    <li><b>Seguir</b> mantiene a la vista la línea más nueva. Se desactiva cuando te desplazas hacia arriba para leer.</li>
+    <li>Cerrar la consola solo la oculta. Los mensajes siguen llegando, y estarán todos cuando la vuelvas a abrir.</li>
+  </ul>
+
+  <h3>Atajos de teclado</h3>
+  <p>Todos los atajos aparecen también en <b>Ajustes</b> → <b>Atajos de teclado</b>. Las teclas sueltas y las flechas funcionan cuando no estás escribiendo en una casilla.</p>
+  <table class="keys">
+    <tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>4</kbd></td><td>Ir a Mapa de profundidad, Splatting, Inpainting o Unión (<kbd>Ctrl</kbd>+<kbd>5</kbd>: Extra)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd></td><td>Etapa siguiente (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd>: la anterior)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Abrir la lista de proyectos (<kbd>Esc</kbd> la cierra)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Abrir o cerrar los Ajustes</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>`</kbd></td><td>Mostrar u ocultar la consola</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>Ajustar la ventana a la página en la que estás</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>=</kbd> · <kbd>Ctrl</kbd>+<kbd>−</kbd></td><td>Escala de la interfaz más · menos</td></tr>
+    <tr><td>Pellizcar (panel táctil) · <kbd>Ctrl</kbd>+rueda</td><td>Sobre una vista previa con zoom: ampliarla en torno al punto bajo los dedos · en otro sitio: escala de la interfaz más (separando los dedos) · menos</td></tr>
+    <tr><td>Dos dedos de lado (panel táctil)</td><td>Sobre la vista previa de Splatting, Unión o el Editor de profundidad: recorrer los fotogramas (de izquierda a derecha: adelante)</td></tr>
+    <tr><td>Clic derecho en un dial o deslizador</td><td>Escribir su valor: <kbd>Enter</kbd> lo aplica, <kbd>Esc</kbd> lo deja como estaba; <b>Restablecer</b> en el recuadro repone el valor por defecto (como el doble clic en un dial)</td></tr>
+    <tr><td><kbd>F1</kbd></td><td>Abrir este manual en la etapa en la que estás (en Extra: Corte de escenas, o la parte del Editor de profundidad)</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>En una vista previa: un fotograma atrás · adelante (<kbd>Shift</kbd>: diez)</td></tr>
+    <tr><td><kbd>Home</kbd> · <kbd>End</kbd></td><td>En una vista previa: el primer · el último fotograma</td></tr>
+    <tr><td><kbd>↑</kbd> · <kbd>↓</kbd></td><td>En una vista previa: el clip anterior · siguiente</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>En una vista previa: reproducir o pausar (<kbd>Shift</kbd>+<kbd>Space</kbd>: avance rápido)</td></tr>
+    <tr><td><kbd>F11</kbd> · <kbd>Esc</kbd></td><td>Vista completa, a pantalla completa (Splatting, Unión) · cerrarla (también F11)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Splatting: crear o actualizar el sidecar del clip</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td>Splatting: Detectar texto</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>M</kbd></td><td>Splatting: editar el mapa de profundidad (el clip en el Editor de profundidad)</td></tr>
+    <tr><td><kbd>S</kbd> · <kbd>D</kbd></td><td>Splatting: añadir un fotograma clave estático · dinámico</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Splatting: elegir la convergencia, y luego hacer clic en la imagen en lo que debe quedar en la pantalla (<kbd>C</kbd> otra vez cancela)</td></tr>
+    <tr><td><kbd>S</kbd> · <kbd>D</kbd></td><td>Editor de profundidad: clave para la capa seleccionada, estática · dinámica</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Editor de profundidad: deshacer · rehacer la última edición (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> también rehace)</td></tr>
+    <tr><td><kbd>I</kbd> · <kbd>O</kbd></td><td>Detectar texto: fijar Desde · Hasta en el fotograma mostrado</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> · <kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>En la consola: copiar lo seleccionado · seleccionar toda la pestaña</td></tr>
+  </table>
+  <p>Un ratón con botones laterales: <span class="btn">Ajustes</span> &gt; <b>Studio</b> &gt; <b>Botones laterales del ratón</b> asigna a cada uno una acción de Splatting: girar la tarjeta de la vista previa, elegir la convergencia, reproducir, avanzar fotogramas o clips, añadir un fotograma clave, actualizar el sidecar y más. Funcionan en la página Splatting con un clip en la vista previa; elegir la convergencia funciona también en la vista completa, justo donde señalas.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="project">
+  <h2><span class="num">4</span> La carpeta del proyecto <a class="anchor" href="#project">#</a></h2>
+
+  <p>Puedes indicar a cada etapa las carpetas que quieras, pero es mucho más fácil tener cada película en una sola <b>carpeta de proyecto</b>, organizada como Studio espera. Así eliges un capítulo de una lista y Studio rellena solo todas las carpetas de todas las etapas.</p>
+
+  <h3>Cómo organizar las carpetas</h3>
+  <p>Una carpeta de proyecto por película. Dentro, <b>una carpeta por etapa</b>; dentro de cada una de esas, <b>una carpeta por capítulo</b>:</p>
+
+<figure class="projmap" aria-label="Un proyecto de película: la carpeta del proyecto contiene cinco carpetas de etapa, cada una con las mismas carpetas de capítulo">
+  <div class="pm-root"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>Demo Movie</b><span>la carpeta del proyecto: elige esta en Studio</span></div>
+  <div class="pm-stages">
+    <div class="pm-stage">
+      <div class="pm-head"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>DM Source Clips</b></div>
+      <div class="pm-by">Corte de escenas pone aquí los clips</div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 1 - Opening</b><i>los clips</i></span></div>
+        <div class="pm-ch match"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 2 - The Chase</b><i>los clips</i></span></div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 3 - Rooftops</b><i>los clips</i></span></div>
+    </div>
+    <div class="pm-arrow" aria-hidden="true">&rarr;</div>
+    <div class="pm-stage">
+      <div class="pm-head"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>DM DepthMaps</b></div>
+      <div class="pm-by">Los mapas de profundidad de DepthCrafter</div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 1 - Opening</b><i>mapas de profundidad</i></span></div>
+        <div class="pm-ch match"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 2 - The Chase</b><i>mapas de profundidad</i></span></div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 3 - Rooftops</b><i>mapas de profundidad</i></span></div>
+    </div>
+    <div class="pm-arrow" aria-hidden="true">&rarr;</div>
+    <div class="pm-stage">
+      <div class="pm-head"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>DM Splats</b></div>
+      <div class="pm-by">Los resultados de Splatting</div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 1 - Opening</b><i>hires/ &middot; lowres/</i></span></div>
+        <div class="pm-ch match"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 2 - Chase</b><i>hires/ &middot; lowres/</i></span></div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 3 - Rooftops</b><i>hires/ &middot; lowres/</i></span></div>
+    </div>
+    <div class="pm-arrow" aria-hidden="true">&rarr;</div>
+    <div class="pm-stage">
+      <div class="pm-head"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>DM Inpainted</b></div>
+      <div class="pm-by">Los resultados de Inpainting</div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 1 - Opening</b><i>clips rellenados</i></span></div>
+        <div class="pm-ch match"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 2 - The Chase</b><i>clips rellenados</i></span></div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 3 - Rooftops</b><i>clips rellenados</i></span></div>
+    </div>
+    <div class="pm-arrow" aria-hidden="true">&rarr;</div>
+    <div class="pm-stage">
+      <div class="pm-head"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>DM Merged</b></div>
+      <div class="pm-by">el 3D terminado (Unión)</div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 1 - Opening</b><i>vídeos 3D</i></span></div>
+        <div class="pm-ch match"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 2 - The Chase</b><i>vídeos 3D</i></span></div>
+        <div class="pm-ch"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><span><b>Chapter 3 - Rooftops</b><i>vídeos 3D</i></span></div>
+    </div>
+  </div>
+  <figcaption><span class="pm-key"></span>Las carpetas perfiladas son el mismo capítulo en cada etapa. Studio las empareja por su número, así que "The Chase" en una y "Chase" en otra está bien. Tú creas las carpetas de capítulo; cada etapa llena las suyas.</figcaption>
+</figure>
+
+  <p>Studio encuentra las carpetas con unas pocas reglas sencillas, así que puedes llamarlas a tu manera:</p>
+  <ul>
+    <li><b>Las carpetas de etapa se reconocen por una palabra de su nombre.</b> Basta con que el nombre contenga <code>Source</code>, <code>Depth</code>, <code>Splat</code>, <code>Inpaint</code> y <code>Merged</code>. Para la última también vale un nombre con <code>LR</code> como palabra suelta (por ejemplo <code>DM Converted LR Clips</code>), si ya lo usas. El resto del nombre es cosa tuya: aquí cada carpeta empieza con las iniciales de la película, <code>DM</code>, para distinguirla de las de otra.</li>
+    <li><b>También valen algunos otros nombres.</b> La carpeta Source puede llamarse <code>input</code>, <code>original</code> o <code>clips</code>, y la Merged <code>merge</code>, <code>final</code>, <code>output</code> o <code>sbs</code>. Solo cuentan cuando el nombre no lleva la palabra de otra etapa, así que <code>Merged Clips</code> sigue siendo la carpeta Merged.</li>
+    <li><b>Las carpetas cuyo nombre empieza por <code>_</code> o <code>.</code> nunca son carpetas de etapa</b>, así que una carpeta de trabajo como <code>_inpaint_resume</code> se deja en paz.</li>
+    <li><b>¿Studio se equivocó?</b> Indica la carpeta correcta para esa etapa en <a href="#project-folders">Carpetas del proyecto</a>.</li>
+    <li><b>Las carpetas de capítulo se emparejan por su número</b>, no por el nombre completo. Empieza el nombre de cada una con <code>Chapter</code> y su número (<code>Ch 2</code> y <code>C2</code> también valen). Si lo que sigue al número varía un poco entre etapas ("The Chase" en una, "Chase" en otra), Studio sabe igualmente que es el mismo capítulo.</li>
+    <li><b>Las carpetas sin número de capítulo se ignoran</b>, así que una carpeta suelta de notas o pruebas no lo confundirá.</li>
+    <li><b>Tú solo creas las carpetas de capítulo.</b> Cada etapa crea dentro lo que necesita, como <code>hires</code> y <code>lowres</code> de Splatting.</li>
+  </ul>
+
+  <h3 id="flat-project">Un proyecto sin capítulos</h3>
+  <p>Un corto o una sola escena no necesitan capítulos. Sus carpetas de etapa pueden contener los clips directamente, como <code>LaCasa/input</code>, <code>LaCasa/depth</code>, <code>LaCasa/splat</code>, <code>LaCasa/inpaint</code> y <code>LaCasa/merged</code>. La lista de capítulos de cada etapa muestra entonces <b>Proyecto completo</b>: elígelo y la etapa trabaja con las propias carpetas de etapa. Un proyecto con carpetas de capítulo también muestra <b>Proyecto completo</b> cuando su carpeta Source contiene además clips propios.</p>
+  <p>También sirve <b>una carpeta nueva y vacía</b>. Al abrirla, se abren con ella las <b>Carpetas del proyecto</b> y muestran las cinco carpetas de etapa que usaría Studio (<code>Source Clips</code>, <code>DepthMaps</code>, <code>Splats</code>, <code>Inpainted</code>, <code>Merged</code>). Pulsa <span class="btn">Crear las que faltan</span> para crearlas, o indica para cada una una carpeta que ya tengas (<a href="#project-folders">Carpetas del proyecto</a>). Studio nunca las crea sin preguntar.</p>
+
+  <h3 id="tv-shows">Series de TV</h3>
+  <p>Una serie tiene uno o dos niveles más: temporadas y episodios. Dentro de la carpeta de cada episodio, organiza las carpetas de etapa igual que para una película:</p>
+
+<figure class="projmap tv" aria-label="Un proyecto de serie: serie, temporada, episodio, y dentro de cada episodio las cinco carpetas de etapa, cada una con sus carpetas de capítulo">
+  <div class="pm-root"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>Demo Show</b><span>la carpeta del proyecto: elige esta en Studio</span></div>
+  <div class="pm-box">
+    <div class="pm-label"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>Season 1</b></div>
+      <div class="pm-box">
+        <div class="pm-label"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>Episode 1</b></div>
+        <div class="pm-row"><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>1. S1E1 Source Clips</span><span class="pm-sep" aria-hidden="true">&rarr;</span><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>2. S1E1 DepthMaps</span><span class="pm-sep" aria-hidden="true">&rarr;</span><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>3. S1E1 Splats</span><span class="pm-sep" aria-hidden="true">&rarr;</span><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>4. S1E1 Inpainted</span><span class="pm-sep" aria-hidden="true">&rarr;</span><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>5. S1E1 Merged</span></div>
+        <div class="pm-in">dentro de cada una: <span class="pm-chip small"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>Chapter 1</span> <span class="pm-chip small"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>Chapter 2</span> &hellip;</div>
+      </div>
+      <div class="pm-box pm-dim">
+        <div class="pm-label"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg><b>Episode 2</b></div>
+        <div class="pm-row"><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>1. S1E2 Source Clips</span><span class="pm-sep" aria-hidden="true">&rarr;</span><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>2. S1E2 DepthMaps</span><span class="pm-sep" aria-hidden="true">&rarr;</span><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>3. S1E2 Splats</span><span class="pm-sep" aria-hidden="true">&rarr;</span><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>4. S1E2 Inpainted</span><span class="pm-sep" aria-hidden="true">&rarr;</span><span class="pm-chip"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>5. S1E2 Merged</span></div>
+        <div class="pm-in">dentro de cada una: <span class="pm-chip small"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>Chapter 1</span> <span class="pm-chip small"><svg class="fi" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.2l1.6 1.6h7.2v7.9H1.5z"/></svg>Chapter 2</span> &hellip;</div>
+      </div>
+  </div>
+  <figcaption>Cada episodio se organiza como una película. Numera las carpetas de etapa (1. a 5.) si te gusta verlas en el orden del proceso; Studio se guía por la palabra de cada nombre.</figcaption>
+</figure>
+
+  <p>La lista de capítulos nombra entonces cada capítulo con su episodio, por ejemplo <b>S1E1 · Chapter 1</b>. Un episodio sin carpetas de capítulo, con los clips directamente en las carpetas de etapa, aparece como <b>S1E1 · Episodio completo</b>. Studio considera serie a un proyecto cuando en algún lugar de su interior hay una carpeta con <code>Episode</code> en el nombre. Una película guardada una carpeta más abajo (en una carpeta <code>Movie</code>, por ejemplo) sigue siendo una película.</p>
+
+  <h3>Las carpetas <code>finished</code></h3>
+  <p>Cuando una etapa ha usado un clip, lo mueve a una carpeta llamada <code>finished</code> dentro de aquella de la que salió. Así, si vuelves a iniciar el mismo capítulo, sigue con los clips que faltan en vez de empezar de cero. La etapa siguiente sabe que debe mirar en <code>finished</code>, así que nunca tienes que mover nada tú.</p>
+  <div class="note"><b>Conviene saber</b><span>Un clip que ha pasado por varias etapas puede acabar varias carpetas <code>finished</code> más adentro. Es normal, y Studio lo encuentra.</span></div>
+
+  <h3>Decirle a Studio dónde está el proyecto</h3>
+  <ol>
+    <li>Haz clic en el nombre del proyecto en el centro de la barra de título, y luego en la casilla <b>Añadir proyecto</b> tras el último póster. (<b>Ajustes</b> (el engranaje) → <b>Studio</b> → <b>Elegir carpeta del proyecto</b> hace lo mismo.)</li>
+    <li>Elige la propia carpeta del proyecto: <code>Demo Movie</code> en el ejemplo, no una de las que contiene.</li>
+  </ol>
+  <p>El nombre del proyecto aparece entonces en el centro de la barra de título, y el proyecto se queda en la lista, incluso tras reiniciar y aunque esté fuera de tu carpeta de proyectos.</p>
+
+  <h3 id="switch-project">Cambiar de proyecto</h3>
+  <p>Si guardas todos tus proyectos en una carpeta, díselo a Studio una vez: <b>Ajustes</b> → <b>Studio</b> → <b>Carpeta de proyectos</b>. Después haz clic en el nombre del proyecto en la barra de título, y cada proyecto de esa carpeta aparece como una casilla. Haz clic en una para cambiar a él.</p>
+  <ul>
+    <li><b>Películas</b> y <b>Series de TV</b> están en pestañas separadas. La lista se abre en la pestaña del proyecto en el que estás.</li>
+    <li><b>Pósteres.</b> Pon una imagen (<code>.jpg</code> o <code>.png</code>) en la carpeta de un proyecto y será su casilla. Si no hay, Studio usa la carátula guardada dentro del archivo de vídeo de la película, si la tiene (ignora un simple fotograma de la película guardado como miniatura). Si no, la casilla muestra una carpeta.</li>
+    <li><b>Tu carpeta de proyectos se puede organizar de tres maneras</b>: proyectos directamente dentro, películas y series mezcladas; o carpetas <code>Movies</code> y <code>TV Shows</code> dentro, cada una con sus proyectos; o series guardadas en otro sitio, con esa carpeta puesta como <b>Carpeta de series</b> en los Ajustes.</li>
+    <li><b>Añadir proyecto</b>, la casilla de borde discontinuo tras el último póster, añade cualquier carpeta, incluso fuera de tu carpeta de proyectos, y la abre. <span class="btn">Cambiar carpeta de proyectos…</span> indica a Studio otra carpeta de proyectos.</li>
+    <li><b>Quitar un proyecto de la lista</b>: pasa el ratón por su póster y haz clic en el <b>−</b> de la esquina superior derecha (o selecciónalo con el teclado y pulsa <kbd>Delete</kbd>). Solo sale de la lista de Studio: la carpeta y sus archivos no se tocan. Añádelo de nuevo con <b>Añadir proyecto</b> para recuperarlo.</li>
+    <li><b>Una casilla atenuada</b> es un proyecto añadido cuya carpeta Studio no encuentra ahora, por ejemplo en una unidad sin conectar. No se puede abrir hasta que la carpeta vuelva.</li>
+    <li><b>Pasa el ratón por un póster</b> para ver las <a href="#project-folders">Carpetas del proyecto</a> junto a la lista. El panel sigue ahí mientras el ratón esté sobre el póster o el panel, y se cierra un segundo después de salir de ambos.</li>
+  </ul>
+  <p><b>Cada proyecto recuerda dónde estabas.</b> Al cambiar, cada etapa vuelve al capítulo (o a las carpetas) que usó por última vez en ese proyecto. Cuando regreses, DepthCrafter seguirá en el capítulo 5 y Splatting en el 3. En detalle, cada etapa toma lo primero de esta lista que encaje:</p>
+  <ol>
+    <li>el capítulo que usó por última vez en este proyecto;</li>
+    <li>si no, las carpetas que usó por última vez en este proyecto;</li>
+    <li>si no, el capítulo en el que están las etapas vecinas del proceso;</li>
+    <li>si no, la única entrada del proyecto, como <b>Proyecto completo</b> o un solo capítulo;</li>
+    <li>si no, nada: su lista de capítulos dice <b>Elige un capítulo</b> en ámbar, e <span class="btn">Iniciar</span> dice <i>Elige antes un capítulo</i> hasta que elijas uno o fijes tú las carpetas.</li>
+  </ol>
+  <p>Las carpetas de otro proyecto nunca se traen a este. Un mensaje resume dónde quedaron las etapas, por ejemplo <i>LaCasa: 4 etapas en Proyecto completo</i>.</p>
+
+  <h3 id="project-folders">Carpetas del proyecto</h3>
+  <p>Carpetas del proyecto muestra las cinco carpetas de etapa que Studio encontró para un proyecto: <b>Origen</b>, <b>Mapas de profundidad</b>, <b>Splats</b>, <b>Completada</b> y <b>Unida</b>, cada una con los clips que contiene (<i>vacía</i>, o <i>aún sin crear</i> en ámbar cuando no existe). Para una serie, elige primero el episodio arriba. Se abre pasando el ratón por un póster de la lista de proyectos, con <span class="btn">Carpetas del proyecto…</span> bajo la lista (para el proyecto abierto), o desde la etiqueta del capítulo en la barra de título (<a href="#chapter-chip">abajo</a>).</p>
+  <ul>
+    <li><span class="btn">Cambiar…</span> indica la carpeta correcta para una etapa cuando Studio eligió la que no era, o ninguna. Todas las etapas la siguen. Una carpeta elegida por ti se muestra en cursiva.</li>
+    <li><span class="btn">Restablecer</span> vuelve a la carpeta que Studio encuentra por su nombre.</li>
+    <li><span class="btn">Crear las que faltan</span> crea las carpetas de etapa que aún faltan, con los nombres mostrados.</li>
+  </ul>
+  <p>Tus elecciones se guardan en un pequeño archivo dentro de la carpeta del proyecto, <code>.studio_project.json</code>, así que viajan con él cuando lo copias o lo mueves. Si Studio no puede escribir ahí, las guarda en sus propios ajustes.</p>
+
+  <h3 id="chapter-chip">Un capítulo para todas las etapas</h3>
+  <p>Con un proyecto abierto, una pequeña etiqueta justo a la derecha del nombre del proyecto en la barra de título muestra el capítulo en el que están todas las etapas, o <i>Mixto</i> cuando están en capítulos distintos. Haz clic en ella para ver la lista <b>CAPÍTULO PARA TODAS LAS ETAPAS</b>: elige ahí un capítulo y todas las etapas pasan a él a la vez. Al pie de esa lista está <span class="btn">Carpetas del proyecto…</span>. La lista de capítulos de cada etapa puede seguir cambiando solo esa después. (Inpainting V2 y Blend también siguen lo que elijas ahí, pero la etiqueta no los cuenta.)</p>
+
+  <h3 id="foreign-folder">Una carpeta de otro proyecto</h3>
+  <p>Si el campo de carpeta de una etapa contiene una carpeta de otro proyecto, una pequeña etiqueta ámbar al final del campo dice <b>Desde</b> y el nombre de ese proyecto, por ejemplo <i>En LaCasa</i>. Haz clic en ella para devolver la etapa a las carpetas del proyecto abierto. En el Editor de profundidad, el clic vacía el campo para que <span class="btn">Examinar...</span> empiece en las carpetas del proyecto abierto; con un clip cargado lo deja todo como está, ediciones incluidas, y un mensaje dice de quién es el clip. La etiqueta no se ve mientras los campos de carpeta están plegados.</p>
+
+  <h3>Elegir un capítulo</h3>
+  <p>El panel de carpetas de cada etapa tiene ahora una lista de capítulos arriba a la derecha. Elige un capítulo, y las carpetas de entrada y salida de la etapa se rellenan desde tu proyecto. Los campos de carpeta se pliegan, porque no necesitas verlos.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/04_chapter_picker.webp" alt="La lista de capítulos, abierta en Splatting">
+      <span class="marker" style="left:99%;top:8.7%">1</span>
+      <span class="marker" style="left:84.6%;top:8.7%">2</span>
+    </div></div>
+    <figcaption><b>1</b> La lista de capítulos. <b>2</b> El botón de la carpeta (<span class="btn">Cambiar carpetas</span>) muestra las carpetas que rellenó un capítulo, por si quieres comprobarlas o cambiarlas.</figcaption>
+  </figure>
+  <p>Cada etapa tiene su propia elección de capítulo, porque lo normal es tener capítulos distintos en etapas distintas: DepthCrafter puede trabajar en el 5 mientras Splatting sigue en el 3. Elige <b>Rutas manuales</b> en lo alto de la lista para volver a fijar tú las carpetas; editar una ruta a mano también vuelve a eso. Un proyecto sin carpetas de capítulo muestra <b>Proyecto completo</b> (<a href="#flat-project">arriba</a>). Para poner todas las etapas en el mismo capítulo de una vez, usa la <a href="#chapter-chip">etiqueta del capítulo</a> de la barra de título.</p>
+  <h3 id="resolve-markers">Colores de marcadores de DaVinci Resolve</h3>
+  <p>Si revisas tu 3D en DaVinci Resolve, puedes señalar allí con marcadores los clips que necesitan otra pasada, y trabajar en Studio solo con esos. Abre la línea de tiempo en Resolve, y luego en Studio haz clic en el nombre del proyecto en la barra de título y elige <span class="btn">Importar marcadores de Resolve…</span> (o ve a <b>Ajustes</b> → <b>Studio</b> y haz clic en <span class="btn">Importar</span> junto a <b>Importar marcadores de Resolve</b>, que funciona también sin proyecto). Studio lee los marcadores de clip de la línea de tiempo abierta ahora en Resolve (en Resolve no cambia nada) y encuentra a qué capítulo del proyecto pertenece cada clip marcado. Al abrir los Ajustes, su fila ya dice lo que tiene Resolve, por ejemplo "Main: Amarillo 54, Azul 3 clips en este proyecto", o que Resolve no está abierto.</p>
+  <p>Cada color que usaste aparece entonces en lo alto de todas las listas de capítulos, por encima de los capítulos, con su punto y cuántos clips marca: <b>Marcadores amarillos · 54 clips</b>. Elige uno, y esa etapa trabaja solo con esos clips, estén donde estén: <b>Próximos trabajos</b> los lista de todos los capítulos, con el capítulo de cada uno bajo su nombre. <span class="btn">Iniciar</span> los procesa un capítulo cada vez, con las carpetas de ese capítulo, así que cada resultado va donde siempre van los de ese capítulo. No se copia nada a ningún sitio, y tus campos de carpeta se quedan como estaban. <span class="btn">Procesar seleccionados</span> funciona igual con los clips que marques, y <span class="btn">Detener</span> para tras el capítulo en curso.</p>
+  <p>Los colores se guardan con el proyecto. Vuelve a importar tras cambiar marcadores en Resolve: uno que quitaste allí sale de la lista. Un clip marcado que no está en ninguna carpeta de capítulo del proyecto se omite, y la importación dice cuántos fueron.</p>
+  <p>Tu proyecto no necesita capítulos. En un <a href="#flat-project">proyecto sin capítulos</a> los clips marcados son los suyos, y se trabajan en sus carpetas. Sin ningún proyecto abierto, o si guardas los archivos en carpetas propias, un color selecciona los clips con esos nombres en las carpetas que la etapa ya tiene: un clip unido marcado en Resolve encuentra su splat en Splatting y su clip original en DepthCrafter.</p>
+  <p>Los colores aparecen en DepthCrafter, H3, Video Depth Anything, DVD, Blend, Splatting, Inpainting, Inpainting V2 y Unión.</p>
+  <p><b>Quitar marcadores en Resolve.</b> Cuando los clips estén arreglados, <b>Quitar marcadores en DaVinci Resolve</b> (en <b>Ajustes</b> → <b>Studio</b>, en cuanto la línea de tiempo abierta tenga marcadores de clip) ofrece un botón por cada color que Resolve tiene ahora. Primero pregunta, y luego quita de la línea de tiempo abierta, en el propio Resolve, todos los marcadores de clip de ese color, y el color sale de las listas de capítulos. Una copia de cada marcador queda en la carpeta <code>.resolve_markers_removed</code> del proyecto.</p>
+
+  <h3 id="tidy-finished">Ordenar carpetas finished</h3>
+  <p>Cada vez que vuelves a procesar un capítulo, sus clips bajan una carpeta <code>finished</code> más. <b>Ajustes</b> → <b>Studio</b> → <b>Ordenar carpetas de terminados</b> reúne de nuevo los clips originales, los mapas de profundidad y los splats de un capítulo en una sola carpeta <code>finished</code>, con sus sidecars. Primero muestra lo que se moverá. La fila solo aparece cuando un capítulo lo necesita.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="beginner">
+  <h2><span class="num">5</span> Modo principiante <a class="anchor" href="#beginner">#</a></h2>
+
+  <p>Studio tiene muchos ajustes, y la mayoría son para afinar. El <b>Modo principiante</b>, el interruptor de arriba a la derecha, deja la página solo con los que necesitas para un buen resultado:</p>
+  <ul>
+    <li><b>Los ajustes avanzados se ocultan.</b> Conservan sus valores; solo se quitan de en medio. La Lluvia de Splatting también se oculta, porque hay que afinarla en cada escena.</li>
+    <li><b>La ayuda al pasar el ratón usa palabras sencillas</b>, como este manual.</li>
+    <li><b>Algunos ajustes tienen nombres más claros.</b></li>
+    <li><b>Algunas opciones se eligen por ti</b> de la forma más segura, como crear tanto los resultados de Splatting a tamaño completo como los reducidos, que necesitan las etapas siguientes.</li>
+  </ul>
+
+  <p>¿No lo usas nunca? <b>Ajustes &gt; Studio &gt; Ocultar interruptor de Modo principiante</b> lo quita de la barra superior. Vuelve solo mientras el Modo principiante esté activado, para que siempre puedas desactivarlo.</p>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/06_splatting_beginner.webp" alt="Splatting con el Modo principiante activado"></div></div>
+    <figcaption>Splatting con el Modo principiante activado. Compáralo con <a href="../shots/05_splatting_normal.webp">la misma página sin él</a>.</figcaption>
+  </figure>
+
+  <p>Desactívalo cuando quieras recuperarlo todo. Todos tus ajustes, y las opciones que eligió por ti, vuelven a como los tenías. No se puede cambiar mientras se ejecuta un trabajo.</p>
+  <div class="tip"><b>Consejo</b><span>¿Es tu primera conversión a 3D? Deja activado el Modo principiante en los primeros capítulos. Los valores por defecto están elegidos para dar un buen resultado, y el resto se aprende ajuste a ajuste.</span></div>
+</section>
+
+<nav class="foot">
+  <a class="prev" href="index.html">‹ Contenido</a> <a class="next" href="part2.html">Parte 2 · El proceso ›</a>
+</nav>
+
+</main>
+<a class="to-top" href="#" aria-label="Volver arriba" title="Volver arriba"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<script>(function () {  // the back-to-top button: shown once the page is scrolled down
+  var b = document.querySelector(".to-top");
+  function f() { b.classList.toggle("show", window.scrollY > 400); }
+  addEventListener("scroll", f, { passive: true }); f();
+  b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+})();</script>
+<script>window.MANUAL_TEXT = {"On this page": "En esta página", "Search the manual": "Buscar en el manual", "Nothing found for": "Sin resultados para", "Backdrop": "Fondo", "Dark blue backdrop": "Fondo azul oscuro", "Red backdrop": "Fondo rojo", "Rainbow backdrop": "Fondo arcoíris", "offline copy": "copia sin conexión", "StereoCrafter Studio Manual": "Manual de StereoCrafter Studio", "StereoCrafter Studio · Manual": "StereoCrafter Studio · Manual", "Back to top": "Volver arriba", "Contents": "Contenido", "Appendices": "Apéndices", "Getting started": "Primeros pasos", "The pipeline": "El proceso", "Depth Map Editor": "Editor de profundidad", "Running jobs": "Ejecutar trabajos", "Customising": "Personalizar"};</script>
+<script src="../manual.js"></script>
+<script src="../glass.js"></script>
+<script src="search_index.js"></script>
+<script src="../search.js"></script>
+</body>
+</html>

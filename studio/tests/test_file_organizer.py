@@ -262,5 +262,56 @@ class RecycleOnlyTest(unittest.TestCase):
             self.assertIn(final, (REPO / rel).read_text(encoding="utf-8"), rel)
 
 
+class RedoReplaceTest(unittest.TestCase):
+    """A Resolve marker colour's run redoes its clips (user, 2026-12-05: "no point in keeping the old one. it can move to
+    recycle bin"): with REPLACE_ENV set, an older, different copy in finished/ goes to the Recycle Bin and the new one
+    takes its name; without it (or if it can't be recycled), both are kept as before."""
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.inp = self.tmp / "in"
+        self.fin = self.inp / "finished"
+        self.fin.mkdir(parents=True)
+        self.recycled = []
+        self._saved = RB.send_to_recycle_bin
+
+        def recycle(path, may_delete_for_good=True):    # the Recycle Bin, stood in for
+            self.recycled.append(Path(path).name)
+            os.remove(path)
+            return True
+        RB.send_to_recycle_bin = recycle
+        os.environ.pop(FO.REPLACE_ENV, None)
+        (self.inp / "a.mp4").write_bytes(b"the redo")
+        (self.fin / "a.mp4").write_bytes(b"last month's")
+
+    def tearDown(self):
+        os.environ.pop(FO.REPLACE_ENV, None)
+        RB.send_to_recycle_bin = self._saved
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_without_the_flag_both_are_kept(self):
+        ok, _err = FO.move_single_file(str(self.inp / "a.mp4"), str(self.inp))
+        self.assertTrue(ok)
+        self.assertEqual((self.fin / "a.mp4").read_bytes(), b"last month's")
+        self.assertEqual((self.fin / "a (2).mp4").read_bytes(), b"the redo")
+        self.assertEqual(self.recycled, [])
+
+    def test_a_redo_replaces_the_old_copy_which_goes_to_the_recycle_bin(self):
+        os.environ[FO.REPLACE_ENV] = "1"
+        ok, _err = FO.move_single_file(str(self.inp / "a.mp4"), str(self.inp))
+        self.assertTrue(ok)
+        self.assertEqual((self.fin / "a.mp4").read_bytes(), b"the redo")
+        self.assertFalse((self.fin / "a (2).mp4").exists())
+        self.assertFalse((self.inp / "a.mp4").exists())
+        self.assertEqual(self.recycled, ["a.mp4"], "the old copy was not sent to the Recycle Bin")
+
+    def test_a_redo_whose_old_copy_cannot_be_recycled_keeps_both(self):
+        os.environ[FO.REPLACE_ENV] = "1"
+        RB.send_to_recycle_bin = lambda path, may_delete_for_good=True: False
+        ok, _err = FO.move_single_file(str(self.inp / "a.mp4"), str(self.inp))
+        self.assertTrue(ok)
+        self.assertEqual((self.fin / "a.mp4").read_bytes(), b"last month's", "the old copy was lost")
+        self.assertEqual((self.fin / "a (2).mp4").read_bytes(), b"the redo")
+
+
 if __name__ == "__main__":
     unittest.main()

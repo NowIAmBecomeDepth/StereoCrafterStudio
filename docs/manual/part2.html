@@ -55,11 +55,10 @@
      suddenly changes scene halfway through looks wrong.</p>
 
   <h3>Before you start: the model files</h3>
-  <p>Scene Cut finds the cuts with an AI. Each <b>detector</b> needs its own model file in the
-     <code>weights/SceneCut</code> folder inside your Studio folder:</p>
+  <p>Scene Cut finds the cuts with an AI. Two of its <b>detectors</b>, AutoShot (the default) and
+     TransNetV2, come with Studio. The others need their model in the <code>weights/SceneCut</code> folder inside
+     your Studio folder:</p>
   <table class="keys">
-    <tr><td><code>ckpt_0_200_0.pth</code></td><td>AutoShot</td></tr>
-    <tr><td><code>transnetv2-pytorch-weights.pth</code></td><td>TransNetV2</td></tr>
     <tr><td><code>OmniShotCut_ckpt.pth</code></td><td>OmniShotCut</td></tr>
     <tr><td><code>DINOv3/</code> (the whole folder)</td><td>Validate cuts with DINOv3 (optional)</td></tr>
   </table>
@@ -69,19 +68,19 @@
   <figure class="shot">
     <div class="frame"><div class="canvas">
       <img src="shots/09_scenecut.webp" alt="The Scene Cut page">
-      <span class="marker" style="left:1.2%;top:15%">1</span>
-      <span class="marker" style="left:1.2%;top:31.6%">2</span>
-      <span class="marker" style="left:1.2%;top:51.7%">3</span>
-      <span class="marker" style="left:1.2%;top:67.3%">4</span>
-      <span class="marker" style="left:1%;top:83%">5</span>
+      <span class="marker" style="left:2%;top:15.6%">1</span>
+      <span class="marker" style="left:2%;top:30%">2</span>
+      <span class="marker" style="left:2%;top:50.5%">3</span>
+      <span class="marker" style="left:2%;top:66.3%">4</span>
+      <span class="marker" style="left:1.5%;top:82.8%">5</span>
     </div></div>
     <figcaption>Scene Cut, set up to cut a movie into chapters of clips.</figcaption>
   </figure>
 
   <h3><span class="num">1</span> &nbsp;Input &amp; Output</h3>
   <ul>
-    <li><span class="set">Video File</span>: the movie to cut. Use <span class="btn">Browse…</span>,
-        or drop the file onto the field.</li>
+    <li><span class="set">Video File</span>: the movie to cut. Click the box to choose it,
+        or drop the file on it.</li>
     <li><span class="set">Output Folder</span>: where the clips go. With a project folder set
         (Part 1, section 4) it's filled in with your Source folder, and Split into chapters is turned
         on. Scene Cut always takes the whole movie, so it has no chapter list. Change the folder and
@@ -137,7 +136,7 @@
         sizes it really uses, and gives each shot the one that fits it, so a dark shot is never cropped
         into. The crop happens on the graphics card as each shot is decoded, so it costs next to no time.
         The later stages handle the mixed shapes: turn on
-        <span class="set">Auto Size for the Loaded Clip</span> in DepthCrafter and Splatting so each clip
+        <span class="set">Auto</span> beside the size in DepthCrafter and <span class="set">Auto Size for the Loaded Clip</span> in Splatting so each clip
         runs at its own shape's size, and each clip's shape shows in Upcoming Jobs.</li>
     <li><span class="set">Export scene list to CSV / HTML</span>: a list of every shot with its start
         and end times, as a spreadsheet or a web page.</li>
@@ -155,7 +154,7 @@
      clips. <span class="btn">Open Console</span>, at the right of the Run Process heading, shows the run
      as it goes, with its progress bar, on the console's Extra tab.</p>
   <p>When it's done, go to <span class="btn">1. Depth Map</span> and press
-     <span class="btn">Import from Scene Cut</span>: its input is filled in with the new clips (in a project,
+     <span class="btn">Import</span> (from Scene Cut): its input is filled in with the new clips (in a project,
      its output too).</p>
 
   <h3>Using another tool instead</h3>
@@ -187,8 +186,8 @@
 <section class="section" id="depthcrafter">
   <h2><span class="num">7</span> Depth Map: DepthCrafter <a class="anchor" href="#depthcrafter">#</a></h2>
 
-  <p><b>Depth Map</b> is the first numbered stage. It has a tab per model: <b>DepthCrafter</b>,
-     described here, and <a href="#vda">VDA</a> (Video Depth Anything) and <a href="#dvd">DVD</a>, described at the
+  <p><b>Depth Map</b> is the first stage. It has a tab per model: <b>DepthCrafter</b>,
+     described here, and <a href="#h3">H3</a>, <a href="#vda">VDA</a> (Video Depth Anything) and <a href="#dvd">DVD</a>, described at the
      end of this section, with <a href="#blend">Blend</a>, which mixes two of their maps.
      <b>DepthCrafter</b> looks at each clip and makes its
      <b>depth map</b>: a black-and-white video of the same shot where <b>white is near and black is
@@ -203,74 +202,70 @@
     <tr><td><b>Then</b></td><td>Each clip it has finished moves into <code>finished</code> inside the
       Source folder (Part 1, section 4), where Splatting picks it up. A clip that fails moves into
       <code>failed</code> instead, so you can see which ones need another look. Untick
-      <span class="set">Resume</span> (in Frame &amp; Segment Control) to leave the clips where they are; Splatting
+      <span class="set">Resume</span> to leave the clips where they are; Splatting
       then needs its Source Clips pointed at the Source folder itself.</td></tr>
   </table>
 
-  <div class="tip"><b>Quick start</b><span>Pick the chapter, press <span class="btn">Select Preset…</span>
-     and choose the <b>768</b>-wide size in the column that matches your movie's shape, then press
+  <div class="tip"><b>Quick start</b><span>Pick the chapter, set
+     <span class="set">Size</span> to a <b>768</b>-wide size in your movie's shape, then press
      <span class="btn">Start</span>. The other settings start out at good values.</span></div>
 
   <figure class="shot">
     <div class="frame"><div class="canvas">
       <img src="shots/10_dc_page.webp" alt="The DepthCrafter page">
-      <span class="marker" style="left:1.5%;top:11.4%">1</span>
-      <span class="marker" style="left:1.5%;top:18.4%">2</span>
-      <span class="marker" style="left:33.9%;top:18.4%">3</span>
-      <span class="marker" style="left:1.5%;top:54.9%">4</span>
-      <span class="marker" style="left:33.9%;top:51.2%">5</span>
-      <span class="marker" style="left:33.9%;top:61.5%">6</span>
-      <span class="marker" style="left:66.2%;top:18.4%">7</span>
-      <span class="marker" style="left:1%;top:82%">8</span>
+      <span class="marker" style="left:7%;top:16.1%">1</span>
+      <span class="marker" style="left:7.6%;top:24%">2</span>
+      <span class="marker" style="left:8.4%;top:65.6%">3</span>
+      <span class="marker" style="left:8.4%;top:71.3%">4</span>
+      <span class="marker" style="left:71.4%;top:24.5%">5</span>
+      <span class="marker" style="left:8.5%;top:80%">6</span>
     </div></div>
-    <figcaption>DepthCrafter with chapter 3 picked.</figcaption>
+    <figcaption>DepthCrafter with chapter 3 picked. The settings are one card (<b>2</b>), with <b>3</b> Depth Range and
+      <b>4</b> Segments &amp; Extra Outputs as drawers in it. <b>1</b> Folders, <b>5</b> Upcoming Jobs and <b>6</b> Progress are
+      where they were.</figcaption>
   </figure>
 
-  <h3><span class="num">1</span> &nbsp;Input Source</h3>
+  <h3><span class="num">1</span> &nbsp;Folders</h3>
   <p>With a chapter picked, the folders are filled in for you and folded away;
-     <span class="btn">Change Folders</span> shows them. On <b>Manual paths</b> you set them yourself with
-     <span class="btn">Browse</span>, which opens Studio's folder picker: each level of folders side by side,
-     each folder showing how many clips it holds, and the open folder's clips in the last column. Click a
-     folder to open it, double-click it (or press <span class="btn">Select Folder</span>) to use the whole
-     folder; click a clip and press <span class="btn">Select Clip</span> to process just that one. A folder of
-     numbered image frames counts as one video. Every stage's folder fields use the same picker.</p>
-  <p>After Scene Cut has split a movie, <span class="btn">Import from Scene Cut</span> appears here.
+     <span class="btn">Change Folders</span> shows them. Showing or hiding them on one model's tab does it for every tab of
+     the stage. On <b>Manual paths</b> you set them yourself: click a
+     <a href="part1.html#folder-boxes">folder box</a>, or drop a folder on it. A single clip works as the input too, and
+     a folder of numbered image frames counts as one video.</p>
+  <p>After Scene Cut has split a movie, <span class="btn">Import</span> (from Scene Cut) appears here.
      With a project open it fills the whole stage, the output folder included, from one chapter
      of that project; its tooltip lists what it fills. Without a project it fills the input from the last
      Scene Cut job. The VDA and DVD tabs have the same button.</p>
 
-  <h3><span class="num">2</span> &nbsp;Main Parameters</h3>
+  <h3><span class="num">2</span> &nbsp;The settings card</h3>
   <ul>
-    <li><span class="set">Resolution Preset</span>: the size the clips are worked on at. Studio comes with
+    <li><span class="set">Size</span>: the size the clips are worked on at. Studio comes with
       no presets: you make your own in Settings (below), a column per aspect ratio, each size with how far
       it is from the true shape, for example <i>640×448 (7.1% wider)</i>. Until you do, the menu says where
-      to make them. Press <span class="btn">Select Preset…</span> and pick a size; a column with more than
-      three sizes scrolls. <b>Start with 768 wide</b> (see the note below). The preset fills in
-      <span class="set">Target Width</span> and <span class="set">Target Height</span>; if you type
+      to make them. Press the button beside Size and pick one; a column with more than
+      three sizes scrolls. <b>Start with 768 wide</b> (see the note below). It fills in the
+      <b>width × height</b> boxes; if you type
       your own, both must be multiples of 64. Once a clip is loaded, the menu shows only the sizes for
       that clip's shape, with its Auto Size pick.</li>
-    <li><span class="set">Auto Size for the Loaded Clip</span> (off until you tick it): loading a clip
-      fills Target Width and Height with the size picked for its shape -- <b>768</b> wide, with the
+    <li><span class="set">Auto</span>, beside the size (off until you turn it on): loading a clip
+      fills the width and height with the size picked for its shape -- <b>768</b> wide, with the
       height (a multiple of 64) nearest the clip's shape, unless you've picked another for that shape in
-      Settings (below). The picked size is marked <i>auto</i> in the Resolution Preset menu, and you can
-      still change it. In a folder of mixed shapes, the clips shaped like the loaded one run at Target
-      Width and Height, and every other clip runs at its own shape's pick.</li>
+      Settings (below). The picked size is marked <i>auto</i> in the size menu, and you can
+      still change it. In a folder of mixed shapes, the clips shaped like the loaded one run at that
+      size, and every other clip runs at its own shape's pick.</li>
     <li><span class="set">Inference Steps</span>: how many passes the AI makes over each window. See the
       note below.</li>
     <li><span class="set">Guidance Scale</span>: leave it at <b>1</b>. It's an advanced control, and
       Beginner Mode hides it.</li>
     <li><span class="set">Seed</span>: the AI's starting point. The same seed and settings give the same
       depth map again; <b>-1</b> picks a new one every run.</li>
-    <li><span class="set">CPU Offload Mode</span>: saves graphics memory by keeping parts of the AI in
+    <li><span class="set">CPU Offload</span>: saves graphics memory by keeping parts of the AI in
       normal memory until they're needed. <b>model</b> suits most cards. If you run out of memory, try
       <b>sequential</b> (slower); with lots of memory, <b>none</b> is fastest.</li>
-    <li><span class="set">TensorRT VAE</span> (off until you tick it): runs the part that turns frames into the
-      AI's working form and back through NVIDIA TensorRT -- faster, with practically the same depth.
-      <span class="set">UNet Too</span>, under it, runs the main model that way as well: about twice as fast
-      overall, with the depth a touch less exact (about one 10-bit level on average). Both need NVIDIA TensorRT,
-      installed from Settings &gt; Studio &gt; Models (ticking the box without it takes you there). The first
+    <li><span class="set">TensorRT</span> (off until you turn it on): runs DepthCrafter through NVIDIA
+      TensorRT -- about twice as fast overall, with the depth a touch less exact (about two 10-bit levels on
+      average). It needs NVIDIA TensorRT, installed from Settings &gt; Studio &gt; Models (turning it on without it takes you there). The first
       run at a new size, Window Size or graphics card builds its engines -- a few minutes, kept in
-      <code>trt_engines</code> and reused from then on, after a restart too. Not with CPU Offload Mode
+      <code>trt_engines</code> and reused from then on, after a restart too. Not with CPU Offload
       <b>sequential</b>. If a build fails, the run carries on the normal way and the console says why.</li>
   </ul>
   <figure class="shot" style="max-width:560px">
@@ -289,9 +284,9 @@
      model takes. Going higher can sometimes improve quality, but too many steps can introduce
      artifacts of their own. The same advice holds for Inpainting.</span></div>
 
-  <h3><span class="num">3</span> &nbsp;Frame &amp; Segment Control</h3>
   <ul>
-    <li><span class="set">Window Size</span>: how many frames the AI looks at together. This is what
+    <li><span class="set">Window Size</span>: how many frames the AI looks at together. The slider goes in fives; the box
+      beside it takes any number (Overlap's too). This is what
       makes DepthCrafter a <i>temporal</i> model: within a window, the depth stays steady from frame to
       frame. Bigger windows are steadier but need more memory; 60 to 120 is typical, and Studio starts at
       60.</li>
@@ -302,16 +297,21 @@
       before the depth video is written. If something goes wrong after that, or you run the clip again
       with the same settings, Studio offers to pick up from there instead of doing the slow part
       again. On from the start: it costs a little disk space while a clip runs.</li>
-    <li><span class="set">Target FPS</span> and <span class="set">Process Max Frames</span>: leave both at
+    <li><span class="set">Target FPS</span> and <span class="set">Max Frames</span>: leave both at
       <b>-1</b> (the clip's own frame rate, every frame). Anything else makes a depth map that doesn't
       line up frame for frame with the clip. Beginner Mode hides both, and keeps Target FPS at -1.</li>
-    <li><span class="set">Save Sidecar JSON for Final Output</span>: a small file beside each depth map
-      recording the settings used. It doesn't change the depth map.</li>
-    <li><span class="set">Process as Segments (Low VRAM Mode)</span>: for very long clips or small
-      graphics cards. See <a href="#dc-segments">below</a>.</li>
+    <li><span class="set">Output Format</span>: <b>main10_mp4</b> (the default) is a 10-bit video, so smooth
+      surfaces don't show bands. <b>main10_lossless_mp4</b> keeps every one
+      of its depth steps exactly, in a much larger file; Encoder CRF doesn't apply to it. The image-sequence formats save one
+      picture per frame and take much more space.</li>
+    <li><span class="set">Encoder CRF</span> and the preset beside it: quality and file size. Leave them on
+      <b>auto</b> and <b>veryslow</b>; saving is quick next to the depth work.</li>
+    <li><span class="set">Resume</span>: finished clips move into <code>finished</code>, so a stopped run carries on
+      with the rest.</li>
   </ul>
 
-  <h3><span class="num">4</span> &nbsp;Output Processing</h3>
+  <h3><span class="num">3</span> &nbsp;Depth Range</h3>
+  <p>A drawer in the card: click it to open it.</p>
   <ul>
     <li><span class="set">Stabilize Depth Scale</span>: each window is worked out on its own, so over a long
       clip the whole scene can slowly drift nearer and further, like it's breathing. This evens it
@@ -323,25 +323,21 @@
       right up to the camera for a moment (a person walking past the lens): the range is then set from
       the frames that show the usual scene, so the passer-by clips to white and the scene keeps its full
       depth instead of being squeezed dark. A clip without such a moment comes out the same.</li>
-    <li><span class="set">Encoder CRF / Preset</span>: quality and file size. Leave them on <b>auto</b>
-      and <b>veryslow</b>; saving is quick next to the depth work.</li>
-    <li><span class="set">Output Format</span>: <b>main10_mp4</b> (the default) stores finer depth steps
-      than plain <b>mp4</b>, so smooth surfaces don't show bands. The image-sequence formats save one
-      picture per frame and take much more space.</li>
   </ul>
 
-  <h3><span class="num">5</span> &nbsp;Secondary Output</h3>
-  <p>Makes a second depth map for each clip, with its range set more firmly so things entering or
-     leaving the frame don't shift the rest of the depth. It's an extra for experimenting; most
-     people leave it off.</p>
+  <h3><span class="num">4</span> &nbsp;Segments &amp; Extra Outputs</h3>
+  <p>The second drawer:</p>
+  <ul>
+    <li><span class="set">Process as Segments (Low VRAM Mode)</span>: for very long clips or small
+      graphics cards. See <a href="#dc-segments">below</a>.</li>
+    <li><span class="set">Save Sidecar JSON for Final Output</span>: a small file beside each depth map
+      recording the settings used. It doesn't change the depth map.</li>
+    <li><span class="set">Enable Secondary Output</span>: makes a second depth map for each clip, with its range set
+      more firmly so things entering or leaving the frame don't shift the rest of the depth. It's an extra for
+      experimenting; most people leave it off.</li>
+  </ul>
 
-  <h3><span class="num">6</span> &nbsp;Current Clip Info</h3>
-  <p>The clip being worked on, its size and frame count, and how far through the batch you are.
-     <span class="btn">Open Console</span> shows the detail. While it runs, the line under the progress bar
-     reads <i>Processing video 3 of 20</i>, adding <i>segment 2 of 4</i> when the clip is done in
-     segments.</p>
-
-  <h3><span class="num">7</span> &nbsp;Upcoming Jobs</h3>
+  <h3><span class="num">5</span> &nbsp;Upcoming Jobs</h3>
   <p>To the right of the settings: the clips in the input folder that <span class="btn">Start</span> will
      process, each with its own bar while the batch runs. Tick clips and press
      <span class="btn">Process Selected</span> to do just those, or right-click one for
@@ -356,14 +352,39 @@
      the clip moves to <code>finished</code> and leaves the list, so Splatting, Inpainting and Merging
      never see it. <span class="btn">Cancel</span> stops it, leaving nothing behind.</p>
 
-  <h3><span class="num">8</span> &nbsp;The action bar</h3>
+  <h3><span class="num">6</span> &nbsp;Progress</h3>
   <ul>
-    <li>While a clip runs, the ring shows the current window, with the time each step takes beside it,
-      and the bar shows the clip's progress. The <b>TIP</b> line above it offers a hint now and then.</li>
+    <li><b>Before you start</b>, it shows a <b>VRAM estimate</b> for your settings -- <b>FITS</b>, <b>TIGHT</b> or
+      <b>WON'T FIT</b> on this graphics card, with a bar of what uses it (hover over a piece to see which) -- and about how long all the
+      clips in the list will take. Click a clip for its own time. It says <b>(rough)</b> until Studio has timed a run with
+      settings like these on your PC.</li>
+    <li><b>While a clip runs</b>, the ring shows the current window, with the time each step takes beside it,
+      and the bar shows the clip's progress, with its name, size and time left. The <b>TIP</b> line offers a hint now and
+      then.</li>
     <li><span class="btn">Start</span> works through every clip in the input.</li>
     <li><span class="btn">Cancel</span> asks how to stop: <b>now</b>, losing the clip in progress, or
       <b>after this segment</b>, keeping what's finished so the next run carries on.</li>
-    <li><span class="btn">View Output Folder</span> opens the depth maps' folder, even during a run.</li>
+    <li>The folder icon (<b>View Output Folder</b>) opens the depth maps' folder, even during a run, and the one beside it
+      the console.</li>
+    <li>The <span class="btn">…</span> menu has <span class="btn">Run Through to Merging</span> (on the VDA and DVD tabs too): every clip
+      in <b>Upcoming Jobs</b> goes through this stage, Splatting, Inpainting and Merging, one stage after the other. Each uses its own page's
+      settings, so check those first; Inpainting runs the tab you last had open, V1 or V2. The stages follow this page's chapter.
+      Without a chapter, set each page's Output folder first. Only these clips are run, a clip that fails is left out, and in Merging
+      so is a clip whose original can't be found. While it runs, the menu has <span class="btn">Stop After This Stage</span> instead.</li>
+  </ul>
+
+  <h3 id="queue-next">Queue the next stage</h3>
+  <p>While one stage runs, open the page of the stage after it: its <span class="btn">Start</span> now reads
+     <span class="btn">Queue after DepthCrafter</span> (or whichever stage is running). Click it, and that stage starts by itself when the
+     one before it has finished: depth maps, then Splatting, then Inpainting (V1 or V2), then Merging. You can queue the stages after a
+     queued one too.</p>
+  <ul>
+    <li>It runs only the clips the job before it worked on, in that job's chapter, not others that were already waiting there. If you picked the page's folders by hand, it stays on those.</li>
+    <li>It uses its page's settings as they are at that moment, so you can still change them while you wait.</li>
+    <li>Click <span class="btn">Queued after …</span> to take it out again, along with anything queued behind it.</li>
+    <li>If you stop the running job, or it fails, the queued stages don't start and a message says so. One failed clip among others
+      doesn't hold them up.</li>
+    <li>The queue isn't kept when you close Studio.</li>
   </ul>
 
   <h3 id="dc-segments">Process as Segments</h3>
@@ -373,10 +394,11 @@
   <figure class="shot">
     <div class="frame"><div class="canvas">
       <img src="shots/12_dc_segments.webp" alt="DepthCrafter with Process as Segments on">
-      <span class="marker" style="left:51.7%;top:17.6%">1</span>
-      <span class="marker" style="left:38.5%;top:94.2%">2</span>
+      <span class="marker" style="left:8.4%;top:50.7%">1</span>
+      <span class="marker" style="left:88%;top:88%">2</span>
     </div></div>
-    <figcaption><b>1</b> Merged Output Options, how the pieces are joined. <b>2</b> The segment tools.</figcaption>
+    <figcaption><b>1</b> How the pieces are joined, in the <b>Segments &amp; Extra Outputs</b> drawer. <b>2</b> The segment tools, in
+      the <span class="btn">…</span> menu.</figcaption>
   </figure>
   <ul>
     <li><span class="set">Alignment Method</span>: how neighbouring pieces are matched where they overlap.
@@ -389,9 +411,9 @@
       join them again later with different options.</li>
     <li><span class="set">Output Suffix</span>: leave it as <code>_depth</code>. Splatting looks for that
       name.</li>
-    <li><span class="btn">Re-Merge Segments</span> joins a finished clip's pieces again with the current
+    <li>In Progress's <span class="btn">…</span> menu while Process as Segments is on: <span class="btn">Re-Merge Segments…</span> joins a finished clip's pieces again with the current
       options, without redoing the slow depth work (it needs the kept NPZ files).
-      <span class="btn">Generate Seg Visuals</span> saves a viewable copy of each piece, to check one that
+      <span class="btn">Generate Segment Visuals…</span> saves a viewable copy of each piece, to check one that
       looks wrong.</li>
   </ul>
 
@@ -409,7 +431,7 @@
       them.</li>
     <li><b>Enable Debug Logging</b> adds detail to the console, for troubleshooting.</li>
   </ul>
-  <p><b>Custom Resolution Presets</b>, under those options, makes your own sizes for the Resolution Preset
+  <p><b>Custom Resolution Presets</b>, under those options, makes your own sizes for the Size
      menu. Pick an <b>Aspect ratio</b>, then open <b>Sizes</b> and tick the ones you want. Every size there
      is a multiple of 64, as DepthCrafter needs, from 256 wide up to about 1080p; at each width you get
      the heights just under and just over the true shape, each with how far off it is (<i>exact</i>,
@@ -420,13 +442,13 @@
      size and save to take it out again; <span class="btn">Remove All Presets</span> (click it twice)
      empties the menu.</p>
   <p>The same window holds the <b>Auto Size picks</b>: for each aspect ratio, the size
-     <span class="set">Auto Size for the Loaded Clip</span> uses for a clip of that shape. Each shows its
+     <span class="set">Auto</span> uses for a clip of that shape. Each shows its
      default (768 wide) until you choose another.</p>
 
   <h3>When something isn't right</h3>
   <table class="keys">
     <tr><td><b>Out of memory</b></td><td>Pick a smaller preset, lower <span class="set">Window Size</span>,
-      set <span class="set">CPU Offload Mode</span> to <b>sequential</b>, or turn on
+      set <span class="set">CPU Offload</span> to <b>sequential</b>, or turn on
       <span class="set">Process as Segments</span>. Close other programs that use the graphics card.</td></tr>
     <tr><td><b>Depth slowly breathes</b></td><td>Turn on <span class="set">Stabilize Depth Scale</span>.</td></tr>
     <tr><td><b>Depth jumps partway through</b></td><td>Raise <span class="set">Overlap</span>, so windows
@@ -446,7 +468,7 @@
      graphics card free, so Windows and Studio's own window stay responsive.</span></div>
 
   <h3 id="vda">Video Depth Anything (the VDA tab)</h3>
-  <p>DepthCrafter's page has two tabs at the top. The second, <b>VDA</b> (Video Depth Anything), makes depth maps
+  <p>The Depth Map page has a tab for each engine down its left edge. The second, <b>VDA</b> (Video Depth Anything), makes depth maps
      with a different, much faster model: seconds per clip instead of minutes. Its maps are sharp at the
      edges and steady over time, and go where DepthCrafter's go, under the same name, so Splatting reads them the
      same way. Try it first; keep DepthCrafter for the shots it gets wrong.</p>
@@ -492,8 +514,61 @@
      then the encode, with frames done, speed and time left.</p>
   <div class="note"><b>Good to know</b><span>Large at 518 needs about 12 GB of graphics memory on a
      1920&times;800 clip. Short on memory? Pick a smaller Model or a lower Input Size.</span></div>
+  <h3 id="h3">H3 (the H3 tab)</h3>
+  <p>The second tab, <b>H3</b>, makes depth maps with <b>H3Depth</b> by Rowan, powered by <b>MiniMax H3</b>, a large
+     video model. Its maps keep fine detail such as hair, wires and sparks, and hold steady over long clips. It is also
+     the slowest of the depth models and the biggest download. Depth Map and Inpainting open on the tab you
+     used last.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/49_h3_page.webp" alt="The H3 page, set up"></div></div>
+    <figcaption>The H3 tab with a chapter picked. Progress shows about how long the clips will take.</figcaption>
+  </figure>
+  <p><b>Setting it up, once.</b> Press <span class="btn">Set Up H3</span> on the tab, then again on its row in the Models
+     window. Studio shows what H3's licence asks before anything downloads, and waits for you to tick that it covers you or that you have MiniMax's permission. It then builds H3 an environment of its own
+     and downloads its models (27.5 GB, and several GB of packages), all in <code>H3Depth</code> in your models folder.
+     You can stop it and carry on later. It needs an NVIDIA card with 8 GB or more, and a lot of RAM: H3 streams its
+     model from there.</p>
+  <figure class="shot" style="max-width:560px">
+    <div class="frame"><div class="canvas"><img src="shots/50_h3_licence.webp" alt="The card before H3's set-up"></div></div>
+    <figcaption>Before the set-up: who made H3Depth, the licence in short, and the box to tick.</figcaption>
+  </figure>
+  <div class="note"><b>The licence</b><span>H3Depth comes under the MiniMax H3 Community License. It doesn't cover the
+     European Union, the United Kingdom, South Korea or the United States: there you need MiniMax's permission first, at
+     <a href="https://platform.minimax.io/h3-license">platform.minimax.io/h3-license</a>. The same goes for the depth maps
+     it makes. Don't use either to train other AI models. The tab's File menu opens the licence, and the page for
+     reporting misuse.</span></div>
+  <p>It works like the VDA and DVD tabs: the same folders, Upcoming Jobs and <span class="set">Resume</span>; videos only.
+     Its maps go where DepthCrafter's go, under the same name.</p>
+  <table class="keys">
+    <tr><td><b>Motion Detail</b></td><td>How finely H3 looks at motion. <b>Normal</b> takes 4 frames together, so sparks or
+      rain can come out soft or go missing; <b>Fine</b> takes about 1.9 times as long, <b>Finest</b> about 3.4 times.
+      <b>Auto</b> (the default) picks by the motion, moment by moment; <span class="set">Sensitivity</span> sets how
+      readily it picks the finer ones.</td></tr>
+    <tr><td><b>Size</b></td><td>The longer side of the picture H3 works at, a multiple of 32. 1280 is the default; 1024 is
+      still sharp and quicker, 512 is fast. The map is written at this size; Splatting scales it to its own.</td></tr>
+    <tr><td><b>2x Upscale</b></td><td>A second pass that doubles the map's size, using the clip's own picture for the
+      edges. A map made without it can be upscaled later: right-click the clip and choose <b>Upscale Map to
+      2x</b>.</td></tr>
+    <tr><td><b>Window</b></td><td>How many frames H3 sees at once; 124 is the default. A clip that fits in one window has
+      no joins. Longer needs more graphics memory.</td></tr>
+    <tr><td><b>Overlap</b></td><td>The frames each window takes over from the one before. More holds the depth steadier
+      where windows meet, and is slower.</td></tr>
+    <tr><td><b>Handover</b></td><td>How gradually a window's own depth fades in after a join. 0 is a hard join; 5 is the
+      default.</td></tr>
+    <tr><td><b>Spark-Attn</b></td><td>Faster depth: H3 compares each part of the video in full only with the parts that
+      matter most to it. Near and far can shift very slightly. Off by default.</td></tr>
+    <tr><td><b>Normalise</b>, <b>Output Format</b></td><td>As on the <a href="#dvd">DVD</a> tab.</td></tr>
+  </table>
+  <p>Before a job, Progress shows about how long the list will take, or the clip you click. It says <b>rough</b> until a
+     clip has finished at those settings on your PC. While it runs, the bar moves once a window.</p>
+  <p>A map of another kind already in the output folder moves into its own folder inside it, and the new map gets an
+     <b>H3</b> badge in Splatting's list. In Splatting, right-click a clip and choose <b>Rerun with H3</b> to redo its map
+     here.</p>
+  <div class="note"><b>When the depth jumps or things vanish</b><span>H3 works through a long clip a window at a time, and
+     each window follows the depth before it. Something very close to the lens can throw that off: the shot behind it goes
+     dark, then leaps back a window later. Cut the clip where the close thing leaves, and run that part on its own.</span></div>
   <h3 id="dvd">DVD (the DVD tab)</h3>
-  <p>The third tab, <b>DVD</b> (Deterministic Video Depth), makes depth maps with another model: Wan 2.1, a
+  <p>The <b>DVD</b> tab (Deterministic Video Depth) makes depth maps with another model: Wan 2.1, a
      video model, turned into a depth estimator. It looks at a window of frames at once and gives their depth in a
      single pass, with no random sampling, so the same clip with the same settings always gives the same map. Its
      maps have sharp edges and steady depth. It is slower than VDA and quicker than DepthCrafter: about 1.6 frames
@@ -523,9 +598,16 @@
       and slower; 9 is the model's own default.</td></tr>
     <tr><td><b>TensorRT</b></td><td>Runs the part of DVD that turns frames into the model's own form and back
       (most of its time) through NVIDIA TensorRT: about 1.6 times as fast. The first clip at a new size waits about
-      10 minutes while TensorRT prepares it; that is kept and reused. The depth comes out very slightly different
+      10 minutes while TensorRT builds its engines: Progress says which one it's on and how long is left for all of them.
+      They're kept and reused. The depth comes out very slightly different
       from the normal way (about one level in a thousand). Needs NVIDIA TensorRT installed once, from Settings &gt;
       Studio &gt; Models. Off by default.</td></tr>
+    <tr><td><b>LightVAE Pro</b></td><td>Turns DVD's result back into depth with LightVAE Pro instead of the
+      model's own decoder: that step about 2.6 times as fast, a whole clip about a quarter quicker, in less graphics
+      memory. With TensorRT on as well, TensorRT does the first half and LightVAE Pro the second. The depth comes
+      out more different than with TensorRT: barely on flat areas, more along outlines and in fine detail such as
+      bare twigs, so look at it in 3D before using it for finals. Needs LightVAE from Settings &gt; Studio &gt;
+      Models. Off by default.</td></tr>
     <tr><td><b>Normalise</b></td><td>As on the VDA tab: <b>Whole clip</b> or <b>EMA</b>.</td></tr>
     <tr><td><b>Output Format</b></td><td>How the map is saved. <b>H.265 10-bit lossless</b> (the default) keeps
       every depth level exactly, as DepthCrafter's maps do. <b>H.265 10-bit</b> is nearly the same at a fraction of
@@ -547,7 +629,7 @@
      where they meet, and says so in the log -- a little slower, and the seams don't show. A 12 GB card runs
      Input Size 480 whole, with or without TensorRT. An 8 GB card runs 480 in tiles, with or without TensorRT,
      and 720 too; at 720 leave TensorRT off on an 8 GB card, as it is close to full.</span></div>
-  <h3 id="blend">Blend (the fourth tab)</h3>
+  <h3 id="blend">Blend (the last tab)</h3>
   <p>Once a clip has both a DepthCrafter map and a VDA map, the <b>Blend</b> tab mixes them into one. No model is
      involved: it's done pixel by pixel on the two maps, so it takes seconds. A common use is DepthCrafter's
      steady overall depth with VDA's sharper edges. Set <span class="set">Other Map</span> to <b>DVD</b> to blend
@@ -632,56 +714,59 @@
   <figure class="shot">
     <div class="frame"><div class="canvas">
       <img src="shots/13_splat_page.webp" alt="The Splatting page with a clip in the preview">
-      <span class="marker" style="left:0.7%;top:6.7%">1</span>
-      <span class="marker" style="left:18.3%;top:14.4%">2</span>
-      <span class="marker" style="left:0.7%;top:14.4%">3</span>
-      <span class="marker" style="left:0.7%;top:28.3%">4</span>
-      <span class="marker" style="left:18.3%;top:78%">5</span>
-      <span class="marker" style="left:50.2%;top:78%">6</span>
-      <span class="marker" style="left:82.1%;top:14.4%">7</span>
-      <span class="marker" style="left:82.1%;top:31.1%">8</span>
-      <span class="marker" style="left:41.5%;top:96.4%">9</span>
+      <span class="marker" style="left:0.9%;top:8.7%">1</span>
+      <span class="marker" style="left:18.6%;top:16.1%">2</span>
+      <span class="marker" style="left:0.9%;top:16.1%">3</span>
+      <span class="marker" style="left:0.9%;top:31.1%">4</span>
+      <span class="marker" style="left:18.7%;top:76.3%">5</span>
+      <span class="marker" style="left:50.5%;top:76.3%">6</span>
+      <span class="marker" style="left:82.3%;top:16.1%">7</span>
+      <span class="marker" style="left:82.3%;top:33.4%">8</span>
+      <span class="marker" style="left:26.2%;top:92.8%">9</span>
     </div></div>
     <figcaption><b>1</b> Folders · <b>2</b> the preview · <b>3</b> Process Resolution ·
       <b>4</b> Splatting &amp; Output Settings · <b>5</b> Depth Map Pre-processing (Edge Alignment) ·
-      <b>6</b> Stereo Projection · <b>7</b> Special FX · <b>8</b> Upcoming Jobs · <b>9</b> the action
-      bar.</figcaption>
+      <b>6</b> Stereo Projection · <b>7</b> Special FX · <b>8</b> Upcoming Jobs · <b>9</b> Progress, which shows the clip.</figcaption>
   </figure>
 
   <!-- ---------------------------------------------------------------------- -->
   <h3 id="splat-folders">8a &nbsp;Folders and the clip list</h3>
-  <p>With a chapter picked, the folders fill in by themselves. The folder panel also holds
+  <p>With a chapter picked, the folders fill in by themselves. Under the folder boxes are
      <span class="btn">Encoding Options…</span> (how the results are saved, <a href="#splat-output">8g</a>),
      the <b>8-bit / 10-bit</b> buttons that set it in one click, and <span class="set">Multi-Map</span>
      (<a href="#splat-sidecars">8f</a>).</p>
-  <p><b>Upcoming Jobs</b> lists the chapter's clips. Click a clip to load it into the preview; right-click it
+  <p>The Import button is named after the tab that made the depth maps last:
+     <span class="btn">Import from DepthCrafter</span>, <b>DVD</b>, <b>VDA</b> or <b>Depth Map Editor</b>. With
+     a project open it fills every folder of the stage, Output Splatted included, from one chapter of that
+     project; without one it takes its folders from that last job.</p>
+  <p><b>Upcoming Jobs</b> lists the chapter's clips. A clip already splatted shows its splat, holes and all, in place of the
+     source. Click a clip to load it into the preview; right-click it
      for <b>Splat This Clip Now</b>, <b>Rerun in DepthCrafter</b>, <b>Rerun with
-     <a href="#vda">Video Depth Anything</a></b> or <b>Rerun with <a href="#dvd">DVD</a></b> (see
+     <a href="#vda">Video Depth Anything</a></b>, <b>Rerun with <a href="#dvd">DVD</a></b> or <b>Rerun with <a href="#h3">H3</a></b> (see
      <a href="part4.html">Upcoming Jobs</a>).</p>
   <figure class="shot" style="max-width:420px">
     <div class="frame"><div class="canvas"><img src="shots/16_splat_queue.webp" alt="Upcoming Jobs"></div></div>
     <figcaption>Each clip shows a still, its length, and two bars that fill as its full-size (H) and
       smaller (L) results are made.</figcaption>
-  <p>The Import button is named after the tab that made the depth maps last:
-     <span class="btn">Import from DepthCrafter</span>, <b>DVD</b>, <b>VDA</b> or <b>Depth Map Editor</b>. With
-     a project open it fills every folder of the stage, Output Splatted included, from one chapter of that
-     project; without one it takes its folders from that last job.</p>
   </figure>
   <ul>
-    <li><b>Tick boxes</b> pick clips. <span class="btn">Select All</span> and
-      <span class="btn">Deselect All</span> do it in one go. <span class="btn">Process Selected</span>
-      converts only the ticked clips; <span class="btn">Move to Finished</span> moves them into
+    <li><b>Tick boxes</b> pick clips; the box above the list ticks them all, or clears them. The icons beside
+      it work on the ticked clips: the bolt (<span class="btn">Process Selected</span>) converts only those;
+      the folder (<span class="btn">Move to Finished</span>) moves them into
       <code>finished</code> without converting them, for clips you've decided not to use.</li>
     <li><b>Little badges</b> on a clip show what's set for it: a sidecar, Pop Out Boost, Keyframes,
       Frame Break, Rain (three blue streaks), a depth map edited in the Depth Map Editor (a pencil), a depth
-      map made by <a href="#vda">Video Depth Anything</a> (<b>VDA</b>) or by <a href="#dvd">DVD</a> (<b>DVD</b>), or
+      map made by <a href="#vda">Video Depth Anything</a> (<b>VDA</b>) by <a href="#dvd">DVD</a> (<b>DVD</b>) or by <a href="#h3">H3</a> (<b>H3</b>), or
       a saved Detect Text mask (a <b>T</b>), or an object taken out with Erase from Clip (a violet circle
       struck through -- Merging's list shows it too, where Put Back lays it back). The sidecar's badge sits
       beside the progress bars; the others on a line under the clip's name, so a row with any of them is a little
       taller. A legend under the list says which is which.</li>
-    <li><span class="btn">Start</span> converts every clip in the list; <span class="btn">Single</span>
-      converts only the one in the preview. To convert just some of them, tick those clips and press
-      <span class="btn">Process Selected</span>.</li>
+    <li><span class="btn">Start</span> converts every clip in the list; <span class="btn">Single</span>, in the
+      <span class="btn">…</span> menu, converts only the one in the preview. To convert just some of them, tick those clips and press
+      <span class="btn">Process Selected</span>. <span class="btn">Create Sidecar</span> /
+      <span class="btn">Update Sidecar</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) is just left of Start.</li>
+    <li><b>Progress</b> is one row: the ring is the batch, the bar the clip, with its time left. With more than one clip it
+      also says how long the whole batch has to go and when it should finish: <i>Batch 10 min · 12:25 PM</i>.</li>
     <li><span class="set">Resume</span> (in Stereo Projection): finished clips move into
       <code>finished</code>, so if you stop and start again, the batch carries on with the rest. Leave it on.</li>
   </ul>
@@ -689,7 +774,7 @@
   <!-- ---------------------------------------------------------------------- -->
   <h3 id="splat-preview">8b &nbsp;The preview</h3>
   <p>The preview shows a frame of the clip exactly as it will be converted, and updates as you change
-     settings. It shows two views, <span class="set">Front</span> and <span class="set">Back</span>:
+     settings. It's drawn in 10-bit colour, read the way the finished video is, so its shades match the result. It shows two views, <span class="set">Front</span> and <span class="set">Back</span>:
      <b>click the picture to flip between them</b>, or grab its left or right edge and drag it across to
      turn it over by hand (let go before halfway and it falls back). Every view, what it shows and what
      it's for: <a href="appendices.html#views">Appendix D</a>.</p>
@@ -704,9 +789,26 @@
       3D follows your eyes while nothing is running. While a job runs, it holds the last frame and the
       eye-tracking camera stays off. Choose another view and the camera and the 3D lens switch off.
       Tick <span class="set">Keep Tracking</span> (beside the view, while Glasses-Free 3D is chosen) to keep
-      the camera on between clips, in and out of Full Preview and while a job runs, so the 3D doesn't
-      have to find you again each time. You can untick it while a job runs, to switch the camera off then.
-      It still switches off on another tab or view, and when Studio closes.</li>
+      the camera on between clips and in and out of Full Preview, so the 3D doesn't have to find you
+      again each time. It still switches off by itself when a job starts, on another tab or view, and
+      when Studio closes; after a job it comes back with the live 3D picture.</li>
+    <li><b>Meta Quest</b> shows the preview in a Meta Quest headset, on a movie screen you can size
+      from a computer monitor up to a cinema screen, each eye at full resolution. Connect the headset
+      with Quest Link (cable), Air Link or Virtual Desktop, choose the view, and put the headset on when
+      the preview asks. A <b>Headset Controls</b> window then opens over Studio with the page's own
+      controls in it (the settings, Special FX and the clip list), and floats on a panel of glass in front of
+      you in the headset, with a choice of dark 360° backgrounds around you: work it with the mouse as usual, and the controllers only move and size the
+      panel and the screen. Under the controls, the <b>divergence readout</b> says how far behind the
+      screen your eyes can follow at the screen's size, and whether this clip's background stays within
+      it. Everything about it: <a href="appendices.html#views-quest">Appendix D</a>.</li>
+    <li><b>Controls on a second monitor</b>: in Full Preview, <span class="btn">Open Controls</span> beside the X moves
+      the page's own controls into a window of their own: the settings, Special FX and the clip list, with the frame
+      slider, playback and the Front / Back views across the top, and in Splatting <span class="set">Crosshair</span> with its
+      White and Multi there too, and <span class="btn">Update Sidecar</span> under Stereo Projection. It opens on a monitor the preview isn't on when there
+      is one, and you can drag it to any other; it opens there again next time. Everything works as on the page, the
+      keys too, and <b>Pick Convergence</b> is picked on the full-screen picture
+      (a side mouse button set to it picks there in one click, with or without this window). <kbd>Esc</kbd> in it puts the controls
+      back and leaves the picture full screen; <kbd>F11</kbd> closes both. Merging has the same button.</li>
     <li><b>Full Preview</b>: the full-screen icon in the preview's top-right corner (or <kbd>F11</kbd>) shows the preview full screen, for watching
       on a 3D TV or monitor. It opens on the screen Studio is on the first time; move it to another with
       <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> and it opens there from then on. With
@@ -868,6 +970,9 @@
       scene. When the camera moves, a light lands a little off in the frames around it, and what is left
       over can be taken for a drop; no rain is taken on or right around a light. (Guard doesn't help
       there: it only protects what is near you.)</li>
+    <li><span class="set">Wide drops</span> (off by default; Downpour and Soft): also takes big, blurred drops
+      close to the lens -- soft streaks too wide for the scenario, which otherwise come out in broken
+      pieces -- whole, with a soft edge, alongside the thin streaks.</li>
     <li><span class="set">Guard</span>: takes no rain where the scene is near -- people standing in the rain,
       whose clothes' moving reflections can look like rain. 0 is off.</li>
     <li><span class="set">Grow</span>: grows (+) or shrinks (−) the cut-outs, in pixels at 1080p. Grown, they
@@ -903,10 +1008,26 @@
   <!-- ---------------------------------------------------------------------- -->
   <h3 id="splat-fix">8e &nbsp;Fixing problem areas</h3>
   <ul>
-    <li><span class="btn">Hole Shift</span> opens a window showing the frame's holes. Click the ones to
-      move and nudge them with the X and Y knobs, without changing their shape. The shift holds for the
-      whole clip; for a hole that moves, turn on <span class="set">Keyframes</span> and each keyframe keeps its
-      own shift from its frame to the next.</li>
+    <li><span class="btn">Fill Reach</span> lets chosen holes reach further on their background side, so the
+      inpainter repaints the wall beside them too. Use it when a hole opens just inside a blurred edge and
+      the fill comes out as a dark stripe beside it. It also helps Inpainting V2 when it invents hair, ears or other
+      bits beside someone. Four tools: <span class="set">Pick by Depth</span> -- click
+      the hole and every hole made by something at that depth is taken, its whole length and on every frame,
+      nothing at other depths (<span class="set">Depth Tolerance</span> sets how close counts);
+      <span class="set">Box</span> -- only the holes inside a box you place (its own
+      <span class="set">Depth Tolerance</span>, off at 0, keeps out the holes made by things behind the nearest one
+      in the box); and <span class="set">Block</span> --
+      a zone no reach may enter. <span class="set">Track Person</span> is for the holes around one person: click them
+      (right-click what isn't them), then press <span class="btn">Track Person</span>. SAM 3 follows them through the whole
+      clip and only their holes reach. <span class="btn">New Person</span> adds another,
+      <span class="btn">Clear Clicks</span> starts the clicks over, and <span class="btn">Track Again</span> redoes it after a change.
+      It needs SAM 3 (<a href="part3.html#sam3">Part 3</a>). <span class="set">Reach</span> is how far, in pixels at 1920 wide. Drag a box to
+      move it and its yellow corner to resize it. With <span class="set">Keyframes</span> on, each keyframe keeps
+      its boxes and picks, and <span class="set">Glide in</span> moves them smoothly from the keyframe before. The
+      main preview shows the reach once the window is closed. The picture and the depth don't change. Only the
+      low-res splat (what the inpainter reads) takes the reach: when a low-res splat is made too, the hi-res one keeps
+      the original holes, so Merging uses the inpaint only there and the real picture covers the extra strip, along
+      with anything the inpainter drew at its edge. Splatting at hi-res alone, the hi-res splat takes the reach.</li>
     <li><span class="btn">Detect Text</span> masks burned-in subtitles and captions so they stay flat
       and readable instead of being warped into the 3D. See below.</li>
     <li><span class="btn">Edit Depth Map</span> opens the clip in the Depth Map Editor, to fix the depth
@@ -973,7 +1094,7 @@
   <h3 id="splat-sidecars">8f &nbsp;Sidecars and Multi-Map</h3>
   <p>A <b>sidecar</b> is a small file saved beside a clip's depth map (ending in
      <code>.fssidecar</code>) that holds that clip's own settings: Disparity, Convergence, borders,
-     Special FX, keyframes. <span class="btn">Create Sidecar</span> (then
+     Special FX, keyframes. <span class="btn">Create Sidecar</span> beside Start (then
      <span class="btn">Update Sidecar</span>) saves the preview's settings for the clip showing. When the
      batch reaches that clip, it uses them, and so do the later stages.</p>
   <p>That's how you give every shot its own 3D: go through the clips in the preview, set each one, save
@@ -1018,7 +1139,7 @@
   </ul>
   <figure class="shot" style="max-width:560px">
     <div class="frame"><div class="canvas"><img src="shots/35_splat_presets.webp" alt="Low Res's preset menu, open"></div></div>
-    <figcaption>Low Res's preset button on a 2.39:1 clip: the menu offers only the sizes for the loaded clip's shape, and the Auto Size pick is marked <i>auto</i> (1840×768, 0.2% wider than the true ratio). Picking one fills Width and Height.</figcaption>
+    <figcaption>Low Res's preset button on a 2.39:1 clip: the menu offers only the sizes for the loaded clip's shape, and the Auto Size pick is marked <i>auto</i> (1536×640, 0.4% wider than the true ratio). Picking one fills Width and Height.</figcaption>
   </figure>
   <figure class="shot" style="max-width:640px">
     <div class="frame"><div class="canvas"><img src="shots/35_settings_presets.webp" alt="Settings, Splatting, Custom Resolution Presets"></div></div>
@@ -1060,6 +1181,8 @@
       with Rain, and pick the Scenario that matches it.</td></tr>
     <tr><td><b>Rain barely picked up</b></td><td>Try another Scenario (Soft for faint, out-of-focus rain;
       Mist for a dense haze), or Any direction.</td></tr>
+    <tr><td><b>Big blurred drops come out in broken pieces</b></td><td>Turn on
+      <span class="set">Wide drops</span>.</td></tr>
     <tr><td><b>Lamps or lit windows taken as rain</b></td><td>Keep <span class="set">Keep lights out</span> on.
       Guard won't help: it only protects what is near.</td></tr>
     <tr><td><b>Wires, cables or clothing taken as rain</b></td><td>Keep <span class="set">Keep wires &amp; lines
@@ -1079,6 +1202,8 @@
     <tr><td><b>Subtitles warp</b></td><td><span class="btn">Detect Text</span> (<a href="#detect-text">8e</a>).</td></tr>
     <tr><td><b>Warped edges around masked text</b></td><td>Raise <span class="set">Text Clean</span>, or
       <span class="set">Text Grow</span> if the mask misses part of the letters.</td></tr>
+    <tr><td><b>A grey line down the right edge of a finished clip</b></td><td>It was splatted by an earlier Studio, which left the
+      last column of the frame unfilled. Splat the clip again, then inpaint and merge it.</td></tr>
     <tr><td><b>An object sits at the wrong depth</b></td><td>Fix its depth in the Depth Map Editor
       (<span class="btn">Edit Depth Map</span>, Part 3).</td></tr>
     <tr><td><b>Out of memory, or very slow</b></td><td>Lower the <span class="set">Batch</span> sizes.
@@ -1106,28 +1231,26 @@
   </table>
 
   <div class="tip"><b>Quick start</b><span>Pick the chapter (or press
-     <span class="btn">Import from Splatting</span>) and press <span class="btn">Start</span>
-     (<span class="set">Inference Steps</span> starts at 10). Inpainting is the slowest stage, so a whole chapter
+     <span class="btn">Import</span> (from Splatting)) and press <span class="btn">Start</span>
+     (<span class="set">Inference steps</span> starts at 10). Inpainting is the slowest stage, so a whole chapter
      is a good overnight run.</span></div>
 
   <figure class="shot">
     <div class="frame"><div class="canvas">
       <img src="shots/17_inp_page.webp" alt="The Inpainting page">
-      <span class="marker" style="left:1.5%;top:10.3%">1</span>
-      <span class="marker" style="left:1.5%;top:13.3%">2</span>
-      <span class="marker" style="left:1.5%;top:19.9%">3</span>
-      <span class="marker" style="left:1.5%;top:53.7%">4</span>
-      <span class="marker" style="left:38.1%;top:53.7%">5</span>
-      <span class="marker" style="left:67.1%;top:19.9%">6</span>
-      <span class="marker" style="left:1%;top:76.6%">7</span>
+      <span class="marker" style="left:3%;top:12%">1</span>
+      <span class="marker" style="left:5.6%;top:16.5%">2</span>
+      <span class="marker" style="left:5.8%;top:24.5%">3</span>
+      <span class="marker" style="left:71%;top:25%">4</span>
+      <span class="marker" style="left:6.5%;top:80%">5</span>
     </div></div>
-    <figcaption><b>1</b> V1 / V2 · <b>2</b> Folders · <b>3</b> Parameters · <b>4</b> Post-Processing ·
-      <b>5</b> Current Clip Info · <b>6</b> Upcoming Jobs · <b>7</b> Progress and the buttons.</figcaption>
+    <figcaption><b>1</b> V1 / V2, tabs down the page's left edge · <b>2</b> Folders · <b>3</b> Parameters, one card with
+      everything in it · <b>4</b> Upcoming Jobs · <b>5</b> Progress and the buttons.</figcaption>
   </figure>
 
   <h3><span class="num">1</span> &nbsp;V1 or V2</h3>
-  <p>The tab holds two inpainting engines. <b>V1 (SVD)</b> is the standard one, and everything in this
-     section is about it. <b>V2 (Wan VACE)</b> is experimental and meant only for problem scenes
+  <p>The page has two inpainting engines, each with a tab down its left edge. <b>V1 (SVD)</b> is the standard one, and everything in this
+     section is about it. <b>V2 (Wan VACE)</b> is slower, for the scenes V1 can't handle
      (<a href="#inp-v2">below</a>).</p>
 
   <h3><span class="num">2</span> &nbsp;Folders</h3>
@@ -1138,48 +1261,57 @@
       blended into these, so the finished eye keeps its full sharpness.</li>
     <li><span class="set">Output Folder</span>: where the filled clips go.</li>
   </ul>
-  <p>Picking a chapter fills all three. So does <span class="btn">Import from Splatting</span> with a
+  <p>Picking a chapter fills all three. So does <span class="btn">Import</span> (from Splatting) with a
      project open: one chapter of that project, the output folder included. Without a project it fills
      the two inputs from the last Splatting run.</p>
 
   <h3><span class="num">3</span> &nbsp;Parameters</h3>
   <ul>
-    <li><span class="set">Inference Steps</span>: <b>5</b> for a quick test, <b>10–15</b> for real runs;
+    <li><span class="set">Inference steps</span>: <b>5</b> for a quick test, <b>10–15</b> for real runs;
       <b>25</b> is the model's limit, and too many can add artifacts of their own.</li>
-    <li><span class="set">Frames Chunk</span>: how many frames the AI fills at once. <b>25</b> is as high as
-      it goes well; higher and pans can come out scrambled. Lower it only if you run out of memory.</li>
-    <li><span class="set">Frame Overlap</span>: how many frames each chunk shares with the one before, so the
+    <li><span class="set">Direction</span>: <b>Forward</b> works through the clip from the start;
+      <b>Reverse</b> from the end; <b>Both</b> does one then the other.</li>
+    <li><span class="set">Frames / chunk</span>: how many frames the AI fills at once, 5 to 40. <b>25</b> is what the model was
+      made for; higher and pans can come out scrambled. Lower it only if you run out of memory.</li>
+    <li><span class="set">Frames overlap</span>: how many frames each chunk shares with the one before, so the
       fills blend where chunks meet. Raise it (10 is common) if you see a seam; those frames are filled
       twice, so it costs time.</li>
-    <li><span class="set">Original Input Bias</span>: where chunks join, how much to lean on the original
+    <li><span class="set">Input bias</span>: where chunks join, how much to lean on the original
       picture rather than the frames already filled. Higher invents less; lower keeps the fills more
       consistent. 0 = off; Studio starts at 0.1.</li>
-    <li><span class="set">Guidance Scale</span>: how much extra effort the AI puts into each step. Leave it at
-      <b>1.0</b>: each step is filled once, the fastest and lightest on graphics memory. Above 1.0 each step
-      is filled twice, about 30–45% slower, for results that look almost the same: in busy scenes 1.0 can
-      keep a touch less fine detail, hard to see unless you look for it. Hidden in Beginner Mode.</li>
-    <li><span class="set">Tile Number</span>: splits each frame into a grid (2 = 2×2) and fills each piece
-      separately, so big frames fit in memory. <b>2</b> is the default, and right for 16 GB cards; 1 = no splitting.</li>
-    <li><span class="set">Inpaint Direction</span>: <b>Forward</b> works through the clip from the start;
-      <b>Reverse</b> from the end; <b>Both</b> does one then the other.</li>
+    <li><span class="set">Guidance scale</span>: how much extra effort the AI puts into each step. Leave it at
+      <b>1.0</b> (the note below says why). Hidden in Beginner Mode.</li>
+    <li><span class="set">Process length</span> is for testing: only the first so many frames of each clip; -1 is the
+      whole clip. To run just one clip, right-click it in Upcoming Jobs and choose <b>Inpaint This Clip Now</b>.</li>
+    <li><span class="set">Tiles / axis</span>: splits each frame into a grid and fills each piece
+      separately, so big frames fit in memory. <b>2x2</b> is the default, and right for 16 GB cards; <b>3x3</b> needs less
+      memory, and <b>Off</b> fills the frame whole.</li>
     <li><span class="set">CPU Offload</span>: keeps parts of the AI in normal memory to save graphics memory.
       <b>model</b> suits most cards; <b>sequential</b> saves the most but is slowest; <b>none</b> is
       fastest.</li>
-    <li><span class="set">Process Length</span> is for testing: only the first so many frames of each clip.
-      To run just one clip, right-click it in Upcoming Jobs and choose <b>Inpaint This Clip Now</b>.</li>
     <li><span class="set">Torch Compile</span>: prepares a faster version of the model when a run starts. The
       first chunk takes about 10 minutes longer while it does, then the run is roughly 10% faster. Worth it
       for a long unattended chapter, not for a quick test.</li>
-    <li><span class="set">TensorRT</span>, beside Torch Compile (the two don't go together: ticking one hides
+    <li><span class="set">TensorRT</span>, beside Torch Compile (the two don't go together: turning one on hides
       the other): runs the model through NVIDIA TensorRT, about 1.5 to 2 times faster, every chunk. It needs
-      NVIDIA TensorRT, from Settings &gt; Studio &gt; Models. The first chunk at a new frame, tile or Frames Chunk
+      NVIDIA TensorRT, from Settings &gt; Studio &gt; Models. The first chunk at a new frame, tile or chunk
       size waits a few minutes while its engines are built; they're kept and reused. PyTorch with
       SageAttention is a touch more exact -- TensorRT's fill is under half a level of 255 off inside the holes
       on average, far below what the eye can see. On 8 and 12 GB cards it unloads and reloads parts of itself
       as it goes, so it fits.</li>
-    <li>The <span class="set">Inpaint … Thresh / Kernel</span> settings shape the outline of the holes the AI
-      fills. <span class="set">Dilate Kernel</span> grows it so the fill covers the very edge of each
-      hole; <span class="set">Blur Kernel</span> softens it. The defaults suit most clips.</li>
+    <li><span class="set">Color Transfer</span>: matches the fills' colours to the original picture.
+      Leave it on. It runs on the graphics card, in full precision, so smooth gradients don't band.</li>
+    <li><span class="set">Keep Cache</span>: keeps the filled frames so a rerun can redo the
+      finish (Color Transfer, a new Hi-Res Blend clip) without filling again. Takes disk space.</li>
+    <li><span class="set">Skip Hi-Res Blend</span> (off): the output is the fill at the low-res size, and the full-size splat
+      isn't read. For long clips that run out of normal memory (RAM) in the finishing step.</li>
+    <li><span class="set">Resume</span>: finished clips move into <code>finished</code>, so a stopped run
+      carries on with the rest. Leave it on.</li>
+    <li>The <b>Hole mask</b> drawer shapes the outline of the holes the AI fills. <span class="set">Dilate kernel</span>
+      grows it so the fill covers the very edge of each hole, <span class="set">Blur kernel</span> softens it,
+      <span class="set">Morph close</span> closes small gaps in it, and <span class="set">Pre threshold</span> /
+      <span class="set">Post threshold</span> set what counts as a hole before and after that. The defaults suit most
+      clips.</li>
   </ul>
   <div class="note"><b>Guidance Scale and speed</b><span>At <b>1.0</b> (the default) the AI fills each step
      once. Any value above 1.0 makes it fill each step <b>twice</b> and compare the two, so every chunk takes
@@ -1189,36 +1321,27 @@
      chapters, and raise it slightly (1.01 to 1.1) only for a busy shot that looks soft. Values well above
      that are untested with this model and may add artifacts.</span></div>
 
-  <h3><span class="num">4</span> &nbsp;Post-Processing</h3>
-  <ul>
-    <li><span class="set">Enable Color Transfer</span>: matches the fills' colours to the original picture.
-      Leave it on. It runs on the graphics card, in full precision, so smooth gradients don't band.</li>
-    <li><span class="set">Keep Inpaint Cache For Re-Merge</span>: keeps the filled frames so a rerun can redo the
-      finish (Color Transfer, a new Hi-Res Blend clip) without filling again. Takes disk space.</li>
-    <li><span class="set">Resume</span>: finished clips move into <code>finished</code>, so a stopped run
-      carries on with the rest. Leave it on.</li>
-  </ul>
-
-  <h3><span class="num">5</span> &nbsp;Current Clip Info</h3>
-  <p>The clip being filled, its size and length, the overlap and bias it's using, and how far through
-     the batch you are.</p>
-
-  <h3><span class="num">6</span> &nbsp;Upcoming Jobs</h3>
+  <h3><span class="num">4</span> &nbsp;Upcoming Jobs</h3>
   <p>To the right of the settings: the Lo-Res splats that <span class="btn">Start</span> will inpaint,
      each with its own bar while the batch runs. Tick clips and press <span class="btn">Process
      Selected</span> to do just those, or right-click one for <b>Inpaint This Clip Now</b>,
      <b>Move to Finished</b> (the splat, its sidecar and its Hi-Res splat), <b>Play Lo-Res Splat</b> or
      <b>Play Hi-Res Splat</b>.</p>
 
-  <h3><span class="num">7</span> &nbsp;Progress and stopping</h3>
+  <h3><span class="num">5</span> &nbsp;Progress and stopping</h3>
   <ul>
+    <li>Before you start, it shows how much VRAM your settings need and about how long the list will take, as
+      DepthCrafter's does. Click a clip for its own time.</li>
+    <li>While Splatting runs, <span class="btn">Start</span> is <span class="btn">Queue after Splatting</span>: see
+      <a href="#queue-next">Queue the next stage</a>.</li>
     <li>The ring counts the chunks of the current clip, with the time per step beside it; the bar shows
       the clip.</li>
     <li><span class="btn">Stop</span> asks how: <b>now</b>, or <b>after this chunk</b>, which keeps the
       finished chunks so the next Start on that clip carries on from there.</li>
     <li>While a folder of clips runs, <span class="btn">Stop After Clip</span> lets the current clip finish,
       then stops before the next. Click it again to carry on instead.</li>
-    <li><span class="btn">View Output Folder</span> opens the results, even mid-run.</li>
+    <li>The folder icon (<b>View Output Folder</b>) opens the results, even mid-run. The <span class="btn">…</span> menu
+      has <span class="btn">Encoding Options…</span> and <span class="btn">Restore Finished…</span>.</li>
   </ul>
 
   <div class="careful"><b>Disk space</b><span>While a clip runs, Inpainting saves each finished chunk
@@ -1227,7 +1350,7 @@
      the drive, or the saves fail and you lose the ability to resume.</span></div>
 
   <h3>Encoding Options</h3>
-  <p>The <b>Encoding Options&hellip;</b> button at the right end of the V1 / V2 tabs sets how the files are
+  <p><b>Encoding Options&hellip;</b>, in Progress's <span class="btn">…</span> menu, sets how the files are
     saved, for V1 and V2 alike: <b>10-bit (Main10)</b> writes 10-bit HEVC; <b>Enable DNxHR</b>, off by default,
     writes DNxHR .mov files for an all-DNxHR pipeline; <b>Container</b> picks MP4 or MKV for the other files.
     The <b>8-bit</b> / <b>10-bit</b> presets at its top set the codec side in one click.</p>
@@ -1235,38 +1358,75 @@
   <h3>In Settings</h3>
   <ul>
     <li><b>Use SageAttention 2 (RTX 30 Series and Up)</b>: a faster way to run the AI (<b>Use SageAttention 1
-      (RTX 20 Series)</b> once that's installed, Settings &gt; Studio &gt; Models). The one ending
-      <b>(for V2)</b> is the same for Inpainting V2, and <b>Load / Save V2 Settings</b>
-      keep V2's settings in a file of their own.</li>
+      (RTX 20 Series)</b> once that's installed, Settings &gt; Studio &gt; Models).</li>
+    <li>V1's settings and V2's sit under their own headings, <b>Inpainting V1</b> and <b>Inpainting V2</b>.
+      Inpainting V2's: its own SageAttention switch, <b>Close Holes</b>, <b>Steady Context</b>, the
+      <b>Fewer-Steps LoRA</b> (on by default) and its <b>strength</b>, <b>LCM</b>, and <b>Load / Save V2
+      Settings</b>, which keep V2's settings in a file of their own.</li>
     <li><b>Load / Save Settings</b>,
       <b>Reset to Default</b>, <b>Restore Finished</b> (moves clips back out of <code>finished</code> to run
       them again) and <b>Enable Debugging</b>.</li>
   </ul>
 
-  <h3 id="inp-v2">Inpainting V2 (experimental)</h3>
-  <p>Switch to <span class="btn">V2 (Wan VACE)</span> at the top of the tab. V2 is a <b>much larger
-     model</b> and <b>more demanding on hardware</b>, so expect <b>significantly longer wait times</b>.
-     Measured on a 16 GB RTX 5060 Ti (MMGP streaming, 5 steps, 2 tiles per axis): about <b>10 seconds
-     per frame</b> at 1408x768 per eye, so a 4-second clip takes about a quarter of an hour; 20 steps take
-     about 3.5 times as long.</p>
-  <div class="careful"><b>Problem scenes only</b><span>It isn't practical to attempt a full conversion with
-     all V2 inpainting, even on the biggest cards (an RTX 5090 included). Keep it for problem scenes where V1 simply isn't good enough at any other
-     settings, and use V1 for everything else.</span></div>
-  <p>Its page is simpler: input and output, chunk and overlap, tiles, steps and seed, and a
-     <b>VRAM / Performance</b> panel to fit it to your card. The offload mode starts at <b>MMGP streaming</b>,
-     which runs on a 16 GB card; check it against yours before starting. <b>Torch Compile</b> there makes the chunks faster after a first one that takes
+  <h3 id="inp-v2">Inpainting V2</h3>
+  <p>Switch to <span class="btn">V2</span> on the page's left edge. Inpainting V2 is now up to
+     <b>400% faster</b>: optimized with a LoRA (the <b>Fewer-Steps LoRA</b>) and FP8 / Int8 Math, it produces
+     usable results in just <b>3-5 inference steps</b>. Measured on a 16 GB RTX 5060 Ti (MMGP streaming with
+     FP8 Math, the LoRA at 3 steps, 2 tiles per axis): about <b>5 seconds per frame</b> at 1184x640 per eye.
+     If the LoRA isn't downloaded yet, Start says so and can open the Models page to get it (1.25 GB).</p>
+  <div class="careful"><b>Not a full V1 replacement</b><span>It is still not recommended as a full
+     replacement for V1, but it is worth testing on clips where V1's results are unsatisfactory.</span></div>
+  <p><b>How to get a better result</b> (also behind the ⓘ beside <b>Parameters</b> on V2's page):</p>
+  <ul>
+    <li>Splat holes should not touch the subject's edges at all.</li>
+    <li>V2 usually needs its own Local Color Match, which Merging turns on for V2's clips by itself
+      (<span class="set">Local Color Match</span> in its options).</li>
+    <li>With the Fewer-Steps LoRA, 3 steps can be used for speed. If the fill is too noisy, raise to
+      5 or 6 steps.</li>
+    <li>Offload mode: 8-16 GB cards, <b>MMGP streaming</b>, with 32 GB of system RAM. Tested at 1184x640
+      an eye: 12 GB cards run at the default Tiles 2x2; 8 GB cards need <b>Tiles 3x3</b>, which V2 picks by itself
+      on cards under 12 GB. When the card is short, the last step (decoding the frames) runs in tiles too.
+      20-24 GB cards, <b>FP8 resident</b> (the whole
+      model on the GPU, with the separate StereoCrafter2-FP8 download); 32 GB cards, <b>None</b> (the full
+      model on the GPU, about 28 GB).</li>
+  </ul>
+  <p><b>Parameters</b> is one card: <span class="set">Inference steps</span>, <span class="set">Direction</span>,
+     <span class="set">Frames / chunk</span>, <span class="set">Frames overlap</span>, <span class="set">Tiles / axis</span>
+     (<b>Off</b>, <b>2x2</b> or <b>3x3</b>), <span class="set">Tile overlap</span>, <span class="set">Offload mode</span> and
+     <span class="set">Seed</span>, then its switches. Progress shows what your settings need on this card, and how long the
+     list, or the clip you click, will take. The offload mode starts at <b>MMGP streaming</b>,
+     which runs on a 16 GB card. <b>Torch Compile</b> there makes the chunks faster after a first one that takes
      several minutes longer while it compiles: worth it for a long unattended run. It works with the
      offload modes <b>None</b>, <b>FP8 resident</b> and <b>MMGP streaming</b>; the others run without it.
      With MMGP streaming, <b>FP8 Math</b> does the model's matrix maths in FP8, about twice as fast on RTX 40
      and 50 series cards: on a 16 GB RTX 5060 Ti a clip took about 15% less time, and the fill came out a touch
-     different, too little to see. It and Torch Compile don't go together: ticking one hides the other.
+     different, too little to see. On RTX 20 and 30 cards, which can't do FP8, it's <b>Int8 Math</b> instead (off until you turn it
+     on). It and Torch Compile don't go together: ticking one hides the other.
+     With <b>LightVAE</b> from <b>Settings &gt; Studio &gt; Models</b> (250 MB), V2 turns each chunk into frames
+     with LightVAE Pro instead of Wan's own decoder: about 3&times; faster in a third of the graphics memory, with
+     the same picture.
      (SageAttention for V2 is in <b>Settings</b>.) <b>Upcoming Jobs</b> beside the settings lists the clips a
      Start would run, as V1's does: tick some and <span class="btn">Process Selected</span>, or right-click one
      for <span class="btn">Inpaint This Clip Now</span>, <span class="btn">Move to Finished</span> or, once
      it's done, <span class="btn">Send to Merging</span>.</p>
-  <p>Leave <b>Tiles / axis</b> at 2 on a 16 GB card: at 1, an 81-frame chunk runs out of memory.
+  <p><b>Direction.</b> <b>Reverse</b> fills the clip from its last frame to its first, for a shot where what's behind the subject
+     is easiest to see near the end. The result still plays forwards. To do that for one clip, right-click it and
+     choose <b>Inpaint This Clip in Reverse</b>: it gets a <b>REV</b> badge, and the same menu puts it back.</p>
+  <p><b>Seams between chunks.</b> Each chunk cross-fades into the next over the frames they share. If you can still see a
+     change where they join, try <b>Steady Context</b> (Settings &gt; Inpainting V2): each chunk then treats those shared frames
+     as finished picture and carries on from them.</p>
+  <p><b>Clean Edges LoRA.</b> V2 can draw a thin outline or stray strands of hair along the edge of a fill. This small add-on,
+     trained for Studio, takes most of them out. It has no switch: V2 uses it along with the Fewer-Steps LoRA whenever its
+     file is in the models folder. Get it in <b>Settings &gt; Studio &gt; Models</b> (202 MB); V2 works without it.</p>
+  <p>V2's folders have a chapter list too, as V1's do: pick a chapter and its input is the chapter's
+     <code>lowres</code> splats and its output the chapter's Inpainted folder, and the fields fold away
+     (<span class="btn">Change Folders</span> shows them). It follows the project like the other stages
+     (<a href="part1.html#switch-project">Part 1</a>).</p>
+  <p>Leave <b>Tiles / axis</b> at 2x2 on a 16 GB card: at Off, an 81-frame chunk runs out of memory.
      <b>Tile overlap</b> is 64 by default: about 9% faster than 128, with no visible seam where the
-     tiles meet. More <b>Inference steps</b> cost time in proportion and help little.</p>
+     tiles meet. <b>Inference steps</b> is 3 by default: with the Fewer-Steps LoRA 3 is enough, and it never
+     needs more than 6 (5 or 6 when the fill looks noisy; past that it only adds time). Without the LoRA, off
+     in Settings &gt; Inpainting V2, V2 takes at least 15 steps.</p>
   <p><b>Stopping and crashes</b>: each chunk V2 finishes is kept as it goes (in the output folder's
      <code>_inpaint_resume</code>), so a clip you stop -- or one cut off by a crash -- carries on from its last
      finished chunk at the next Start, and comes out the same as an unbroken run. Only the finished chunks'
@@ -1281,30 +1441,29 @@
      <span class="btn">Download V2 Weights</span>: <b>46.6 GB</b> from Hugging Face -- Wan 2.1 VACE's text encoder,
      VAE and tokenizer (11.9 GB) and StereoCrafter2 (34.7 GB), only the files V2 uses. Windows shows that as about
      43.4 GB. It asks first, showing the sizes and your free space, then downloads in the background with a progress
-  <p>V2's folders have a chapter list too, as V1's do: pick a chapter and its input is the chapter's
-     <code>hires</code> splats and its output the chapter's Inpainted folder, and the fields fold away
-     (<span class="btn">Change Folders</span> shows them). It follows the project like the other stages
-     (<a href="part1.html#switch-project">Part 1</a>).</p>
      bar; <span class="btn">Stop</span> it any time and the next Download carries on where it stopped. With
      <b>FP8 resident</b> picked as the offload mode, <span class="btn">Download FP8 Model</span> fetches its
      pre-quantized StereoCrafter2 (17.4 GB more).</span></div>
   <figure class="shot">
     <div class="frame"><div class="canvas"><img src="shots/18_inp_v2.webp" alt="Inpainting V2"></div></div>
-    <figcaption>Inpainting V2.</figcaption>
+    <figcaption>Inpainting V2, its settings in one card.</figcaption>
   </figure>
 
   <h3>When something isn't right</h3>
   <table class="keys">
-    <tr><td><b>A visible seam where chunks join</b></td><td>Raise <span class="set">Frame Overlap</span>
+    <tr><td><b>A visible seam where chunks join</b></td><td>Raise <span class="set">Frames overlap</span>
       (10 is common).</td></tr>
-    <tr><td><b>Pans come out scrambled</b></td><td>Keep <span class="set">Frames Chunk</span> at 25 or
+    <tr><td><b>Pans come out scrambled</b></td><td>Keep <span class="set">Frames / chunk</span> at 25 or
       below.</td></tr>
-    <tr><td><b>Fills look a different colour</b></td><td>Turn on <span class="set">Enable Color
+    <tr><td><b>Fills look a different colour</b></td><td>Turn on <span class="set">Color
       Transfer</span>.</td></tr>
-    <tr><td><b>Thin lines left at the edge of the fills</b></td><td>Raise <span class="set">Inpaint Dilate
-      Kernel</span> a little.</td></tr>
-    <tr><td><b>Out of memory</b></td><td>Raise <span class="set">Tile Number</span>, set
-      <span class="set">CPU Offload</span> to sequential, or lower <span class="set">Frames Chunk</span>.</td></tr>
+    <tr><td><b>Thin lines left at the edge of the fills</b></td><td>Raise <span class="set">Dilate
+      kernel</span> (Hole mask) a little.</td></tr>
+    <tr><td><b>Out of memory</b></td><td>Set <span class="set">Tiles / axis</span> to 3x3, set
+      <span class="set">CPU Offload</span> to sequential, or lower <span class="set">Frames / chunk</span>. If it's normal memory
+      (RAM) that runs out at the end of a long clip, turn on <span class="set">Skip Hi-Res Blend</span>.</td></tr>
+    <tr><td><b>V2 invents hair, ears or bits of clothing beside someone</b></td><td>Give their holes some
+      <a href="#splat-fix">Fill Reach</a> in Splatting (<b>Track Person</b> is quickest) and inpaint again.</td></tr>
     <tr><td><b>Too slow</b></td><td>Turn on <b>Use SageAttention</b>; tick <b>TensorRT</b> (or, for a long
       run, <b>Torch Compile</b>).</td></tr>
     <tr><td><b>"Failed to save chunk checkpoint"</b> (V2: "Could not keep chunk checkpoint")</td><td>The drive is full. Free some space; the run
@@ -1339,24 +1498,23 @@
 
   <div class="tip"><b>Quick start</b><span>Pick the chapter, check a clip in the preview, choose the
      <span class="set">Output Format</span> your TV or player wants, and press
-     <span class="btn">Start Blending</span>.</span></div>
+     <span class="btn">Start</span>.</span></div>
 
   <figure class="shot">
     <div class="frame"><div class="canvas">
       <img src="shots/19_merge_page.webp" alt="The Merging page with a clip in the preview">
-      <span class="marker" style="left:0.7%;top:6.2%">1</span>
-      <span class="marker" style="left:15.9%;top:13.5%">2</span>
-      <span class="marker" style="left:0.7%;top:23.8%">3</span>
-      <span class="marker" style="left:0.7%;top:52.1%">4</span>
-      <span class="marker" style="left:83.7%;top:37.5%">5</span>
-      <span class="marker" style="left:83.7%;top:13.5%">6</span>
-      <span class="marker" style="left:0.7%;top:66%">7</span>
-      <span class="marker" style="left:83.7%;top:19.6%">8</span>
-      <span class="marker" style="left:39%;top:96.4%">9</span>
+      <span class="marker" style="left:0.9%;top:8.1%">1</span>
+      <span class="marker" style="left:16.3%;top:15.6%">2</span>
+      <span class="marker" style="left:0.9%;top:15.6%">3</span>
+      <span class="marker" style="left:0.9%;top:29.4%">4</span>
+      <span class="marker" style="left:83.9%;top:34%">5</span>
+      <span class="marker" style="left:0.9%;top:33%">6</span>
+      <span class="marker" style="left:83.9%;top:15.8%">7</span>
+      <span class="marker" style="left:26.2%;top:92.8%">8</span>
     </div></div>
     <figcaption><b>1</b> Folders · <b>2</b> the preview · <b>3</b> Mask Processing · <b>4</b> Shadow ·
-      <b>5</b> Upcoming Jobs · <b>6</b> Film Grain · <b>7</b> Current Clip Info · <b>8</b> Options ·
-      <b>9</b> the buttons.</figcaption>
+      <b>5</b> Upcoming Jobs · <b>6</b> Film Grain · <b>7</b> Options ·
+      <b>8</b> Progress and the buttons; it shows the clip, its borders and flip.</figcaption>
   </figure>
 
   <h3><span class="num">1</span> &nbsp;Folders</h3>
@@ -1364,13 +1522,14 @@
      <span class="set">Original Video Folder</span>, <span class="set">Mask Folder</span> and
      <span class="set">Output Folder</span>. So does <span class="btn">Import from Inpainting</span>
      (or <span class="btn">Import from Inpainting V2</span>) with a project open, from one chapter of that
-     project; without a project it fills them from the last run.
+     project; without a project it fills them from the last run. A clip inpainted with both V1 and V2 is merged with V2's fill.
      <span class="btn">Encoding Options…</span> and the <b>8-bit / 10-bit</b> presets set how the finished
      video is saved.</p>
 
   <h3><span class="num">2</span> &nbsp;The preview</h3>
   <p>The same kind of preview as Splatting's: two views, <b>click to flip</b> between them, with the frame
-     slider, play, the full-screen icon in the picture's top-right corner (Full Preview) and the brightness control.
+     slider, play, the full-screen icon in the picture's top-right corner (Full Preview, with
+     <span class="btn">Open Controls</span> for a second monitor, as Splatting's) and the brightness control.
      <span class="set">Preview Scale</span> starts at <b>Fit</b>, as Splatting's does: the picture fills the space it
      has; a percentage, the mouse wheel or a double-click zoom picks a size instead. The views to know:</p>
   <ul>
@@ -1378,8 +1537,9 @@
     <li><b>Processed Mask</b>: where the fills go, after the mask settings below.</li>
     <li><b>Inpainted Right Eye</b>, <b>Warped (Right BG)</b> and <b>Original (Left Eye)</b>: the
       ingredients, to compare.</li>
-    <li>The anaglyph, side-by-side and Wigglegram views, to judge the 3D, and <b>Glasses-Free 3D</b>
-      on an SR 3D monitor, as in Splatting. All of them: <a href="appendices.html#views">Appendix D</a>.</li>
+    <li>The anaglyph, side-by-side and Wigglegram views, to judge the 3D, <b>Glasses-Free 3D</b>
+      on an SR 3D monitor and <b>Meta Quest</b> in the headset, as in Splatting. All of them:
+      <a href="appendices.html#views">Appendix D</a>.</li>
   </ul>
   <p>The preview doesn't show film grain or colour correction; those are only added on export and in the
      Grain Match Preview.</p>
@@ -1420,10 +1580,7 @@
       magnified close-ups and the measured grain of each, so you can tune it by eye.</li>
   </ul>
 
-  <h3><span class="num">7</span> &nbsp;Current Clip Info</h3>
-  <p>The clip, its size and length, and the borders and flip it carries from Splatting.</p>
-
-  <h3><span class="num">8</span> &nbsp;Options</h3>
+  <h3><span class="num">7</span> &nbsp;Options</h3>
   <ul>
     <li><span class="set">Output Format</span>: the kind of 3D video to make.
       <ul>
@@ -1434,13 +1591,18 @@
       </ul></li>
     <li><span class="set">Enable Color Transfer</span>: matches the fills' colours to the original. Leave it
       on.</li>
-    <li><span class="set">Pad to 16:9</span>: adds black bars above and below so wide movies are a standard
+    <li><span class="set">Local Color Match</span>: shown when the list has clips from Inpainting V2, whose fills drift in colour more
+      than V1's. It matches each fill to the picture right around it. On from the start.</li>
+    <li><span class="set">Pad to 16:9</span>: adds black bars above and below each eye so wide movies are a standard
       TV shape, which some 3D players need.</li>
     <li><span class="set">Add Borders</span>: applies the edge borders each clip got in Splatting.</li>
     <li><span class="set">Resume</span>: finished clips move into <code>finished</code>, so a stopped batch
       carries on with the rest.</li>
     <li><span class="set">Split L/R</span>: also saves each Full SBS video as separate left and right files;
       <span class="set">Delete SBS Videos</span> then keeps only those.</li>
+    <li><span class="set">Copy Left Eye</span>, with Split L/R: the left file is your original clip, copied as it is, so it loses nothing
+      and is quicker. Studio encodes it as usual for a clip where that wouldn't match: flipped, with a left border, a Frame
+      Break or an object put back, in HDR, or a different size or length. Not with DNxHR.</li>
     <li><span class="set">Use GPU for Mask Processing</span> is faster, but it blends a whole chunk of
       full-size frames on the graphics card at once, and keeps that memory for the rest of the batch: at
       a large <span class="set">Batch Chunk Size</span> it can fill a 16 GB card, even while the card is
@@ -1496,22 +1658,26 @@
      isn't there, the section says so in yellow: the object then uses Parallax, and Convergence and Disparity
      do nothing until Splatting's Depth Maps points at it.</p>
 
-  <h3><span class="num">9</span> &nbsp;The buttons</h3>
+  <h3><span class="num">8</span> &nbsp;Progress and the buttons</h3>
   <ul>
-    <li><span class="btn">Start Blending</span> merges every clip in the folders.</li>
+    <li>One row, as Splatting's: the ring is the batch, the bar the part of the clip being done, with the time left for the clip
+      and for the whole batch.</li>
+    <li><span class="btn">Start</span> merges every clip in the folders. While Inpainting runs it is
+      <span class="btn">Queue after Inpainting</span> instead: see <a href="#queue-next">Queue the next stage</a>.</li>
+    <li><span class="btn">Stop</span> stops once the piece being worked on is finished.</li>
+    <li>The <span class="btn">…</span> menu has the next four:</li>
     <li><span class="btn">Process Current Clip</span> merges only the clip in the preview, to test your
       settings first.</li>
-    <li><span class="btn">Stop</span> stops once the piece being worked on is finished.</li>
     <li><span class="btn">Move to Finish</span> moves the clip in the preview into <code>finished</code> and
       goes to the next.</li>
     <li><span class="btn">Fill Edges</span> opens <b>Extra &gt; Edge Fill</b> on this stage's folders, to refill the strip a deep 3D shift leaves at the frame's edge --
-      see <a href="#fill-edges">11</a>.</li>
+      see <a href="#fill-edges">10</a>.</li>
     <li><span class="btn">Merge All to One Video</span> puts the whole movie back together -- see
-      <a href="#merge-all">10</a>.</li>
-    <li><span class="btn">View Output Folder</span> opens the finished videos.</li>
+      <a href="#merge-all">9</a>.</li>
+    <li>The folder icon (<span class="btn">View Output Folder</span>) opens the finished videos.</li>
   </ul>
 
-  <h3 id="merge-all"><span class="num">10</span> &nbsp;Merge All: the whole movie</h3>
+  <h3 id="merge-all"><span class="num">9</span> &nbsp;Merge All: the whole movie</h3>
   <p>Once the scenes are merged, <span class="btn">Merge All to One Video</span> joins them into one video:
      every chapter in order, and every scene in the order it plays. The scenes are the clips Scene Cut made,
      found in each chapter of the Source folder; each one's merged output is looked for in that chapter of
@@ -1542,11 +1708,11 @@
      ProRes) the scenes are joined as they are, which is quickest. Mixed formats or H.264 / H.265 clips are
      decoded scene by scene first: slower, but the result is the same.</span></div>
 
-  <h3 id="fill-edges"><span class="num">11</span> &nbsp;Edge Fill: the strip at the frame's edge</h3>
+  <h3 id="fill-edges"><span class="num">10</span> &nbsp;Edge Fill: the strip at the frame's edge</h3>
   <p>With a lot of depth, the 3D shift uncovers a strip at the frame's edge that nothing in the picture can
      fill -- usually on the right eye's left side. Inpainting guesses it from a thin margin, and the guess
      shows as a dark bar or the edge smeared across. <b>Extra &gt; Edge Fill</b> refills that strip with ROSE,
-     on merged clips. Merging's <span class="btn">Fill Edges</span> button opens it on Merging's
+     on merged clips. <span class="btn">Fill Edges</span> in Merging's <span class="btn">…</span> menu opens it on Merging's
      <span class="set">Output Folder</span> and <span class="set">Mask Folder</span>.</p>
   <div class="tip"><b>What it suits</b><span>Edge Fill does best on simple backgrounds with little movement.
      Walls, sky and plain objects -- a house, a bench, a cabinet -- carry on into the strip well. It can't
@@ -1555,7 +1721,7 @@
      picture back, text and all.</span></div>
   <figure class="shot">
     <div class="frame"><div class="canvas"><img src="shots/37_edge_fill.webp" alt="The Edge Fill page with five clips"></div></div>
-    <figcaption>Edge Fill on five merged clips from one chapter. Each still is the right eye at the frame where its strip is widest, with a red line where the strip ends and its width under it -- 26 or 27 px here, at the right eye's left edge. Two clips have no strip there, so only three are ticked; <span class="btn">Fill 3 Clips</span> refills them with ROSE.</figcaption>
+    <figcaption>Edge Fill on five merged clips from one chapter. Each still is the right eye at the frame where its strip is widest, with a red line where the strip ends and its width under it -- 26 or 27 px here, at the right eye's left edge. Two clips have no strip there, so only three are ticked; <span class="btn">Fill 3 Clips</span> refills them.</figcaption>
   </figure>
   <ul>
     <li>On the left: <span class="set">Merged Folder</span>, the merged clips (Full SBS, or <code>_L</code> /
@@ -1590,6 +1756,13 @@
       settings. A clip's right-click menu can also <b>Create / Update Sidecar</b>, <b>Load Sidecar Settings</b>
       onto the page, or <b>Remove Sidecar</b>. They're kept in <code>.edge_fill_sidecars.json</code> beside the
       merged clips; the folders and Right Edge Too always come from the page.</li>
+    <li><b>Draw Fill Line...</b>, in a clip's right-click menu, lets you say how far in the fill reaches, in
+      place of the strip its splat measured. Pick a frame, then click to put a point: one point is a straight
+      line down the whole frame, and more bend it. Drag a point to move it, right-click it to take it away.
+      <span class="btn">Left Edge</span> / <span class="btn">Right Edge</span> is the side it fills from, and
+      <b>Cut</b> says how many pixels wide the piece is. <span class="btn">Save Line</span> keeps it for that
+      clip, on every frame. A clip with a line needs no splat. <b>Edit Fill Line...</b> opens it again, and
+      <b>Remove Fill Line</b> goes back to the measured strip.</li>
     <li>A filled clip's right-click also has <b>Play Original Right Eye</b>: its file from before the fill,
       kept in <code>edge_fill_originals</code>, in your default player, to compare with
       <b>Play Right Eye Blend</b>.</li>
@@ -1604,17 +1777,29 @@
       tested against <b>ROSE</b>, the one Edge Fill began with, on eight shots with their real edge hidden: its fill
       met the picture beside it more closely on all eight and flickered less on seven -- the most on pans --
       in about 2.6&times; less time. It has its own <span class="set">Steps</span>, 6 (the default) or 12, and
-      blanks the strip itself, so <span class="set">Pre-fill</span> is only shown for ROSE. It needs
+      blanks the strip itself, so <span class="set">Pre-fill</span> is only shown for ROSE. With <b>LightVAE</b>
+      from Models it turns each window into frames about 2.5&times; faster, with the same picture;
+      <span class="set">LightVAE Lite</span> is faster still but lower quality (a softer fill). It needs
       <b>MiniMax-Remover</b> (2.6 GB) from <b>Settings &gt; Studio &gt; Models</b>; its weights are for
-      non-commercial use only.</li>
+      non-commercial use only. <b>Inpainting V2</b> is StereoCrafter2's own inpainter, run as on its page, and
+      is shown a wider piece of the frame than the other two. It is the slowest of the three and needs the most
+      RAM: about 13 GB for its model while it runs. It needs Inpainting V2's models, from its page.</li>
     <li><span class="set">Steps</span> is how many steps ROSE takes -- type any number. 6 looks the same as
       50 on an edge strip; fewer is quicker but softens fine detail.</li>
-    <li><span class="set">Resolution</span> is how big ROSE works the edge: <b>560</b> keeps more texture (a
-      wall's ridges, grain) and is quicker; <b>784</b> carries lines that run into the edge -- a roofline, a
-      railing -- on straighter, a little softer and about twice as long. <b>Native</b> works the edge at the clip's
-      own size, in overlapping tiles near ROSE's own size faded into each other: the sharpest and closest to the real
-      picture (a wall's ridges and rivets, straight lines), about 2&ndash;2.5&times; 560's time. With 784 and Native the
-      fill's colour is matched to the picture beside the strip (ROSE drifts a few levels at those sizes).</li>
+    <li><span class="set">Resolution</span> is how big the Inpainter works the edge. <b>560</b> and <b>784</b>
+      shrink the frame to that height; <b>Native</b> keeps the clip's own size and works it in overlapping tiles 560
+      rows tall, one after another, faded into each other (two on a 1038-tall clip). On a 1038-tall clip each pass is (width &times; height):
+      <table class="keys">
+        <tr><td></td><td><b>560</b></td><td><b>784</b></td><td><b>Native</b> (per tile)</td></tr>
+        <tr><td>ROSE, MiniMax-Remover</td><td>272&times;560</td><td>384&times;784</td><td>512&times;560</td></tr>
+        <tr><td>Inpainting V2</td><td>560&times;560</td><td>784&times;784</td><td>1040&times;560</td></tr>
+      </table>
+      Tested with ROSE: 560 keeps more texture (a wall's ridges, grain) and is quickest; 784 carries lines that run
+      into the edge -- a roofline, a railing -- on straighter, a little softer and about twice as long; Native is the
+      sharpest and closest to the real picture (a wall's ridges and rivets, straight lines), about 2&ndash;2.5&times;
+      560's time. With 784 and Native the fill's colour is matched to the picture beside the strip (ROSE drifts a few
+      levels at those sizes). A smaller pass needs less graphics memory, and 560's is about half the others'.
+      Inpainting V2's model takes about 13 GB of RAM at every Resolution, so a lower one doesn't change that.</li>
     <li><span class="set">Pre-fill</span> is what ROSE starts from in the strip: it sees what is under its
       mask, and that steers its fill. <b>Blur</b> (the default) puts a wide blur of the picture beside the strip
       there, so ROSE invents what's behind it. <b>Stretched</b> copies the last column before the strip across
@@ -1623,13 +1808,13 @@
     <li><span class="set">Right Edge Too</span>: Splatting leaves the strip on the right eye's left edge, so by
       default that is the only edge Edge Fill measures and fills. Tick it to look at the right eye's right edge
       as well, for a clip whose strip really is on that side; the clips are measured again when you change it.</li>
-    <li><span class="set">Copy From Other Frames</span> (on by default) runs before ROSE: when the camera pans
+    <li><span class="set">Copy From Other Frames</span> (on by default) runs before the Inpainter: when the camera pans
       or the subject moves, the frames before or after often show what the strip hides, and the real picture
-      is copied in from them -- signs, text and edges come back as they were rather than invented. ROSE then
-      paints only what no frame shows. A copy is kept only when the motion checks out both ways, several frames
+      is copied in from them -- signs, text and edges come back as they were rather than invented. The Inpainter
+      then paints only what no frame shows. A copy is kept only when the motion checks out both ways, several frames
       are averaged so the strip doesn't flicker, and a still shot is recognised in a few seconds and left to
-      ROSE. It adds about half a second a frame and needs <b>AllTracker</b> (66 MB) or <b>SEA-RAFT</b> (79 MB)
-      from <b>Settings &gt; Studio &gt; Models</b>; without either, ROSE fills the whole strip as before.</li>
+      the Inpainter. It adds about half a second a frame, and uses <b>AllTracker</b> or
+      <b>SEA-RAFT</b>; both come with Studio.</li>
     <li><span class="set">Depth Aware</span> (on by default) leaves what is nearer than the background alone. A
       person or object passing over the frame's edge is real picture there, because Splatting moved it over the
       edge, so the fill, its fade and the copies from other frames stop at it instead of painting over it (a name
@@ -1637,12 +1822,16 @@
       <span class="set">Depth Maps Folder</span> (left empty, Splatting's Input Depth Maps; picking a chapter fills
       it in), moved into the right eye as Splatting moved the picture -- it is steady from frame to frame. A clip
       with no map, or a map that doesn't line up with its two eyes, has its depth measured from the eyes instead,
-      which can flicker at a subject's outline. It adds a few seconds a clip.</li>
+      which can flicker at a subject's outline. It adds a few seconds a clip.
+      <span class="set">Edge Blur</span> (4 px by default, 0-12) fades the fill in beside what is near, so where a
+      subject crosses the strip the fill meets it softly rather than at a hard cut-out edge, and a cut-out that
+      falls a little short still keeps all of the subject. The fade is on the background's side -- the subject is
+      never filled over. 0 keeps the hard edge; higher keeps more of the picture around the subject.</li>
     <li><span class="set">Copy With</span> picks which finds the real picture. <b>AllTracker</b> (the default)
       follows every pixel of the frames that show it into the strip; tested on eight pans with the edge hidden,
       it came out sharper on seven and flickered less, and it doesn't copy across a cut. It needs about 6 GB
-      of graphics memory. <b>SEA-RAFT</b> borrows the motion beside the strip and needs about 1 GB. When the
-      one picked isn't downloaded, the other is used. Either way, what was copied for a clip is kept in memory
+      of graphics memory. <b>SEA-RAFT</b> borrows the motion beside the strip and needs about 1 GB.
+      Either way, what was copied for a clip is kept in memory
       while Studio is open: filling the same clip again (another Inpainter, Steps or Resolution) skips this step.
       Changing the clip, its strip or Depth Aware copies afresh; closing Studio forgets it all.</li>
     <li><span class="set">Match Grain</span> gives the fill the film grain of the picture beside it, so the
@@ -1710,6 +1899,8 @@
   addEventListener("scroll", f, { passive: true }); f();
   b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
 })();</script>
+<script src="manual.js"></script>
+<script src="glass.js"></script>
 <script src="search_index.js"></script>
 <script src="search.js"></script>
 </body>

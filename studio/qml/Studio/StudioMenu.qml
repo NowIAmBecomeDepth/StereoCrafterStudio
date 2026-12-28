@@ -10,13 +10,8 @@ Menu {
     padding: 5
     transformOrigin: Popup.TopRight
 
-    enter: Transition {
-        ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(140) }
-            NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: Theme.dur(240); easing.type: Easing.OutCubic }
-        }
-    }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(100) } }
+    enter: PopIn {}
+    exit: PopOut {}
 
     background: Rectangle {
         PopupGrain { radius: 10 }   // the window's film grain
@@ -56,8 +51,8 @@ Menu {
                 id: label
                 x: 24
                 anchors.verticalCenter: parent.verticalCenter
-                text: mi.text
-                color: mi.enabled ? Theme.fg : Theme.fgFaint
+                text: Tr.t(mi.text)
+                color: mi.enabled ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
             }

@@ -44,7 +44,8 @@ class MergeListTests(unittest.TestCase):
     def test_the_same_clips_and_badges(self):
         import studio.clip_queue as Q
         clips = Q.merge_clips(self.values)
-        self.assertEqual([Path(c).name.split("_1080")[0] for c in clips], ["Beside", "Shot[1]", "a_b"])
+        # number order, case-blind (clip_queue._by_number; user, 2026-10-29: every stage's list as DepthCrafter's)
+        self.assertEqual([Path(c).name.split("_1080")[0] for c in clips], ["a_b", "Beside", "Shot[1]"])
         fx = Q.merge_fx(self.values, clips)
         self.assertEqual([f[3] for f in fx], [True, True, True])
         lone = str(self.d / "inp" / "Lone_1080_inpainted_right_eye.mp4")
@@ -85,8 +86,12 @@ class FolderPickerTests(unittest.TestCase):
 
     def test_the_picker_asks_has_dirs(self):
         qml = (Path(__file__).resolve().parents[1] / "qml/Studio/FolderPicker.qml").read_text(encoding="utf-8")
-        self.assertIn("!Folders.hasDirs(leaf)", qml)
+        # the Explorer-style picker (2026-10-31) never lists a folder just to know whether it has subfolders:
+        # a row's arrow comes from the count Folders.dirs gives with its parent's listing, and the one
+        # Folders.dirs call is opening a folder in the tree
         self.assertNotIn("Folders.dirs(leaf).length === 0", qml)
+        self.assertEqual(qml.count("Folders.dirs("), 1)
+        self.assertIn("kids: kids[j].dirs > 0", qml)
 
 
 class UpdaterBranchTest(unittest.TestCase):

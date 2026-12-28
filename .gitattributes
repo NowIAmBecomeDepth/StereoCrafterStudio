@@ -1,0 +1,5 @@
+# Line endings: the repo stores LF, Windows checkouts get CRLF (core.autocrlf), so git
+# ignores LF vs CRLF in every text file. Batch files keep CRLF: cmd.exe misreads LF ones.
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf

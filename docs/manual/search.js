@@ -12,10 +12,11 @@
   "use strict";
   var bar = document.querySelector(".caption");
   if (!bar) return;
+  function say(s) { return (window.MANUAL_TEXT || {})[s] || s; }   // the page's language (translate.py)
   var offline = !!document.querySelector(".manual-page");
 
   // ---- the sections ---------------------------------------------------------------------
-  function words(s) { return (s || "").toLowerCase().replace(/[^\wÀ-ɏ]+/g, " ").trim(); }
+  function words(s) { return (s || "").toLowerCase().replace(/[^\p{L}\p{N}_]+/gu, " ").trim(); }
 
   function fromPage() {
     // the offline copy: each heading starts a section; it runs to the next heading
@@ -62,7 +63,7 @@
     '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" ' +
     'stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" stroke="currentColor" stroke-width="2" ' +
     'stroke-linecap="round"/></svg>' +
-    '<input type="search" placeholder="Search the manual" aria-label="Search the manual" autocomplete="off" ' +
+    '<input type="search" placeholder="' + say("Search the manual") + '" aria-label="' + say("Search the manual") + '" autocomplete="off" ' +
     'spellcheck="false"><kbd class="search-key">/</kbd>' +
     '<div class="search-results" role="listbox" hidden></div>';
   bar.appendChild(box);
@@ -114,7 +115,7 @@
       .slice(0, 12);
     active = shown.length ? 0 : -1;
     if (!shown.length) {
-      list.innerHTML = '<div class="search-none">Nothing found for “' + esc(input.value.trim()) + '”</div>';
+      list.innerHTML = '<div class="search-none">' + say("Nothing found for") + ' “' + esc(input.value.trim()) + '”</div>';
     } else {
       list.innerHTML = shown.map(function (r, i) {
         return '<a class="search-hit" role="option" href="' + esc(r.s.href) + '" data-i="' + i + '">' +

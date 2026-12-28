@@ -187,6 +187,9 @@ class BlendController(QObject):
         self._chapter_applying = False
         shell.projectChanged.connect(self.refreshChapters)
         project_memory.attach(self, OWNER, shell, [k for _r, k in self._CHAPTER_FIELDS])
+        self._marker_own = None             # on a marker colour: its chapters' clips' own settings
+        from studio import marker_mode
+        marker_mode.attach(self, OWNER)      # Resolve marker colours (2026-12-05): no list of its own; rescan
         self.refreshChapters()
 
     # ---- settings --------------------------------------------------------------------------------------
@@ -363,7 +366,8 @@ class BlendController(QObject):
 
     @Slot()
     def refreshChapters(self) -> None:
-        self._chapters = self._shell.listChapters()
+        from studio import marker_mode
+        self._chapters = marker_mode.stage_entries(self._shell)      # Resolve's marker colours first (2026-12-05)
         saved = self._shell.stageChapter(OWNER)
         nums = {c["num"] for c in self._chapters}
         self._chapter_num = saved.get("num", -1) if saved.get("num") in nums else -1
@@ -373,6 +377,9 @@ class BlendController(QObject):
 
     @Slot(int)
     def pickChapter(self, num: int) -> None:
+        from studio import marker_mode
+        if marker_mode.pick(self, OWNER, num):      # a Resolve marker colour (2026-12-05)
+            return
         if num < 0:
             self._chapter_num = -1
             self._chapter_expected = {}
@@ -412,11 +419,28 @@ class BlendController(QObject):
     @Slot()
     def rescan(self) -> None:
         from core import depthblend as B
+        from studio import marker_mode
+        kinds = (str(self._map.value("output_suffix") or "_depth"), str(self._map.value("other") or "VDA"),
+                 str(self._map.value("first") or "DepthCrafter"))
+        groups = marker_mode.groups(self, OWNER)
+        self._marker_own = None
         try:
-            self._pairs = B.pairs(str(self._map.value("depth_folder") or ""),
-                                  str(self._map.value("output_suffix") or "_depth"),
-                                  str(self._map.value("other") or "VDA"),
-                                  str(self._map.value("first") or "DepthCrafter"))
+            if groups is None:
+                self._pairs = B.pairs(str(self._map.value("depth_folder") or ""), *kinds)
+            else:
+                # a marker colour (2026-12-05): its clips from every chapter's depth folder; each blend is written
+                # beside its own maps (the pair's "out"), so in its own chapter
+                from core.resolve.markers import clip_stem
+                pairs, own = [], {}
+                for g in groups:
+                    # a colour matched by name ("values" {}): the folder the stage has
+                    folder = str(g["values"].get("depth_folder") or self._map.value("depth_folder") or "")
+                    if not folder:
+                        continue
+                    pairs += [dict(p, chapter=g["name"]) for p in B.pairs(folder, *kinds)
+                              if clip_stem(p["clip"]) in g["stems"]]
+                    own.update(S.load_clip_settings(folder))
+                self._pairs, self._marker_own = pairs, own
         except Exception:
             logger.debug("Could not list the clips to blend", exc_info=True)
             self._pairs = []
@@ -596,8 +620,11 @@ class BlendController(QObject):
             return
         opts = S.snapshot(self._global)       # the shared settings; a clip's own over them in the runner
         runner = R.BlendRunner(opts, _QtHooks(self), self._stop, self._stop_now, self._stats,
-                               per_clip={c: dict(v) for c, v in self._own.items()})
+                               per_clip={c: dict(v) for c, v in
+                                         (self._own if self._marker_own is None else self._marker_own).items()})
         self._runner = runner
+        from studio.stage_queue import note_clips     # what a stage queued behind this job takes (2026-12-28)
+        note_clips(self, [p["clip"] + ".mp4" for p in pairs])
         self._stop.clear()
         self._stop_now.clear()
         self._busy = True

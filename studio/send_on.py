@@ -94,14 +94,83 @@ def splat_base(path: str) -> str:
     return with_dim[: with_dim.rfind("_")] if "_" in with_dim else with_dim
 
 
-def inpainted_of(path: str, values: Dict) -> str:
+def inpainted_of(path: str, values: Dict, v2_only: bool = False, v1_only: bool = False) -> str:
     """The newest inpainted clip made from the splat `path` in Inpainting's (or V2's) output folder -- or a
-    finished level under it -- "" when there's none (a run writes .part first, so a clip mid-run isn't one)."""
+    finished level under it -- "" when there's none (a run writes .part first, so a clip mid-run isn't one).
+    `v2_only`: Inpainting V2's own (".v2" in its name), never a V1 inpaint beside it (user, 2026-11-25);
+    `v1_only`: the other way round (Inpainting's still plays its own result, 2026-11-30)."""
+    from core.common.clip_names import is_v2_inpaint
     base = splat_base(path)
     out = _folder((values or {}).get("output_folder"))
     if not base or not out:
         return ""
-    return _newest([p for d in _chain(out) for p in _videos(d) if merge_core_name(p) == base])
+    return _newest([p for d in _chain(out) for p in _videos(d)
+                    if merge_core_name(p) == base and (not v2_only or is_v2_inpaint(p))
+                    and (not v1_only or not is_v2_inpaint(p))])
+
+
+def splats_of(name: str, values: Dict) -> tuple:
+    """(Lo-Res, Hi-Res) splat of the clip `name` in Splatting's output folder (each "" when not there): its
+    lowres/ and hires/ folders, an M2S warp's m2s/lowres and m2s/hires (2026-10-30), else the folder itself."""
+    stem = os.path.splitext(os.path.basename(name or ""))[0]
+    out = _folder((values or {}).get("output_splatted"))
+    if not stem or not out:
+        return "", ""
+    low = made_from(os.path.join(out, "lowres"), stem, "_splatted")
+    hi = made_from(os.path.join(out, "hires"), stem, "_splatted")
+    if not (low or hi):
+        low = made_from(os.path.join(out, "m2s", "lowres"), stem, "_splatted")
+        hi = made_from(os.path.join(out, "m2s", "hires"), stem, "_splatted")
+    if not (low or hi):
+        low = made_from(out, stem, "_splatted")
+    return low, hi
+
+
+def stage_result(kind: str, path: str, values: Dict) -> str:
+    """What the stage `kind` has made from its list's row `path` -- "" until it's there (user, 2026-11-30: each
+    list's still plays the stage's input before the clip's job, its result after):
+        depthcrafter (DVD, VDA too)  the source clip    -> its depth map (<clip><suffix>, "_depth")
+        splatting                    the source clip    -> its Lo-Res splat (the Hi-Res one when only that)
+        inpainting / inpainting_v2   the Lo-Res splat   -> that stage's own inpaint
+        merging                      the inpainted clip -> its merge (<clip>_<width>_merged_...)"""
+    values = dict(values or {})
+    try:
+        if kind == "depthcrafter":
+            src = find_clip(path)
+            if not src:
+                return ""
+            stem = os.path.basename(src) if os.path.isdir(src) else os.path.splitext(os.path.basename(src))[0]
+            # <clip><suffix>.<ext> exactly (DVD / VDA let the suffix be set), else DepthCrafter's own names
+            suffix = str(values.get("merge_output_suffix_var") or values.get("output_suffix") or "_depth")
+            out = _folder(values.get("output_dir"))
+            exact = (stem + suffix).lower()
+            depth = _newest([p for d in _chain(out) for p in _videos(d)
+                             if os.path.splitext(os.path.basename(p))[0].lower() == exact]) if out else ""
+            depth = depth or made_from(out, stem, "_depth")
+            return "" if not depth or os.path.normcase(os.path.abspath(depth)) == os.path.normcase(
+                os.path.abspath(src)) else depth
+        if kind == "splatting":
+            low, hi = splats_of(path, values)
+            return low or hi
+        if kind in ("inpainting", "inpainting_v2"):
+            return inpainted_of(path, values, v2_only=kind == "inpainting_v2", v1_only=kind == "inpainting")
+        if kind == "merging":
+            core = merge_core_name(path)
+            return made_from(_folder(values.get("output_folder")), core, "_merged") if core else ""
+    except Exception:
+        return ""
+    return ""
+
+
+def v2_made(paths: List[str], values: Dict) -> List[bool]:
+    """Per splat in `paths`: Inpainting V2 has made its inpaint already (a ".v2" clip of it in V2's output folder
+    or a finished level under it), in this session or any before (user, 2026-11-25: its row green). The folder
+    is listed once, not once a clip."""
+    from core.common.clip_names import is_v2_inpaint
+    out = _folder((values or {}).get("output_folder"))
+    made = {merge_core_name(p).lower() for d in (_chain(out) if out else []) for p in _videos(d)
+            if is_v2_inpaint(p) and merge_core_name(p)}
+    return [bool(made) and splat_base(p).lower() in made for p in paths]
 
 
 def plan(kind: str, path: str, values: Dict, chapter: Optional[Dict] = None) -> Dict:
@@ -131,18 +200,9 @@ def plan(kind: str, path: str, values: Dict, chapter: Optional[Dict] = None) -> 
         return {"stage": target, "fields": fields, "clip": name, "input": depth}
 
     if kind == "splatting":
-        stem = os.path.splitext(name)[0]
-        out = _folder(values.get("output_splatted"))
-        if not out:
+        if not _folder(values.get("output_splatted")):
             return {"error": "Splatting has no output folder set."}
-        low = made_from(os.path.join(out, "lowres"), stem, "_splatted")
-        hires_dir = os.path.join(out, "hires")
-        hi = made_from(hires_dir, stem, "_splatted")
-        if not (low or hi):         # an M2S warp's splats: m2s/lowres and m2s/hires (2026-10-30)
-            low = made_from(os.path.join(out, "m2s", "lowres"), stem, "_splatted")
-            hi = made_from(os.path.join(out, "m2s", "hires"), stem, "_splatted")
-        if not (low or hi):
-            low = made_from(out, stem, "_splatted")
+        low, hi = splats_of(name, values)
         if not (low or hi):
             return {"error": f"No splat of {name} in Splatting's output folder."}
         fields = {"input_folder": low or hi}

@@ -184,7 +184,8 @@ class OldSidecarTests(unittest.TestCase):
             with open(os.path.join(tmp, f"clip_depth{ps.sidecar_ext}"), "w", encoding="utf-8") as f:
                 json.dump(sidecar, f)
         fake = SimpleNamespace(sidecar_manager=SidecarConfigManager(),
-                               _resolve_depth_path=lambda *a: os.path.join(tmp, "clip_depth.mp4"))
+                               _resolve_depth_path=lambda *a: os.path.join(tmp, "clip_depth.mp4"),
+                               logger=__import__("logging").getLogger("test_pop_out"))
         res = BatchProcessor._get_video_specific_settings(fake, os.path.join(tmp, "clip.mp4"), ps, single)
         return (res["pop_amount"], res["submask_grow"], res["submask_soften"], res["submask_clean"])
 

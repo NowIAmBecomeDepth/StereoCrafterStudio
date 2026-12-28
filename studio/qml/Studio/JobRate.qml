@@ -14,27 +14,27 @@ Column {
 
     Text {
         objectName: "jobRateText"
-        text: rate.value > 0 ? (rate.value >= 1 ? rate.value.toFixed(2) : (1 / rate.value).toFixed(2)) : "—"
-        color: rate.value > 0 ? Theme.fg : Theme.fgFaint
-        font.family: Theme.bodyFont
+        text: Tr.t(rate.value > 0 ? (rate.value >= 1 ? rate.value.toFixed(2) : (1 / rate.value).toFixed(2)) : "—")
+        color: rate.value > 0 ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+        font.family: Theme.progressFont
         font.pixelSize: 18
         font.weight: Font.DemiBold
         font.features: { "tnum": 1 }
     }
     Text {
         objectName: "jobRateUnit"
-        text: rate.value > 0 && rate.value < 1 ? "it/sec" : "sec/it"
-        color: Theme.fgMuted
-        font.family: Theme.bodyFont
+        text: Tr.t(rate.value > 0 && rate.value < 1 ? "it/sec" : "sec/it")
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+        font.family: Theme.progressFont
         font.pixelSize: 10
     }
     // the iteration counter: the step bar's own n / m
     Text {
         objectName: "jobIterText"
         topPadding: 4
-        text: rate.mine && JobStats.steps > 0 ? "Inference Step " + JobStats.step + " / " + JobStats.steps : "Inference Step —"
-        color: rate.mine && JobStats.steps > 0 ? Theme.fg : Theme.fgFaint
-        font.family: Theme.bodyFont
+        text: Tr.t(rate.mine && JobStats.steps > 0 ? "Inference Step " + JobStats.step + " / " + JobStats.steps : "Inference Step —")
+        color: rate.mine && JobStats.steps > 0 ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+        font.family: Theme.progressFont
         font.pixelSize: 11
         font.features: { "tnum": 1 }
     }
@@ -42,9 +42,9 @@ Column {
     Text {
         objectName: "jobRangeText"
         visible: rate.mine && JobStats.rangeTo > 0
-        text: visible ? "Frames " + JobStats.rangeFrom + "–" + JobStats.rangeTo : ""
-        color: Theme.fgMuted
-        font.family: Theme.bodyFont
+        text: Tr.t(visible ? "Frames " + JobStats.rangeFrom + "–" + JobStats.rangeTo : "")
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+        font.family: Theme.progressFont
         font.pixelSize: 11
         font.features: { "tnum": 1 }
     }

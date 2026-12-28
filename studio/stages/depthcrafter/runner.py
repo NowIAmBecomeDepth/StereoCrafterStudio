@@ -345,7 +345,7 @@ class DepthCrafterRunner:
                 offload = o["cpu_offload"] if o["cpu_offload"] in ("model", "sequential") else "none"
                 enable_tensorrt(demo.pipe, int(o["window_size"]), o["use_sageattention_var"], offload,
                                 kind=DepthCrafterTensorRT, logger=_logger, stage="DepthCrafter",
-                                trt_unet=bool(o.get("use_tensorrt_unet_var")))
+                                trt_unet=True)      # the UNet with it (user, 2026-12-21)
             self._capped = self._cap_vram(True)
         except Exception as e:
             _logger.exception(f"CRITICAL: Failed to initialize DepthCrafterDemo: {e}")

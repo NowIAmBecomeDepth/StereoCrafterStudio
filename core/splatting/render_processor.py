@@ -36,6 +36,7 @@ from .depth_processing import process_depth_batch, normalize_and_gamma_depth
 from .depth_gpu import normalize_and_gamma_depth_gpu
 from core.common import frame_break
 from core.common import dilate_regions as _dilreg
+from core.common import fill_reach as _fill_reach
 from core.common.keyframes import KeyframeTrack
 
 logger = logging.getLogger(__name__)
@@ -296,6 +297,7 @@ class RenderProcessor:
         subtitle_mask_clean: float = 0.0,
         subtitle_mask_conv: float = 0.0,
         dilate_regions: Optional[dict] = None,
+        fill_reach: Optional[dict] = None,
         rain: Optional[dict] = None,
         frame_break_bars: float = 0.0,
         frame_break_thresh: float = 1.0,
@@ -368,6 +370,13 @@ class RenderProcessor:
             )
         else:
             _dilate_regions = None
+        # Fill Reach (user, 2026-11-23; core/common/fill_reach.py): chosen holes' masks reach further on their
+        # background side, parsed once per clip
+        _reach = _fill_reach.FillReach.from_dict(fill_reach).start_carry()   # batch after batch: the edge carries on
+        if _reach.is_empty():
+            _reach = None
+        else:
+            logger.info(f"[FILL REACH] {len(_reach.keyframes)} keyframe(s) of boxes.")
 
         logger.debug("==> Initializing ForwardWarpStereo module")
         stereo_projector = ForwardWarpStereo(occlu_map=True).cuda()
@@ -672,6 +681,7 @@ class RenderProcessor:
                 )
 
             pipe_writer = None      # O1: ffmpeg_process's writer thread, made on the first batch
+            grid_shifts = []        # a _splatted2's convergence shift a frame, for M2S (core.common.grid_shift)
             from core.splatting.rain import RainSettings
             _rain_settings = RainSettings.from_values(**rain) if rain else None
             _rain_ext = None
@@ -1084,6 +1094,8 @@ class RenderProcessor:
                     rain_pop=_rain_settings.pop if _rain_settings is not None else 0.0,
                     # steady Pop: the scene's, not the batch's nearest drop (bug sweep A4)
                     rain_pop_peak=_rain_ext.pop_peak() if _rain_ext is not None else None,
+                    fill_reach=_reach,
+                    frame_indices=batch_indices,
                 )
 
                 # 5. Handle results (diag tests or FFmpeg write)
@@ -1103,6 +1115,10 @@ class RenderProcessor:
                         pipe_writer = _PipeWriter(ffmpeg_process)
                     for grid_frame in _grid_frames_gpu(batch_processed_frames, layout):
                         pipe_writer.put(grid_frame)
+                    if layout == "2panel":
+                        from core.common.grid_shift import shift_px as _shift_px
+                        grid_shifts.extend([_shift_px(eff["zero_disparity_anchor_val"], eff["max_disp"],
+                                                      width, tv_disp_comp)] * len(batch_indices))
 
                 frame_count += len(batch_indices)
                 self.progress_queue.put(("processed", frame_count))
@@ -1223,6 +1239,15 @@ class RenderProcessor:
             if not encoding_successful:
                 for part in parts.values():
                     discard(part)
+            elif locals().get("grid_shifts"):
+                # beside the splat as published, every time: a re-splat at another convergence
+                # must not leave the old shifts behind
+                try:
+                    from core.common.grid_shift import write as _write_shifts
+                    _write_shifts(splat_output_path if use_dnxhr_split else final_output_video_path,
+                                  locals()["grid_shifts"])
+                except OSError as e:
+                    logger.warning(f"[{task_name}] Could not write the splat's convergence shift for M2S: {e}")
             if frame_break_part:
                 if encoding_successful and frame_break_ok:
                     publish(frame_break_part, frame_break_mask_path, keep_old=True)
@@ -1423,6 +1448,8 @@ class RenderProcessor:
         rain_amount: float = 1.0,
         rain_pop: float = 0.0,
         rain_pop_peak: Optional[float] = None,
+        fill_reach: Optional["_fill_reach.FillReach"] = None,
+        frame_indices: Optional[List[int]] = None,
     ) -> Union[List[dict], Dict[str, torch.Tensor]]:
         """Process GPU splatting on normalized depth maps.
 
@@ -1480,6 +1507,10 @@ class RenderProcessor:
             )
             return (out[0], out[2]) if eyes == 2 else (out[0],)
 
+        # Fill Reach (core/common/fill_reach.py): its depth picks need the warp's own disparity
+        _reach_probe = {} if fill_reach is not None and fill_reach.needs_depth() else None
+        _reach_frames = list(frame_indices) if frame_indices is not None else list(range(len(batch_video_numpy)))
+
         if dual_eye:
             left_eye_raw, left_mask, right_eye_raw, right_mask = execute_forward_warp(
                 stereo_projector=stereo_projector,
@@ -1507,11 +1538,16 @@ class RenderProcessor:
                 boost_prefilter_eps=boost_prefilter_eps,
                 pop_amount=pop_amount,
                 depth_peak=depth_peak,
+                disp_probe=_reach_probe,
             )
             if rain_tensor is not None:
                 rl, rr = _warp_rain(2)
                 left_eye_raw = (left_eye_raw + rl).clamp(0.0, 1.0)
                 right_eye_raw = (right_eye_raw + rr).clamp(0.0, 1.0)
+            if fill_reach is not None:  # the chosen holes reach further, before the masks are written
+                _p = _reach_probe or {}
+                right_mask = _fill_reach.apply(right_mask, _reach_frames, fill_reach, "right", depth_tensor, _p.get("right"))
+                left_mask = _fill_reach.apply(left_mask, _reach_frames, fill_reach, "left", depth_tensor, _p.get("left"))
 
             if as_tensors:
                 return {"left": left_eye_raw, "left_mask": left_mask, "right": right_eye_raw, "occlusion": right_mask}
@@ -1559,9 +1595,13 @@ class RenderProcessor:
             boost_prefilter_eps=boost_prefilter_eps,
             pop_amount=pop_amount,
             depth_peak=depth_peak,
+            disp_probe=_reach_probe,
         )
         if rain_tensor is not None:
             right_eye_raw = (right_eye_raw + _warp_rain(1)[0]).clamp(0.0, 1.0)
+        if fill_reach is not None:  # the chosen holes reach further, before the mask is written
+            occlusion_mask = _fill_reach.apply(occlusion_mask, _reach_frames, fill_reach, "right", depth_tensor,
+                                               (_reach_probe or {}).get("right"))
 
         if as_tensors:
             return {"left": source_tensor, "right": right_eye_raw, "occlusion": occlusion_mask, "depth": depth_tensor}

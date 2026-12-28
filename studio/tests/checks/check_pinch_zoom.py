@@ -267,6 +267,8 @@ pinch(pic, 0.5, 0.5, 180)
 check("Depth Map Editor: a pinch out over the picture zooms it (a notch and a half's worth)",
       w0 > 0 and abs(shown.width() / w0 - 1.12 ** 1.5) < 0.01, f"{shown.width() / max(w0, 1):.3f}")
 check("...and leaves the UI Scale alone", shell.property("uiScale") == "1.0", shell.property("uiScale"))
+# KNOWN, the harness and not Studio (2026-12-24): on most runs here every property the page's swipe handler declares
+# reads 0 (0 / 0 = NaN: it lands on frame 0). The user swiped on the real page: it steps through the frames normally.
 de.setFrame(1); pump(0.5)
 df0, dz0 = de.property("state")["frame"], pic.property("zoom")
 swipe(pic, 120); pump(0.5)

@@ -76,8 +76,8 @@ name = "SageAttention 1 (RTX 20 Series)" if SAGE1 else "SageAttention 2 (RTX 30 
 other = "SageAttention 2" if SAGE1 else "SageAttention 1"
 t = texts()
 check(f"DepthCrafter's switch: Use {name}", f"Use {name}" in t, str([x for x in t if "Sage" in x]))
-check(f"Inpainting V1's: Use {name}", t.count(f"Use {name}") >= 2)
-check(f"Inpainting V2's: Use {name} (for V2)", f"Use {name} (for V2)" in t)
+# V1's and V2's menus each have one, under their own headings since 2026-11-28 (no "(for V2)" any more)
+check(f"Inpainting V1's and V2's: Use {name}", t.count(f"Use {name}") >= 3)
 check(f"no {other} anywhere, no bare 'Use SageAttention'",
       not [x for x in t if other in x or x in ("Use SageAttention", "Use SageAttention (Faster)",
                                                "Use Sage Attention (for V2)")])
@@ -89,7 +89,8 @@ st.setProperty("use_compile", True); st.setProperty("use_tensorrt", False); pump
 v1_compile = [b for b in boxes("use_compile") if b.metaObject().indexOfProperty("guard") >= 0
               and b.objectName() != "v2Compile"]
 v2_compile = [c for c in everything() if c.objectName() == "v2Compile"]
-trt = boxes("use_tensorrt")
+# Inpainting V1's: DVD's TensorRT box (dvdTensorRT, 2026-11-07) has the same key and comes first
+trt = [b for b in boxes("use_tensorrt") if b.objectName() != "dvdTensorRT"]
 check("V1's Torch Compile and TensorRT found", bool(v1_compile) and bool(trt))
 if v1_compile and trt:
     if SAGE1:

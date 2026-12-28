@@ -38,7 +38,7 @@ Item {
         to: (page.sc.spinRanges[key] || [0, 100])[1]
     }
     component Caption: Text {
-        color: parent && parent.enabled === false ? Theme.fgFaint : Theme.fg
+        color: parent && parent.enabled === false ? Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null) : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         Layout.alignment: Qt.AlignVCenter
@@ -49,7 +49,7 @@ Item {
 
     FileDialog {
         id: videoDlg
-        title: "Select video file"
+        title: Tr.t("Select video file")
         currentFolder: Shell.pathToUrl(page.st.video_path || "")
         nameFilters: ["Video files (*.mp4 *.mkv *.avi *.mov)", "All files (*)"]
         onAccepted: page.sc.videoChosen(Shell.urlToPath(selectedFile).replace(/\\/g, "/"))
@@ -71,26 +71,34 @@ Item {
         enabled: page.idle
 
         Section {
+            sunk: true                          // the folders: sunk in, the fields raised (user, 2026-12-04)
             id: inOutSection
             title: "1. Input & Output"
             // no chapter dropdown (user, 2026-10-11): Scene Cut takes the whole movie, so a
             // project applies Whole Movie on its own (controller refreshChapters)
-            FieldRow {
-                label: "Video File:"; labelWidth: 110; help: page.help("video_path")
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    SBox { key: "video_path"; Layout.fillWidth: true }
-                    AccentButton { text: "Browse..."; kind: "outline"; onClicked: videoDlg.open() }
+            RowLayout {
+                objectName: "sceneCutPathBoxes"
+                Layout.fillWidth: true
+                spacing: 10
+                PathBox {
+                    objectName: "sceneCutVideo"
+                    slim: true                // Depth Map's boxes on every stage (user, 2026-12-28)
+                    key: "video_path"; label: "Video File"
+                    folder: false; files: ["mp4", "mkv", "avi", "mov"]
+                    path: page.st.video_path || ""
+                    help: page.help("video_path")
+                    onPicked: (p) => page.sc.videoChosen(p)
+                    onBrowse: videoDlg.open()
                 }
-            }
-            FieldRow {
-                label: "Output Folder:"; labelWidth: 110; help: page.help("output_dir")
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    SBox { key: "output_dir"; Layout.fillWidth: true }
-                    AccentButton { text: "Browse..."; kind: "outline"; onClicked: outDlg.open() }
+                PathBox {
+                    objectName: "sceneCutOutput"
+                    slim: true
+                    key: "output_dir"; label: "Output Folder"
+                    path: page.st.output_dir || ""
+                    output: true            // the drive's free space (its scenes come from one video: no "of")
+                    help: page.help("output_dir")
+                    onPicked: (p) => page.st.output_dir = p
+                    onBrowse: outDlg.open()
                 }
             }
             SCheck { key: "split_by_chapter"; text: "Split into chapters"; help: page.help("split_by_chapter") }
@@ -107,7 +115,7 @@ Item {
                     spacing: 4
                     RowLayout {
                         spacing: 10
-                        Caption { text: "Detector:" }
+                        Caption { text: Tr.t("Detector:") }
                         Dropdown {
                             objectName: "detectorType"
                             store: page.st; key: "detector_type"; model: page.sc.detectors; boxWidth: 170
@@ -117,7 +125,7 @@ Item {
                     }
                     Caption {
                         visible: page.sc.loadError.length > 0
-                        text: "The detectors could not be loaded: " + page.sc.loadError
+                        text: Tr.t("The detectors could not be loaded: " + page.sc.loadError)
                         color: Theme.danger || "#e06c6c"
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
@@ -128,7 +136,7 @@ Item {
                         RowLayout {
                             required property var modelData
                             spacing: 10
-                            Caption { text: modelData.label; Layout.preferredWidth: 170 }
+                            Caption { text: Tr.t(modelData.label); Layout.preferredWidth: 170 }
                             Dropdown {
                                 visible: modelData.values.length > 0
                                 model: modelData.values
@@ -143,10 +151,10 @@ Item {
                                 implicitWidth: 150
                                 implicitHeight: Theme.rowHeight
                                 text: modelData.value
-                                color: Theme.fg
+                                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.bodySize
-                                background: Rectangle { radius: 6; color: Theme.field; border.width: 1; border.color: parent.activeFocus ? Theme.accent : Theme.border }
+                                background: FieldBack { focused: parent.activeFocus }
                                 onEditingFinished: page.sc.setDetectorParam(modelData.key, text)
                                 HoverTip { tip: modelData.help }
                             }
@@ -160,17 +168,17 @@ Item {
                     Layout.maximumWidth: 250
                     RowLayout {
                         spacing: 10
-                        Caption { text: "Codec:"; Layout.preferredWidth: 70 }
-                        Caption { text: "HEVC 10-bit (NVENC)"; HoverTip { tip: page.help("ffmpeg_codec") } }
+                        Caption { text: Tr.t("Codec:"); Layout.preferredWidth: 70 }
+                        Caption { text: Tr.t("HEVC 10-bit (NVENC)"); HoverTip { tip: page.help("ffmpeg_codec") } }
                     }
                     RowLayout {
                         spacing: 10
-                        Caption { text: "Preset:"; Layout.preferredWidth: 70 }
+                        Caption { text: Tr.t("Preset:"); Layout.preferredWidth: 70 }
                         Dropdown { store: page.st; key: "ffmpeg_preset"; model: page.sc.presets; boxWidth: 80; HoverTip { tip: page.help("ffmpeg_preset") } }
                     }
                     RowLayout {
                         spacing: 10
-                        Caption { text: "CQ Level:"; Layout.preferredWidth: 70 }
+                        Caption { text: Tr.t("CQ Level:"); Layout.preferredWidth: 70 }
                         SSpin { key: "ffmpeg_cq"; help: page.help("ffmpeg_cq") }
                     }
                 }
@@ -188,9 +196,9 @@ Item {
             SCheck { key: "ai_validate"; text: "Validate cuts with DINOv3 AI:"; help: page.help("ai_validate") }
             RowLayout {
                 spacing: 8
-                Caption { text: "Validation Window (frames):" }
+                Caption { text: Tr.t("Validation Window (frames):") }
                 SSpin { key: "ai_window"; help: page.help("ai_window") }
-                Caption { text: "Flash Sensitivity:"; Layout.leftMargin: 16 }
+                Caption { text: Tr.t("Flash Sensitivity:"); Layout.leftMargin: 16 }
                 SSpin { key: "flash_sensitivity"; help: page.help("flash_sensitivity") }
             }
         }
@@ -205,9 +213,9 @@ Item {
                 SCheck { key: "save_images"; text: "Save scene thumbnails"; help: page.help("save_images") }
                 RowLayout {
                     spacing: 6
-                    Caption { text: "Images:" }
+                    Caption { text: Tr.t("Images:") }
                     SSpin { key: "num_images"; help: page.help("num_images") }
-                    Caption { text: "Margin:"; Layout.leftMargin: 10 }
+                    Caption { text: Tr.t("Margin:"); Layout.leftMargin: 10 }
                     SSpin { key: "frame_margin"; help: page.help("frame_margin") }
                 }
                 SCheck { key: "export_html"; text: "Export scene list to HTML"; help: page.help("export_html") }
@@ -227,7 +235,7 @@ Item {
                 SCheck { key: "export_sc"; text: "Export to .sc file"; help: page.help("export_sc") }
                 RowLayout {
                     spacing: 6
-                    Caption { text: "SC Offset:" }
+                    Caption { text: Tr.t("SC Offset:") }
                     SSpin { key: "sc_offset"; help: page.help("sc_offset") }
                 }
                 Item { width: 1; height: 1 }
@@ -274,17 +282,10 @@ Item {
     Connections {
         target: page.sc
         function onMessage(kind, title, text) {
+            // Auto Convert driving: its adapter reads (and logs) this; no dialog is left open in the window
+            if (typeof AutoConvert !== "undefined" && AutoConvert.driving) return
             page.prompt.ask({ title: title, message: text, buttons: [{ text: "OK", code: 1, kind: "filled" }] })
         }
         function onToast(kind, title, message) { Theme.toast(kind, title, message) }
-    }
-
-    // drag and drop (user, 2026-10-25): Drop Zones over the paths
-    DropZones {
-        over: inOutSection
-        store: page.st
-        targets: [{ key: "video_path", label: "Video File", files: ["mp4", "mkv", "avi", "mov"],
-                    set: p => page.sc.videoChosen(p) },
-                  { key: "output_dir", label: "Output Folder", folder: true }]
     }
 }

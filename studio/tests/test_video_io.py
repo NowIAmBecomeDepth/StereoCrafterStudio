@@ -491,5 +491,43 @@ class ContainerCropTest(unittest.TestCase):
         self.assertTrue(np.array_equal(got, want))
 
 
+
+class Pad169Tests(unittest.TestCase):
+    """Merging's Pad to 16:9 pads each EYE (user, 2026-12-19): it padded the whole side-by-side frame, so a
+    3840x816 Full SBS clip would have come out 3840x2160."""
+
+    def test_filters(self):
+        f = V.pad_16_9_filter
+        self.assertEqual(f(3840, 816, "Full SBS (Left-Right)"), "pad=3840:1080:0:(oh-ih)/2:color=black")
+        self.assertEqual(f(1920, 816, "Half SBS (Left-Right)"), "pad=1920:1080:0:(oh-ih)/2:color=black")
+        self.assertEqual(f(1920, 816, "Anaglyph (Red/Cyan)"), "pad=1920:1080:0:(oh-ih)/2:color=black")
+        self.assertEqual(f(1920, 816, ""), "pad=1920:1080:0:(oh-ih)/2:color=black")
+        self.assertEqual(f(3840, 1080, "Full SBS (Left-Right)"), "", "16:9 already")
+        self.assertEqual(f(1920, 1080, "Half SBS (Left-Right)"), "")
+        self.assertEqual(f(1440, 1080, ""), "pad=1920:1080:(ow-iw)/2:0:color=black")      # 4:3: pillarbox
+        full43 = f(2880, 1080, "Full SBS Cross-eye (Right-Left)")
+        self.assertIn("split=2", full43)
+        self.assertEqual(full43.count("pad=1920:ih"), 2, "each eye to 1920")
+        self.assertEqual(f(1440, 1080, "Half SBS (Left-Right)").count("pad=960:ih"), 2, "each squeezed eye")
+        chain = V._build_output_filters(3840, 816, "bt709", True, "tv", "Full SBS (Left-Right)")
+        self.assertTrue(chain.startswith("scale=out_color_matrix=bt709:out_range=tv,pad=3840:1080"), chain)
+        self.assertEqual(V._build_output_filters(3840, 816, "bt709", False, "tv", "Full SBS (Left-Right)"),
+                         "scale=out_color_matrix=bt709:out_range=tv")
+
+    def test_ffmpeg_pads_each_eye(self):
+        """A real run: a 4:3 Full SBS frame (red | blue eyes, 96x72 each) -> each eye 128x72, black at its sides."""
+        import numpy as np
+        graph = V._build_output_filters(192, 72, "bt709", True, "tv", "Full SBS (Left-Right)")
+        out = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                              "color=red:s=96x72:d=0.1", "-f", "lavfi", "-i", "color=blue:s=96x72:d=0.1",
+                              "-filter_complex", f"[0:v][1:v]hstack=2,{graph}", "-frames:v", "1",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], capture_output=True, check=True).stdout
+        frame = np.frombuffer(out, np.uint8).reshape(72, 256, 3)
+        for x0, ch in ((0, 0), (128, 2)):                     # left eye red, right eye blue
+            self.assertLess(frame[:, x0: x0 + 14].mean(), 20)
+            self.assertLess(frame[:, x0 + 114: x0 + 128].mean(), 20)
+            self.assertGreater(frame[:, x0 + 20: x0 + 108, ch].mean(), 150)
+
+
 if __name__ == "__main__":
     unittest.main()

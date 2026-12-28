@@ -67,6 +67,15 @@ class _Config:
 class _FakeVae:
     config = _Config()
     dtype = torch.float32
+    tiled = False
+
+    # diffusers' switches, which vae_decode.decode turns on and off (87c860d: the decode in tiles on a short card);
+    # the stand-in decodes the same either way
+    def enable_tiling(self):
+        self.tiled = True
+
+    def disable_tiling(self):
+        self.tiled = False
 
     def decode(self, latents, return_dict=False):
         """[1, 16, Tl, h, w] -> [1, 3, (Tl-1)*4+1, h*8, w*8] in -1..1, deterministic."""

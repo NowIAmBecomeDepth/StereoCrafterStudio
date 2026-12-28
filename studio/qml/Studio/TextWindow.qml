@@ -43,8 +43,8 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Text {
-                text: Theme.headingText(win.title)
-                color: Theme.fg
+                text: Tr.t(Theme.headingText(win.title))
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.headingFont
                 font.pixelSize: Theme.headingSize
                 font.weight: Font.DemiBold
@@ -61,7 +61,7 @@ Popup {
                 wrapMode: TextEdit.Wrap
                 textFormat: win.markdown ? TextEdit.MarkdownText : TextEdit.PlainText
                 text: win.text
-                color: Theme.fg
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
                 selectByMouse: true

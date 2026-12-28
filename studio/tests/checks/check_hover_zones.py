@@ -54,27 +54,38 @@ def shows_at(item, x, y):
     QTest.mouseMove(win, QPoint(int(p.x()), int(p.y()))); pump(1.1)          # past the 600 ms delay
     return bool(tip_of(item).property("showing"))
 
-row = [r for r in find_all(page, lambda c: c.metaObject().className().startswith("FieldRow")
-                           and c.property("label") == "Inference Steps")][0]
-lbl = [c for c in row.childItems() if c.metaObject().className().startswith("QQuickText")][0]
-h = row.height() / 2
-# the columns are fixed-width since Upcoming Jobs sits beside them (2026-10-10): ~190 px past the label
-check("a setting row is wider than its label and field (room to the right)",
-      row.width() > row.property("labelWidth") + 150, f"row {row.width()}")
-check("over the label's text: the help shows", shows_at(row, min(lbl.property("contentWidth"), 60) / 2, h))
-check("over the field: the help shows", shows_at(row, row.property("labelWidth") + 8 + 20, h))
-check("on the empty rest of the row's line: no help", not shows_at(row, row.width() - 30, h))
-check("in the label's column but past its text: no help",
-      lbl.property("contentWidth") + 12 < row.property("labelWidth")
-      and not shows_at(row, lbl.property("contentWidth") + 8, h),
-      f"text {lbl.property('contentWidth')} of {row.property('labelWidth')}")
+page.setProperty("engine", 0); pump(0.8)          # DepthCrafter's tab (H3's opens first where it is set up)
+# the compact card (user, 2026-12-21): the help is on the setting's name, its control right beside it
+name = [r for r in find_all(page, lambda c: c.property("text") == "Inference Steps"
+                            and any(k.metaObject().className().startswith("HoverTip") for k in c.childItems()))][0]
+line = name.parentItem()
+h = name.height() / 2
+check("a setting's line is wider than its name (its control and room to the right)", line.width() > name.width() + 150,
+      f"line {line.width()} name {name.width()}")
+check("over the name: the help shows", shows_at(name, name.width() / 2, h))
+check("just past the name: no help", not shows_at(name, name.width() + 6, h))
+steps = [c for c in find_all(line, lambda c: c.objectName() == "dcSteps")][0]
+gap = steps.x() + steps.width() + 12
+check("on the empty rest of the line, past its control: no help", not shows_at(name, gap - name.x(), h), f"at {gap}")
 
 cf = [c for c in find_all(page, lambda c: c.property("key") == "latent_checkpoint_var"
                           and c.property("text") == "Save Checkpoint")][0]
-box = [c for c in cf.childItems() if c.metaObject().className().startswith("AnimCheck")][0]
-check("a checkbox row: over the box and its text, the help shows", shows_at(cf, box.width() / 2, cf.height() / 2))
-check("...on the empty rest of its line: no help", not shows_at(cf, cf.width() - 20, cf.height() / 2),
-      f"row {cf.width()} box {box.width()}")
+if not cf.isVisible():                       # in the card's drawer: opened by its head
+    d = cf.parentItem()
+    while d is not None and not d.metaObject().className().startswith("SettingDrawer"):
+        d = d.parentItem()
+    d.setProperty("open", True); pump(0.8)
+p = cf.parentItem()
+while p is not None:                         # scrolled into view
+    if p.property("contentHeight") is not None and p.property("contentY") is not None and p.property("contentHeight") > p.height():
+        y = cf.mapToItem(p.property("contentItem"), QPointF(0, 0)).y()
+        p.setProperty("contentY", max(0.0, min(y - p.height() / 2, p.property("contentHeight") - p.height()))); pump(0.2)
+    p = p.parentItem()
+check("the switch is in view", cf.isVisible() and cf.mapToScene(QPointF(0, 0)).y() < win.height())
+sw = [k for k in find_all(cf, lambda c: c.property("text") == "Save Checkpoint")
+      if any(t.metaObject().className().startswith("HoverTip") for t in k.childItems())][0]      # its name carries the help
+check("a switch: over its name, the help shows", shows_at(sw, 20, sw.height() / 2))
+check("...past the switch: no help", not shows_at(sw, cf.width() + 30, sw.height() / 2), f"wide {cf.width()}")
 
 check("no QML warnings", not warns, str(warns[:3]))
 h1 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None

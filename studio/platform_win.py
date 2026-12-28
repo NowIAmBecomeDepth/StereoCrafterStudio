@@ -61,6 +61,7 @@ class Backdrop(QObject):
     _DWMWA_CAPTION_COLOR = 35
     _DWMWA_TEXT_COLOR = 36
     _DWMWA_COLOR_DEFAULT = 0xFFFFFFFF
+    _DWMWA_COLOR_NONE = 0xFFFFFFFE          # the border attribute only: no border drawn at all
     MODES = {"none": 1, "mica": 2, "acrylic": 3}  # DWMSBT_NONE / MAINWINDOW / TRANSIENTWINDOW
     _ACCENT_DISABLED, _ACCENT_ACRYLIC = 0, 4          # ACCENT_ENABLE_ACRYLICBLURBEHIND
 
@@ -204,7 +205,10 @@ class Backdrop(QObject):
         ok = True
         for attr, value in ((self._DWMWA_CAPTION_COLOR, default if system else ref(caption)),
                             (self._DWMWA_TEXT_COLOR, default if system else ref(text)),
-                            (self._DWMWA_BORDER_COLOR, ref(border))):
+                            # a transparent border: none (user, 2026-12-10: "the white outline of the window either
+                            # non existent or black" -- the palette's tinted border was a light line under glass)
+                            (self._DWMWA_BORDER_COLOR,
+                             self._DWMWA_COLOR_NONE if border.alpha() == 0 else ref(border))):
             v = wintypes.DWORD(value)
             ok &= ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v)) == 0
         return ok
@@ -223,6 +227,11 @@ _WM_NCLBUTTONUP = 0x00A2
 _WM_NCLBUTTONDBLCLK = 0x00A3
 _WM_NCRBUTTONUP = 0x00A5
 _WM_SYSCOMMAND = 0x0112
+_WM_SIZING = 0x0214
+_WM_EXITSIZEMOVE = 0x0232
+# WM_SIZING's edges (wParam)
+_WMSZ_LEFT, _WMSZ_RIGHT, _WMSZ_TOP, _WMSZ_TOPLEFT, _WMSZ_TOPRIGHT = 1, 2, 3, 4, 5
+_WMSZ_BOTTOM, _WMSZ_BOTTOMLEFT, _WMSZ_BOTTOMRIGHT = 6, 7, 8
 _WM_MOUSEMOVE = 0x0200
 _WM_NCMOUSELEAVE = 0x02A2
 _HTCLIENT, _HTCAPTION, _HTMAXBUTTON = 1, 2, 9
@@ -306,6 +315,31 @@ class _EraseFilter(QAbstractNativeEventFilter):
         return False, 0
 
 
+def aspect_rect(edge: int, rect, aspect: float, min_w: int = 0, min_h: int = 0):
+    """WM_SIZING's rectangle (left, top, right, bottom) held to `aspect` (width / height): the width leads,
+    the height follows, the corner being dragged moves and the opposite one stays; never under min_w x
+    min_h (the window's minimum size, in the same pixels). For Auto Convert's setup page (user, 2026-11-16:
+    "always a 16x9 aspect ratio, it can only be resized by the corners")."""
+    left, top, right, bottom = rect
+    w = max(1, right - left)
+    h = int(round(w / aspect))
+    if h < min_h:
+        h = min_h
+        w = int(round(h * aspect))
+    if w < min_w:
+        w = min_w
+        h = int(round(w / aspect))
+    if edge in (_WMSZ_LEFT, _WMSZ_TOPLEFT, _WMSZ_BOTTOMLEFT):
+        left = right - w
+    else:
+        right = left + w
+    if edge in (_WMSZ_TOP, _WMSZ_TOPLEFT, _WMSZ_TOPRIGHT):
+        top = bottom - h
+    else:
+        bottom = top + h
+    return left, top, right, bottom
+
+
 class _Filter(QAbstractNativeEventFilter):
     def __init__(self, frame: "WindowFrame"):
         super().__init__()
@@ -370,6 +404,9 @@ class WindowFrame(QObject):
         self._on = sys.platform == "win32"
         self._resize_border = 6
         self._hwnd_value = 0
+        #: width / height the window keeps while > 0 (Auto Convert's setup page): only the corners resize
+        self._aspect = 0.0
+        self._corner = 18               # how far along each edge a corner's grip reaches while the shape is kept
 
     # -- QML ---------------------------------------------------------------
     @Slot(QObject, QObject, QObject, "QVariantList")
@@ -444,6 +481,16 @@ class WindowFrame(QObject):
             user32.PostMessageW(hwnd, _WM_SYSCOMMAND, cmd, 0)
 
     active = Property(bool, lambda self: self._on, constant=True)
+
+    @Slot(float)
+    def setAspect(self, aspect: float) -> None:
+        """Keep the window at this width / height while > 0: its plain edges stop resizing, its corners keep
+        the shape. 0: any size again. (Main sizes the window to the shape; this only holds it while dragged.)"""
+        aspect = max(0.0, float(aspect or 0.0))
+        if aspect != self._aspect:
+            logger.info("Window shape: %s", f"{aspect:.3f} (only the corners resize)" if aspect > 0 else "any")
+        self._aspect = aspect
+        self._sizing_logged = False
     maxHovered = Property(bool, lambda self: self._hover, notify=changed)
     maxPressed = Property(bool, lambda self: self._pressed, notify=changed)
 
@@ -471,7 +518,20 @@ class WindowFrame(QObject):
     def hit_test(self, x: float, y: float, zoomed: bool) -> int:
         """What Windows should treat logical client point (x, y) as."""
         w, h = self._window.width(), self._window.height()
-        if not zoomed:
+        if not zoomed and self._aspect > 0:
+            # the shape is kept: only the corners resize, each grip reaching a little along its two edges
+            b, c = self._resize_border, self._corner
+            on_edge = x < b or x >= w - b or y < b or y >= h - b
+            near_l, near_r, near_t, near_b = x < c, x >= w - c, y < c, y >= h - c
+            if on_edge and near_t and near_l:
+                return _HTTOPLEFT
+            if on_edge and near_t and near_r:
+                return _HTTOPRIGHT
+            if on_edge and near_b and near_l:
+                return _HTBOTTOMLEFT
+            if on_edge and near_b and near_r:
+                return _HTBOTTOMRIGHT
+        elif not zoomed:
             b = self._resize_border
             left, right, top, bottom = x < b, x >= w - b, y < b, y >= h - b
             if top and left:
@@ -519,6 +579,19 @@ class WindowFrame(QObject):
                 r.bottom -= fy
                 params.rgrc[0] = r
             return True, 0
+        if m == _WM_SIZING and self._aspect > 0:
+            r = wintypes.RECT.from_address(msg.lParam)
+            dpr = self._window.devicePixelRatio() or 1.0
+            got = aspect_rect(int(msg.wParam), (r.left, r.top, r.right, r.bottom), self._aspect,
+                              int(round(self._window.minimumWidth() * dpr)), int(round(self._window.minimumHeight() * dpr)))
+            if not getattr(self, "_sizing_logged", False):
+                logger.info("Window shape: a drag (edge %d) held to %.3f: %s -> %s", int(msg.wParam), self._aspect,
+                            (r.left, r.top, r.right, r.bottom), got)
+                self._sizing_logged = True
+            r.left, r.top, r.right, r.bottom = got
+            return True, 1
+        if m == _WM_EXITSIZEMOVE:
+            self._sizing_logged = False
         if m == _WM_NCHITTEST:
             pt = wintypes.POINT(ctypes.c_short(msg.lParam & 0xFFFF).value,
                                 ctypes.c_short((msg.lParam >> 16) & 0xFFFF).value)

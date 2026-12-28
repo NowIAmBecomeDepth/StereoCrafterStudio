@@ -159,6 +159,27 @@ class CoverTest(unittest.TestCase):
         self.assertIn("skipped", r)
         self.assertFalse(F.done(g))
 
+    def test_a_drawn_line_sets_the_cover_without_a_splat(self):
+        """Draw Fill Line (user, 2026-12-03): a clip with no splat mask and a one-click line is covered out to
+        the line itself (its widest reach), with Black Bar as with Fill."""
+        shutil.rmtree(self.masks)
+        g = F.find_groups(self.out)[0]
+        x = 40                                                   # px: one point, a straight line down
+        line = {"eye": "R", "edge": "left", "points": [[x / W, 0.5]]}
+        with _no_recycle():
+            r = F.cover(g, None, lambda *a: None, threading.Event(), method="Black Bar", settings={}, line=line)
+        px = F._even_up(x)
+        self.assertEqual(r["edges"], [{"eye": "both", "edge": "left", "strip": px}])
+        left = _frames(g.files["L"], W)
+        self.assertLess(left[2][:, :px].max(), 24, "the strip is black out to the line")
+        self.assertGreater(left[2][:, px + 2:].mean(), 60)
+
+    def test_no_splat_and_no_line_is_skipped(self):
+        shutil.rmtree(self.masks)
+        g = F.find_groups(self.out)[0]
+        r = F.cover(g, None, lambda *a: None, threading.Event(), method="Zoom", settings={})
+        self.assertIn("skipped", r)
+
 
 class DualEyeCoverTest(unittest.TestCase):
     """A dual-eye splat (_splatted2D: the left eye's grid row over the right's) leaves a strip on the

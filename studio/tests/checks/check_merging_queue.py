@@ -209,7 +209,10 @@ check("rows are taller (52), each with a still of its clip", all(r.height() == 5
       # no camera icon: the tick box's tick and the badges are icons of their own (2026-09-30)
       and not any(x.metaObject().className().startswith("Icon") for r in rows() for x in _walk(r)
                   if not any(_is_in(x, box) for box in _walk(r)
-                             if box.objectName() in ("jobQueueCheck", "jobQueueFx", "jobQueueFxUnder"))),
+                             # ...and the still's own play icon, shown on hover (user, 2026-11-25; every stage
+                             # 2026-11-30)
+                             if box.objectName() in ("jobQueueCheck", "jobQueueFx", "jobQueueFxUnder",
+                                                     "jobQueueThumbPlay"))),
       str([(r.height(), t.property("implicitWidth")) for r, t in zip(rows(), thumbs())]))
 from studio import clip_thumbs as CT
 im = CT.grab(str(root / "inpainted" / "mA_320_inpainted_right_eye.mp4"))

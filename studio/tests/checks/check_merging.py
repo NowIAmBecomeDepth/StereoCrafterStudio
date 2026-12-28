@@ -62,8 +62,10 @@ check("v1's stage menus", menus == ["File", "Help"], str(menus))
 st.setProperty("grain_enable", True); st.setProperty("output_format", "Full SBS (Left-Right)")
 st.setProperty("split_lr", True); pump(0.8)
 def check_by_key(key):
-    return find(page, lambda c: c.property("key") == key and c.metaObject().indexOfProperty("shown") >= 0
-                and c.metaObject().indexOfProperty("store") >= 0 and c.metaObject().indexOfProperty("text") >= 0)
+    is_it = lambda c: (c.property("key") == key and c.metaObject().indexOfProperty("shown") >= 0
+                       and c.metaObject().indexOfProperty("store") >= 0 and c.metaObject().indexOfProperty("text") >= 0)
+    # Film Grain is in two places, one shown (wide / compact): the visible one first
+    return find(page, lambda c: is_it(c) and c.isVisible()) or find(page, is_it)
 check("grain on shows Auto-match", check_by_key("grain_automatch").isVisible())
 check("Split + Full SBS shows Delete SBS", check_by_key("delete_sbs_after_split").isVisible())
 w = page.property("requiredWidth")
@@ -119,7 +121,7 @@ while (mg.property("busy") or mg.property("loading") or not out.exists()) and ti
 pump(1.5)
 made = [os.path.basename(p) for p in glob.glob(str(out / "*.mp4")) + glob.glob(str(out / "*.mov"))]
 # .mov when the preset in force splits full-res output to DNxHR (the 8-bit one above does).
-check("Start Blending by mouse merged the clip", len(made) == 1 and made[0].startswith("shotA_640_merged_full_sbs."), str(made))
+check("Start by mouse merged the clip", len(made) == 1 and made[0].startswith("shotA_640_merged_full_sbs."), str(made))
 check("v1's finish line", mg.property("status") == "Processing completed.", mg.property("status"))
 check("not busy afterwards (cleanup worker ended)", not mg.is_busy())
 check("Resume moved the clip to finished/", (inp / "finished" / clip.name).exists())

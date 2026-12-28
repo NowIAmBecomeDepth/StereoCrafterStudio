@@ -38,3 +38,33 @@ def is_own_file(stem: str, name: str) -> bool:
         return False
     rest = name[len(stem):]
     return rest.startswith(".") or bool(_OWN.match(rest))
+
+
+# ---- Inpainting V2's outputs (user, 2026-11-25: "just use .v2 in the name and nothing else different from v1's
+# naming") -- V1's name with ".v2" before the extension: <clip>_<width>_inpainted_right_eye.v2.mp4. Every
+# reader of inpainted names takes it (the patterns allow "(?:\.v2)?" before the extension).
+
+V2_TAG = ".v2"
+_SPLAT_END = re.compile(r"_splatted(2D|4|2)(F?)$", re.IGNORECASE)
+
+
+def v2_inpainted_name(splat_stem: str, kind: str, ext: str) -> str:
+    """The file Inpainting V2 writes for the splat `splat_stem` (no extension): V1's
+    ``<clip>_<width>_inpainted_<kind>`` -- `kind` right_eye, sbs, dual_sbs (or anaglyph, V2's own extra) --
+    then V1's F tag (kept but on a quad's sbs, which comes out unflipped), then ".v2" and `ext`."""
+    m = _SPLAT_END.search(splat_stem)
+    core = splat_stem[:m.start()] if m else splat_stem
+    flip = m.group(2) if m and m.group(1) != "4" else ""
+    return f"{core}_inpainted_{kind}{flip}{V2_TAG}{ext}"
+
+
+def is_v2_inpaint(path: str) -> bool:
+    """True for a file Inpainting V2 made: ``..._inpainted_<kind>[F].v2.<ext>``."""
+    import os
+    stem = os.path.splitext(os.path.basename(str(path or "")))[0]
+    return stem.lower().endswith(V2_TAG) and "_inpainted_" in stem.lower()
+
+
+def without_v2(stem: str) -> str:
+    """A file's stem without V2's ".v2" (its F tag is then the last letter again, as in V1's names)."""
+    return stem[: -len(V2_TAG)] if stem.lower().endswith(V2_TAG) else stem

@@ -144,7 +144,12 @@ class _Var:
         pass
 
     def get(self):
-        return self._store.get(self._key)
+        value = self._store.get(self._key)
+        # v2 Meta Quest (studio/quest_display.py): rendered as Glasses-Free 3D -- the same tagged
+        # full-resolution pair; the glue sends it to the headset by the stored name
+        if self._key == "preview_source" and value == "Meta Quest":
+            return "Glasses-Free 3D"
+        return value
 
     def set(self, value):
         self._store.set(self._key, value)
@@ -401,7 +406,11 @@ class PreviewerCore:
 
     def _fast_reader(self, key, path, reader):
         """Every reader goes through the frame cache; a strict-ffmpeg source
-        also gets a persistent stream in place of an ffmpeg per frame."""
+        also gets a persistent stream in place of an ffmpeg per frame. A colour
+        clip above 8 bits (Merging: every colour clip, colour_by_ffmpeg) is read
+        by the render's own reader -- FFmpeg, 16 bits (fast_decode.render_reader)."""
+        if key != "depth_map":
+            reader = fast_decode.render_reader(path, reader, getattr(self, "colour_by_ffmpeg", False))
         if FFmpegRGBSingleFrameReader is not None and isinstance(reader, FFmpegRGBSingleFrameReader):
             orig = reader
             total = len(orig)
@@ -949,7 +958,8 @@ class PreviewerCore:
             else:
                 self.current_params.pop("sbs_cross_eye", None)
 
-            if self._frame_buffer is not None:
+            from studio import hibit_display   # v2: the 10-bit view renders every frame
+            if self._frame_buffer is not None and not hibit_display.wanted(getattr(self, "hibit_stage", "")):
                 self._frame_buffer.check_and_update_buffer(self.current_params, video_path)
 
                 # Check for cached display-ready image first (fastest path)
@@ -1210,6 +1220,10 @@ class PreviewerCore:
         # inline panel's own -- so every preview frame converted the full image
         # once for nothing.)
 
+        if "hibit" in display_image.info and (current_src in ("Depth Map", "Depth Map (Color)") or (
+                (getattr(self, "crosshair_enabled", False) or getattr(self, "depth_pop_enabled", False))
+                and self._crosshair_allowed_for_current_source())):
+            display_image.info.pop("hibit", None)   # v2: drawn on (studio/hibit_display.py)
         if getattr(self, "_sr3d_eyes", None) is not None:   # v2: one eye of a Glasses-Free 3D frame
             self._sr3d_eyes.append(display_image)
             return
@@ -1674,6 +1688,10 @@ class MergingPreviewEngine:
         if inpainted.shape[2] == hires_H and inpainted.shape[3] == hires_W:
             return inpainted, mask
 
+        # v2: a mask already at full size (the hi-res splat's) is never resampled -- bilinear down + up blurred its
+        # 1-px comb, the hole pixels between the stripes fell to ~0.86 and the warp's black showed as dark dots
+        # along V2's holes (user, 2026-12-09: MJLovesPeter00134205; V1's full-size inpaints skipped this resize)
+        _mask_full = tuple(mask.shape[-2:]) == (hires_H, hires_W)
         target_aspect = hires_W / hires_H
         inpaint_aspect = inpainted.shape[3] / inpainted.shape[2]
 
@@ -1689,10 +1707,12 @@ class MergingPreviewEngine:
                 new_h = hires_H
                 new_w = int(round(hires_H * inpaint_aspect))
             inpainted = F.interpolate(inpainted, size=(new_h, new_w), mode="bicubic", align_corners=False)
-            mask = F.interpolate(mask, size=(new_h, new_w), mode="bilinear", align_corners=False)
+            if not _mask_full:  # v2
+                mask = F.interpolate(mask, size=(new_h, new_w), mode="bilinear", align_corners=False)
 
         inpainted = F.interpolate(inpainted, size=(hires_H, hires_W), mode="bicubic", align_corners=False)
-        mask = F.interpolate(mask, size=(hires_H, hires_W), mode="bilinear", align_corners=False)
+        if not _mask_full:  # v2
+            mask = F.interpolate(mask, size=(hires_H, hires_W), mode="bilinear", align_corners=False)
         return inpainted, mask
 
     # -- v1 MergingGUI._find_video_by_core_name (merging_gui.py:2332)
@@ -1772,7 +1792,7 @@ class MergingPreviewEngine:
             # Update Flip Status (from sidecar or filename)
             sidecar_data = source_dict.get("sidecar", {})
             is_flipped = sidecar_data.get("flip_horizontal", False)
-            if not is_flipped and os.path.splitext(filename)[0].endswith("F"):
+            if not is_flipped and os.path.splitext(filename)[0].removesuffix(".v2").endswith("F"):
                 is_flipped = True
             self.current_flip_status_var.set("Yes" if is_flipped else "No")
         else:
@@ -1828,8 +1848,8 @@ class MergingPreviewEngine:
             original_folder = os.path.dirname(original_folder)
 
         # Get core name for sidecar
-        inpaint_suffix_reg = r"_inpainted_right_eyeF?\.(mp4|mov|mkv)$"
-        sbs_suffix_reg = r"_inpainted_(dual_)?sbsF?\.(mp4|mov|mkv)$"
+        inpaint_suffix_reg = r"_inpainted_right_eyeF?(?:\.v2)?\.(mp4|mov|mkv)$"
+        sbs_suffix_reg = r"_inpainted_(dual_)?sbsF?(?:\.v2)?\.(mp4|mov|mkv)$"
 
         is_sbs_input = bool(re.search(sbs_suffix_reg, base_name))
         suffix_to_remove = re.search(sbs_suffix_reg if is_sbs_input else inpaint_suffix_reg, base_name).group(0)
@@ -2016,19 +2036,23 @@ class MergingPreviewEngine:
         # NOTE: must admit _inpainted_dual_sbs too — the old pattern silently
         # filtered every dual-eye clip out before the loop even ran, which is why
         # they never appeared in the previewer at all.
-        inpaint_pattern = re.compile(r"_inpainted_(right_eye|(dual_)?sbs)F?\.(mp4|mov|mkv)$")
+        inpaint_pattern = re.compile(r"_inpainted_(right_eye|(dual_)?sbs)F?(?:\.v2)?\.(mp4|mov|mkv)$")
         valid_inpainted_videos = [f for f in all_videos if inpaint_pattern.search(f)]
+        # each clip once, as the batch takes it: V2's inpaint over V1's, else the newest (Studio, 2026-11-25)
+        from core.common.finished_chain import newest_per_core
+        from core.common.merge_preflight import core_name_of
+        valid_inpainted_videos = newest_per_core(valid_inpainted_videos, core_name_of)
 
         video_source_list = []
         self._clear_border_info()  # Clear border info before scanning
 
         for inpainted_path in valid_inpainted_videos:
             base_name = os.path.basename(inpainted_path)
-            inpaint_suffix_reg = r"_inpainted_right_eyeF?\.(mp4|mov|mkv)$"
-            sbs_suffix_reg = r"_inpainted_(dual_)?sbsF?\.(mp4|mov|mkv)$"
+            inpaint_suffix_reg = r"_inpainted_right_eyeF?(?:\.v2)?\.(mp4|mov|mkv)$"
+            sbs_suffix_reg = r"_inpainted_(dual_)?sbsF?(?:\.v2)?\.(mp4|mov|mkv)$"
 
             is_sbs_input = bool(re.search(sbs_suffix_reg, base_name))
-            is_dual_eye_sbs = bool(re.search(r"_inpainted_dual_sbsF?\.(mp4|mov|mkv)$", base_name))
+            is_dual_eye_sbs = bool(re.search(r"_inpainted_dual_sbsF?(?:\.v2)?\.(mp4|mov|mkv)$", base_name))
             match = re.search(sbs_suffix_reg if is_sbs_input else inpaint_suffix_reg, base_name)
             if not match:
                 continue
@@ -2237,7 +2261,7 @@ class MergingPreviewEngine:
             if not flip_horizontal:
                 # Check for "F" suffix in inpainted filename as fallback
                 inpainted_path = current_source_metadata.get("inpainted", "")
-                if inpainted_path and os.path.splitext(os.path.basename(inpainted_path))[0].endswith("F"):
+                if inpainted_path and os.path.splitext(os.path.basename(inpainted_path))[0].removesuffix(".v2").endswith("F"):
                     flip_horizontal = True
 
             # Define the processing device based on the 'use_gpu' parameter
@@ -2325,6 +2349,10 @@ class MergingPreviewEngine:
 
             # --- Optimized Resizing ---
             if inpainted.shape[2] != hires_H or inpainted.shape[3] != hires_W:
+                # v2: a mask already at full size (the hi-res splat's) is never resampled -- bilinear down + up blurred its
+                # 1-px comb, the hole pixels between the stripes fell to ~0.86 and the warp's black showed as dark dots
+                # along V2's holes (user, 2026-12-09: MJLovesPeter00134205; V1's full-size inpaints skipped this resize)
+                _mask_full = tuple(mask.shape[-2:]) == (hires_H, hires_W)
                 target_aspect = hires_W / hires_H
                 inpaint_aspect = inpainted.shape[3] / inpainted.shape[2]
 
@@ -2336,11 +2364,13 @@ class MergingPreviewEngine:
                         new_h = hires_H
                         new_w = int(round(hires_H * inpaint_aspect))
                     inpainted = F.interpolate(inpainted, size=(new_h, new_w), mode="bicubic", align_corners=False)
-                    mask = F.interpolate(mask, size=(new_h, new_w), mode="bilinear", align_corners=False)
+                    if not _mask_full:  # v2
+                        mask = F.interpolate(mask, size=(new_h, new_w), mode="bilinear", align_corners=False)
 
                 # Final resize to target dimensions
                 inpainted = F.interpolate(inpainted, size=(hires_H, hires_W), mode="bicubic", align_corners=False)
-                mask = F.interpolate(mask, size=(hires_H, hires_W), mode="bilinear", align_corners=False)
+                if not _mask_full:  # v2
+                    mask = F.interpolate(mask, size=(hires_H, hires_W), mode="bilinear", align_corners=False)
 
             # ... (Mask processing) ...
             processed_mask = mask.clone()
@@ -2539,9 +2569,15 @@ class MergingPreviewEngine:
             final_np = final_uint8.cpu().numpy()
             # View-only brightness, but not on the depth/mask diagnostics --
             # scaling those would misrepresent the values they exist to show.
-            if preview_source not in ("Depth Map", "Mask", "Processed Mask"):
+            _hb_lift = preview_source not in ("Depth Map", "Mask", "Processed Mask")
+            if _hb_lift:
                 final_np = self._apply_preview_brightness(final_np, params)
-            return Image.fromarray(final_np)
+            _img = Image.fromarray(final_np)
+            from studio import hibit_display   # v2: the 10-bit view (studio/hibit_display.py)
+            if hibit_display.wanted("merging"):
+                _img.info["hibit"] = hibit_display.offer(
+                    "merging", final_frame_4d, params.get("preview_brightness", 1.0) if _hb_lift else 1.0)
+            return _img
 
         except Exception as e:
             logger.error(f"Error in preview processing callback: {e}", exc_info=True)
@@ -2917,7 +2953,7 @@ class MergingPreviewEngine:
         found = []
         for path in candidates:
             base = os.path.basename(path)
-            if not re.search(r"_inpainted_dual_sbsF?\.(mp4|mov|mkv)$", base):
+            if not re.search(r"_inpainted_dual_sbsF?(?:\.v2)?\.(mp4|mov|mkv)$", base):
                 continue
             core_with_width = base[: base.rfind("_inpainted_dual_sbs")]
             if "_" not in core_with_width:

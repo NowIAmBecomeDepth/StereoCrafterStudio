@@ -548,6 +548,212 @@ class DcEtaTests(unittest.TestCase):
         self.assertAlmostEqual(t.property("eta"), 4 * (0.1 * 100 + 2 * 0.05 * 100 + 0.3 * 100), places=3)
         self.assertFalse(t.property("etaPartial"))                   # scaled by pixels from 640x384
 
+    def test_a_clip_that_built_an_engine_teaches_nothing(self):
+        """A TensorRT engine built during the clip (user, 2026-12-18: the 768x320 VAE decoder's 39 s build landed
+        in a clip's tail and doubled the size's kept tail rate): nothing kept; the next clip learns as before."""
+        s = self.s
+        s.begin("depthcrafter")
+        self.ss.save("depthcrafter_eta", {"tail_seconds_per_frame": {"640x384": 0.3}})
+        s._dc.rates = {"head": {}, "step": {}, "tail": {"640x384": 0.3}}
+        s._on_dc("clip", None)
+        s._on_dc("plan", {"frames": 100, "steps": 2, "window": 120, "overlap": 100, "key": "640x384"})
+        self.now[0] = 10.0
+        self.window(1, 1, [9.0, 5.0], steps=2)
+        self.now[0] = 80.0                                           # 70 s of "tail": a build in it
+        s._on_dc("done", {"built": True})
+        self.assertEqual(s._dc.rates["tail"], {"640x384": 0.3})
+        self.assertEqual(s._dc.rates["head"], {})
+        self.assertEqual(self.ss.load("depthcrafter_eta").get("tail_seconds_per_frame"), {"640x384": 0.3})
+        s._on_dc("clip", None)                                       # the next clip, no build: learned
+        s._on_dc("plan", {"frames": 100, "steps": 2, "window": 120, "overlap": 100, "key": "640x384"})
+        self.now[0] = 90.0
+        self.window(1, 1, [9.0, 5.0], steps=2)
+        self.now[0] = 110.0
+        s._on_dc("done", {"built": False})
+        self.assertAlmostEqual(s._dc.rates["tail"]["640x384"], 0.5 * 0.3 + 0.5 * 0.2, places=6)
+
+    def test_engines_still_to_build_are_in_the_time_left(self):
+        """Studio mode (user, 2026-12-19, as Auto Convert's estimate): a clip whose size has no TensorRT engine yet
+        waits for its build -- timing.build_seconds each, counting down while it builds, gone once its file is
+        there."""
+        import os
+        import shutil
+        import tempfile
+        import time as _time
+        from core.common import trt_progress
+        from studio.autoconvert import timing
+        from studio.job_stats import DcEta
+        folder = tempfile.mkdtemp(prefix="dc-engines-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        kept = timing._kept_builds
+        timing._kept_builds = lambda: {"dc_vaeenc_768x448": 35.0, "dc_unet_768x448": 182.0}
+        self.addCleanup(setattr, timing, "_kept_builds", kept)
+        e = DcEta(self.RATES)
+        e.clip_started(0.0)
+        e.plan(257, 10, 120, 100, "768x448", ["dc_vaeenc_768x448", "dc_unet_768x448"])
+        e.engine_folder = folder
+        plain = 0.088 * 257 + 10 * 0.0514 * 957 + 0.203 * 257
+        self.assertAlmostEqual(e.eta(0.0)[0], plain + 35.0 + 182.0, places=3)
+        open(os.path.join(folder, "dc_vaeenc_768x448_n2-4_c3_X_trt1.engine"), "w").close()
+        self.assertAlmostEqual(e.eta(0.0)[0], plain + 182.0, places=3)     # the encoder is built
+        trt_progress.begin("UNet", "dc_unet_768x448_f2-120_c8_X_trt1.engine")
+        self.addCleanup(trt_progress.end)
+        trt_progress._STATE["started"] = _time.time() - 100.0              # building 100 s
+        self.assertAlmostEqual(e.eta(0.0)[0], plain + 82.0, delta=1.0)
+        trt_progress.end()
+        open(os.path.join(folder, "dc_unet_768x448_f2-120_c8_X_trt1.engine"), "w").close()
+        self.assertAlmostEqual(e.eta(0.0)[0], plain, places=3)
+        self.assertEqual(e.engines, [])
+        # the timeline names them: the networks TensorRT runs, missing at the clip's size
+        import types
+        from studio.job_stats import _engines_to_build
+        trt = types.SimpleNamespace(trt_unet=False, nets={"vaeenc": types.SimpleNamespace(off=False),
+                                                          "vaedec": types.SimpleNamespace(off=True)})
+        demo = types.SimpleNamespace(pipe=types.SimpleNamespace(tensorrt=trt))
+        old = timing.engine_dir
+        timing.engine_dir = lambda: folder
+        self.addCleanup(setattr, timing, "engine_dir", old)
+        self.assertEqual(_engines_to_build(demo, 768, 320), ["dc_vaeenc_768x320"])  # the decoder failed, UNet off
+        self.assertEqual(_engines_to_build(types.SimpleNamespace(pipe=None), 768, 320), [])
+
+    def test_build_times_by_size_kept_and_overdue(self):
+        """User, 2026-12-22: the ETA ran out while a 768x576 UNet engine was still building (a flat 182 s for any
+        size). The time goes by size, this PC's own builds first; a build over its time is told as such."""
+        import os
+        import shutil
+        import tempfile
+        import time as _time
+        from core.common import trt_progress
+        from studio import settings_store
+        from studio.autoconvert import timing
+        from studio.engine_build import EngineBuild
+        from studio.job_stats import JobStats
+        folder = tempfile.mkdtemp(prefix="builds-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        from pathlib import Path
+        for owner, name, new in ((settings_store, "CONFIG_DIR", Path(folder) / "config"), (timing, "engine_dir", lambda: folder)):
+            self.addCleanup(setattr, owner, name, getattr(owner, name))
+            setattr(owner, name, new)
+        self.addCleanup(trt_progress.end)
+        b = timing.build_seconds
+        self.assertEqual(b("dc_unet_768x320"), 182.0)
+        self.assertTrue(205.0 < b("dc_unet_768x512") < 1039.0)              # between the sizes known
+        self.assertAlmostEqual(b("dc_unet_1536x320"), 1130.0)               # 960x512's area, turned
+        self.assertGreater(b("dc_unet_1152x640"), 1130.0)
+        self.assertEqual((b("svd_unet_648x392"), b("rose_x_1x1"), b("dc_unet")), (300.0, 0.0, 0.0))
+        eb = EngineBuild()
+        self.addCleanup(eb.shutdown)
+        name = "dc_unet_768x576_f2-120_c8_X_trt1.engine"
+        def build(made):
+            trt_progress.begin("UNet", name)
+            trt_progress._STATE["started"] = _time.time() - 1000.0
+            eb._on_state(trt_progress.state())
+            if made:
+                open(os.path.join(folder, name), "w").close()
+            trt_progress.end()
+            eb._on_state({})
+        build(False)
+        self.assertEqual(settings_store.load(timing.BUILDS_OWNER), {})      # stopped: nothing learned
+        build(True)
+        self.assertAlmostEqual(b("dc_unet_768x576"), 1000.0, delta=5.0)
+        os.remove(os.path.join(folder, name))
+        s = JobStats()
+        s.engine_folder = folder
+        s.begin("depthcrafter")
+        s._dc.rates = {k: dict(v) for k, v in self.RATES.items()}
+        s._dc.engine_folder = folder
+        s._on_dc("clip", None)
+        s._on_dc("plan", {"frames": 96, "steps": 10, "window": 120, "overlap": 100, "key": "768x576", "engines": ["dc_unet_768x576"]})
+        self.assertFalse(s.property("etaLate"))
+        after = s.property("eta") - b("dc_unet_768x576")
+        trt_progress.begin("UNet", name)
+        trt_progress._STATE["started"] = _time.time() - 600.0
+        s._build_tick()
+        self.assertAlmostEqual(s.property("eta"), after + b("dc_unet_768x576") - 600.0, delta=5.0)      # counts down by itself
+        trt_progress._STATE["started"] = _time.time() - 1200.0
+        s._build_tick()
+        self.assertTrue(s.property("etaLate"))
+        self.assertAlmostEqual(s.property("eta"), after, delta=5.0)         # what follows the build
+        open(os.path.join(folder, name), "w").close()
+        trt_progress.end()
+        s._build_tick()
+        self.assertFalse(s.property("etaLate"))
+
+    def test_inpainting_v1_engines_in_its_time_left(self):
+        """Inpainting V1 builds its own engines (user, 2026-12-19): at the clip's first chunk the timeline names
+        the ones missing -- the encoder and UNet at the tile, the decoder at the frame -- and the time left counts
+        them until their files are there."""
+        import os
+        import shutil
+        import tempfile
+        import types
+        import torch
+        from studio.autoconvert import timing
+        from studio.job_stats import InpaintingChunks
+        folder = tempfile.mkdtemp(prefix="v1-engines-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        old = timing.engine_dir
+        timing.engine_dir = lambda: folder
+        self.addCleanup(setattr, timing, "engine_dir", old)
+        open(os.path.join(folder, "svd_vaeenc_768x448_n2-5_c3_X_trt1.engine"), "w").close()
+        told = []
+        me = InpaintingChunks.__new__(InpaintingChunks)
+        me._stats = types.SimpleNamespace(engines_event=told.append)
+        me._trt = types.SimpleNamespace(nets={})
+        me._engines_told = False
+        cond = torch.zeros(1, 3, 768, 1408)
+        me._tell_engines((cond, cond, None, 2), {})
+        self.assertEqual(told, [["svd_unet_768x448", "svd_vaedec_1408x768"]])
+        me._tell_engines((cond, cond, None, 2), {})
+        self.assertEqual(len(told), 1, "once a clip")
+        me._trt, me._engines_told = None, False                       # TensorRT off: nothing
+        me._tell_engines((cond, cond, None, 2), {})
+        self.assertEqual(len(told), 1)
+        # JobStats: chunk time + the builds, until the files are there
+        s = self.s
+        s.begin("inpainting")
+        s.engine_folder = folder
+        s._chunks, s._chunk, s._per_chunk, s._eta_chunk_s = 4, 1, 60, 100.0
+        s._eta_mean = lambda: 1.0
+        s._on_engines(told[0])
+        no_builds = s.property("eta") - 340.0
+        self.assertAlmostEqual(s.property("eta"), no_builds + 300.0 + 40.0, places=3)
+        open(os.path.join(folder, "svd_unet_768x448_f2-25_c9_X_trt1.engine"), "w").close()
+        open(os.path.join(folder, "svd_vaedec_1408x768_n2_c4_X_trt1.engine"), "w").close()
+        s._eta_update()
+        self.assertAlmostEqual(s.property("eta"), no_builds, places=3)
+
+    def test_the_timeline_says_when_a_build_fell_in_the_clip(self):
+        """DepthCrafterTimeline: core.common.trt_progress's build count before and after the clip."""
+        import types
+        from core.common import trt_progress
+        from studio.job_stats import DepthCrafterTimeline
+        seen = []
+
+        class Demo:
+            build = False
+
+            def _internal_infer(self):
+                if self.build:
+                    trt_progress.begin("VAE decoder", "x.engine")
+                    trt_progress.end()
+
+            def _perform_inference(self, actual_frames_to_process=None, num_denoising_steps=1,
+                                   pipe_call_window_size=120, pipe_call_overlap=100, actual_processed_width=640,
+                                   actual_processed_height=384, segment_job_info=None):
+                pass
+
+        class Stats:
+            def dc_event(self, kind, data=None):
+                seen.append((kind, data))
+        tl = DepthCrafterTimeline(types.SimpleNamespace(DepthCrafterDemo=Demo), Stats())
+        self.addCleanup(tl.restore)
+        d = Demo()
+        d._internal_infer()
+        d.build = True
+        d._internal_infer()
+        self.assertEqual([x for x in seen if x[0] == "done"], [("done", {"built": False}), ("done", {"built": True})])
+
     def test_without_a_plan_there_is_none(self):
         s = JobStats()
         s.begin("depthcrafter")
@@ -765,7 +971,7 @@ class DepthCrafterTimelineTests(unittest.TestCase):
         self.assertEqual(self.events, [("clip", None),
                                        ("plan", {"frames": 257, "steps": 10, "window": 120, "overlap": 100,
                                                  "key": "768x448"}),
-                                       ("done", None)])
+                                       ("done", {"built": False})])
         tl.restore()
         self.assertEqual((self.Demo._internal_infer, self.Demo._perform_inference), self.originals)
 

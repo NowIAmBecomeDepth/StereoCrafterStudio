@@ -78,41 +78,42 @@ ip = objs["Inpainting"]
 st = ip.property("settings")
 rows = named("guidanceScaleRow")
 check("the Inpainting page has a Guidance Scale row", len(rows) == 1)
-bias = [c for c in everything() if c.isVisible() and c.property("label") == "Original Input Bias"]
+# V1's card since 2026-12-14 (V1Settings): a slider row under Original input bias, in Sampling
+bias = named("inputBiasRow")
 if rows and bias:
     g, b = rows[0].mapToScene(QPointF(0, 0)), bias[0].mapToScene(QPointF(0, 0))
     check("...in Parameters, right under Original Input Bias", abs(g.x() - b.x()) < 2 and 0 < g.y() - b.y() < 80,
           f"bias at {b.x():.0f},{b.y():.0f}; guidance at {g.x():.0f},{g.y():.0f}")
 else:
     check("...in Parameters, right under Original Input Bias", False, f"{len(rows)} rows, {len(bias)} bias")
-box = named("guidanceScaleBox")[0]
-check("...1.0 by default (one pass a step)", box.property("text") == "1.0" and st.value("guidance_scale") == "1.0",
-      repr(box.property("text")))
+sl = named("guidanceScaleSlider")[0]
+check("...1.0 by default (one pass a step)", abs(sl.property("value") - 1.0) < 1e-9 and st.value("guidance_scale") == "1.0",
+      repr(st.value("guidance_scale")))
 tip = str(rows[0].property("help") or "") if rows else ""
 check("...with a plain tooltip: 1.0 the fastest, above it twice the work, results almost the same",
       "At 1.0 (the default)" in tip and "30-45% longer" in tip and "almost the same" in tip, tip[:90])
-type_into(box, "1.5")
+QMetaObject.invokeMethod(sl, "setTyped", Q_ARG("QVariant", 1.5)); pump(0.3)
 check("typing 1.5 sets it", st.value("guidance_scale") == "1.5", repr(st.value("guidance_scale")))
-type_into(box, "abc")
-check("...text that isn't a number is refused", st.value("guidance_scale") == "1.5", repr(st.value("guidance_scale")))
-type_into(box, "1.0"); pump(0.2)
+QMetaObject.invokeMethod(sl, "setTyped", Q_ARG("QVariant", 25)); pump(0.3)
+check("...a value past 10 is held at 10 (Start's limit)", st.value("guidance_scale") == "10.0", repr(st.value("guidance_scale")))
+QMetaObject.invokeMethod(sl, "setTyped", Q_ARG("QVariant", 1.0)); pump(0.2)
 img = win.grabWindow()
 shot = Path(os.environ.get("CHECK_SHOT", str(tmp / "inpaint_page.png")))
 img.save(str(shot)); print("  shot:", shot)
 # Beginner Mode hides it
 beg = objs["Beginner"]
 beg.setEnabled(True); pump(0.6)
-check("Beginner Mode hides it", not named("guidanceScaleRow") and not named("guidanceScaleBox"))
+check("Beginner Mode hides it", not named("guidanceScaleRow") and not named("guidanceScaleSlider"))
 beg.setEnabled(False); pump(0.6)
 check("...and shows it again when off", len(named("guidanceScaleRow")) == 1)
 # not in Settings any more
 dlg = win.findChild(QObject, "settingsDialog")
 QMetaObject.invokeMethod(dlg, "open"); pump(0.5)
 dlg.setProperty("current", 0); pump(0.6)          # the stage first, then Studio, Appearance, Shortcuts, GPU
-in_dlg = [c for c in walk(dlg.property("contentItem"), []) if c.objectName() == "guidanceScaleBox"] \
+in_dlg = [c for c in walk(dlg.property("contentItem"), []) if c.objectName() == "guidanceScaleSlider"] \
     if dlg.property("contentItem") is not None else []
 check("Settings > Inpainting has no Guidance Scale any more", not [c for c in in_dlg if c.isVisible()]
-      and len([c for c in everything() if c.objectName() == "guidanceScaleBox" and c.isVisible()]) == 1)
+      and len([c for c in everything() if c.objectName() == "guidanceScaleSlider" and c.isVisible()]) == 1)
 items = [c.property("text") for c in named("settingsItem")]
 check("...and no Single Pass switch", not any("Single Pass" in str(t) for t in items), str(items))
 QMetaObject.invokeMethod(dlg, "close"); pump(0.4)

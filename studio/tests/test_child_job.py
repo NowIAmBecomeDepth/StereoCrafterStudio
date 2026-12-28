@@ -1,6 +1,6 @@
 """GPU workers end with Studio (user, 2026-10-15: "everything releasing as it should especially when studio
 closes"; core/common/child_job.py). A parent process starts a child that would run for minutes (as ROSE's
-worker does), binds it, then ends the way Studio does -- os._exit -- or is killed: the child goes with it.
+worker does), binds it, then ends the way Studio does -- end_process -- or is killed: the child goes with it.
 Unbound, it's left running (what happened before)."""
 
 from __future__ import annotations
@@ -27,7 +27,8 @@ if sys.argv[3] == "bind":
     assert bind(child)
 open(sys.argv[2], "w").write(str(child.pid))
 if sys.argv[4] == "exit":
-    os._exit(0)                       # as Studio closes
+    from studio.child_procs import end_process
+    end_process(0)                    # as Studio closes
 time.sleep(120)                       # waits to be killed
 '''
 
@@ -68,6 +69,35 @@ class ChildEndsWithStudioTest(unittest.TestCase):
 
     def test_unbound_it_was_left_running(self):
         self.assertTrue(_alive(self.run_parent("none", "exit")), "the test shows nothing: unbound ends too")
+
+
+# The clean-up at a process's exit crashes, as PySide's did when Studio closed (user, 2026-12-28): a callback Windows
+# runs then, at an address that isn't there. (No crash window or dump: SetErrorMode)
+LEAVE = r'''
+import ctypes, os, sys
+sys.path.insert(0, sys.argv[1])
+from studio.child_procs import end_process
+k = ctypes.WinDLL("kernel32")
+k.SetErrorMode(0x0003)
+k.FlsAlloc.argtypes, k.FlsSetValue.argtypes = [ctypes.c_void_p], [ctypes.c_ulong, ctypes.c_void_p]
+k.FlsSetValue(k.FlsAlloc(0x10), 1)
+print("last words", end="")
+if sys.argv[2] == "old":
+    sys.stdout.flush(); os._exit(0)
+end_process(int(sys.argv[2]))
+'''
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
+class LeaveTest(unittest.TestCase):
+    def leave(self, how):
+        r = subprocess.run([sys.executable, "-c", LEAVE, str(REPO), how], capture_output=True, text=True, timeout=60)
+        return r.returncode, r.stdout
+
+    def test_a_crash_in_the_clean_up_is_not_studios(self):
+        self.assertNotEqual(self.leave("old")[0], 0)            # what os._exit made of it
+        self.assertEqual(self.leave("0"), (0, "last words"))
+        self.assertEqual(self.leave("3"), (3, "last words"))
 
 
 if __name__ == "__main__":

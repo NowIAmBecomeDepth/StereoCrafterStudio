@@ -506,6 +506,47 @@ class SaveVideoPartTests(unittest.TestCase):
         self.assertGreater(os.path.getsize(self.final), 0)
         self.assertEqual(os.listdir(self.tmp.name), ["a_depth.mp4"])
 
+    def _assert_exact(self, fps_text):
+        import numpy as np
+        from core.depthedit import depth_io as D
+        info = D.probe(self.final)
+        self.assertEqual((info.num_frames, info.fps, info.pix_fmt, info.full_range), (6, fps_text, "yuv420p10le", False))
+        want = np.rint(self.frames * np.float32(876) + np.float32(64)).astype(int)   # in the frames' own precision
+        self.assertEqual(int(np.abs(D.load_codes(info).astype(int) - want).max()), 0)
+        self.assertEqual(os.listdir(self.tmp.name), ["a_depth.mp4"])
+
+    def test_lossless_main10_gives_every_code_back(self):
+        # user, 2026-12-23: noise on top of the ramp, which a lossy encode can't keep
+        import numpy as np
+        from depthcrafter.merge_depth_segments import _save_output_to_disk
+        from depthcrafter.utils import save_video
+        self.frames = np.random.default_rng(1).random((6, 64, 96), np.float32)
+        save_video(self.frames, self.final, fps=24, output_format="main10_lossless_mp4", use_nvenc=False)
+        self._assert_exact("24/1")
+        os.remove(self.final)
+        with unittest.mock.patch("core.depthedit.depth_io.nvenc_available", return_value=False):
+            _save_output_to_disk(self.frames, self.final, "main10_lossless_mp4", 24.0, crf=12, preset="slow")
+        self._assert_exact("24/1")
+
+    def test_lossless_falls_back_to_the_cpu(self):
+        from core.depthedit import depth_io as D
+        from depthcrafter.utils import save_video
+        real, tried = D.DepthWriter.close, []
+
+        def close(writer):
+            real(writer)
+            tried.append(writer.use_nvenc)
+            if len(tried) == 1:
+                raise RuntimeError("no encoder session")
+        real_init = D.DepthWriter.__init__
+        with unittest.mock.patch.object(D, "nvenc_available", return_value=True), \
+                unittest.mock.patch.object(D.DepthWriter, "close", close), \
+                unittest.mock.patch.object(D.DepthWriter, "__init__",      # the first asks for NVENC; no GPU here
+                                           lambda s, p, i, use_nvenc=None: real_init(s, p, i, use_nvenc=False)):
+            save_video(self.frames, self.final, fps=24, output_format="main10_lossless_mp4")
+        self.assertEqual(len(tried), 2)
+        self._assert_exact("24/1")
+
     def test_a_failed_encode_leaves_no_partial_and_keeps_the_old_map(self):
         import mediapy
         from depthcrafter import utils
@@ -657,6 +698,21 @@ class HandoffFoldersTest(unittest.TestCase):
         finally:
             jh.record_job = saved
         self.assertEqual(got, [("depthcrafter", {"source": run["input_dir_or_file_var"], "depth": run["output_dir"]})])
+
+
+class TenBitMapsOnlyTest(unittest.TestCase):
+    """No 8-bit depth maps (user, 2026-12-19: "8 is definitively worse and creates banding even in 10 bit source
+    videos"): 10-bit MP4 the default, "mp4" off the choices, and a saved "mp4" loads as 10-bit."""
+
+    def test_ten_bit_only(self):
+        self.assertEqual(S.DEFAULTS["merge_output_format_var"], "main10_mp4")
+        self.assertNotIn("mp4", S.choices(exr=True)["merge_output_format_var"])
+        self.assertIn("main10_lossless_mp4", S.choices(exr=True)["merge_output_format_var"])
+        self.assertEqual(S.normalise({"merge_output_format_var": "main10_lossless_mp4"})["merge_output_format_var"],
+                         "main10_lossless_mp4")
+        self.assertEqual(S.normalise({"merge_output_format_var": "mp4"})["merge_output_format_var"], "main10_mp4")
+        self.assertEqual(S.normalise({"merge_output_format_var": "png_sequence"})["merge_output_format_var"],
+                         "png_sequence")
 
 
 class RefusedStartTest(unittest.TestCase):

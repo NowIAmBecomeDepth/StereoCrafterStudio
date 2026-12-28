@@ -36,3 +36,6 @@ def install() -> None:
         mod.__file__ = None
         sys.modules[name] = mod
     sys.modules["core"].ui = sys.modules["core.ui"]
+    # torch before decord wherever decord is imported: torch no longer loads at Studio's start (2026-12-04)
+    from core.common import torch_first
+    torch_first.install()

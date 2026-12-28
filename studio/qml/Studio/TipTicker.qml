@@ -13,6 +13,18 @@ Item {
     id: tick
     property var tips: []
     property int holdMs: 12000
+    // its look (Auto Mode's run page puts it on the film: white words, a shadow)
+    property color textColor: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+    property color badgeColor: Theme.accentInk
+    property int textSize: Theme.smallSize + 1
+    property bool outline: false
+    // a soft dark pill behind the words: readable over a bright frame (user, 2026-11-19: Auto Mode's tip was
+    // hard to read where the picture behind it is bright)
+    property bool backing: false
+    // a long tip onto a second line rather than cut off (Auto Mode's top, at the smallest window)
+    property bool wrap: false
+    // as wide as the tip in hand (up to the width it's given), for a ticker centred on its line
+    readonly property real contentWidth: badge.implicitWidth + line.spacing + body.implicitWidth
     property int index: 0
     readonly property string full: tips.length > 0 ? tips[index % tips.length] : ""
     // how far a tip travels on its way out and in
@@ -41,6 +53,13 @@ Item {
         onTriggered: tick.next()
     }
 
+    Rectangle {
+        visible: tick.backing && tick.full !== ""
+        x: -10; y: -5
+        width: Math.min(tick.width, tick.contentWidth) + 20; height: line.height + 10
+        radius: height / 2
+        color: Qt.rgba(0, 0, 0, 0.42)
+    }
     Row {
         id: line
         width: parent.width
@@ -48,10 +67,12 @@ Item {
         Text {
             id: badge
             objectName: "tipBadge"
-            text: "TIP"
-            color: Theme.accentInk
+            text: Tr.t("TIP")
+            color: tick.badgeColor
             font.family: Theme.bodyFont
-            font.pixelSize: Theme.smallSize
+            font.pixelSize: Math.max(Theme.smallSize, tick.textSize - 1)
+            style: tick.outline ? Text.Outline : Text.Normal
+            styleColor: Qt.rgba(0, 0, 0, 0.35)
             font.weight: Font.DemiBold
             font.letterSpacing: 1
             anchors.baseline: body.baseline
@@ -60,10 +81,14 @@ Item {
             id: body
             objectName: "tipText"
             width: line.width - badge.width - line.spacing
-            text: tick.full
-            color: Theme.fgMuted
+            text: Tr.t(tick.full)
+            color: tick.textColor
             font.family: Theme.bodyFont
-            font.pixelSize: Theme.smallSize + 1
+            font.pixelSize: tick.textSize
+            style: tick.outline ? Text.Outline : Text.Normal
+            styleColor: Qt.rgba(0, 0, 0, 0.35)
+            wrapMode: tick.wrap ? Text.WordWrap : Text.NoWrap
+            maximumLineCount: tick.wrap ? 2 : 1
             elide: Text.ElideRight
             transform: Translate { id: shift }
         }

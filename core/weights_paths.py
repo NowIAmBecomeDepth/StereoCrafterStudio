@@ -26,6 +26,9 @@ logger = logging.getLogger(__name__)
 REPO = Path(__file__).resolve().parent.parent
 #: Where the installer puts the models, and the fallback for any not in the chosen folder.
 DEFAULT = REPO / "weights"
+#: The small models that come with Studio, in the repository (user, 2026-12-27): AutoShot, SEA-RAFT, AllTracker -- laid
+#: out as the models folder is, and looked in last, so a copy in the models folder wins.
+BUNDLED = REPO / "dependency" / "models"
 #: Overrides the setting, and is the only place looked in (the checks point it at a temp folder).
 ENV = "STEREOCRAFTER_WEIGHTS"
 
@@ -40,10 +43,12 @@ def root() -> Path:
 
 
 def roots() -> List[Path]:
-    """Where models are looked for, in order: the chosen folder, then <repo>/weights."""
+    """Where models are looked for, in order: the chosen folder, <repo>/weights, then what comes with Studio."""
     out = [root()]
     if _fallback and _norm(DEFAULT) != _norm(root()):
         out.append(DEFAULT)
+    if _fallback and BUNDLED.is_dir():
+        out.append(BUNDLED)
     return out
 
 

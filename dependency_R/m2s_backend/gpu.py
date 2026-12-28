@@ -12,8 +12,8 @@ about 40x the SC warp's time. This is the same computation in torch, batched:
 * the convergence shift (cv2.warpAffine, INTER_LINEAR, constant 0 border)
   moves every pixel by the same amount, quantised by OpenCV to 1/32 px. Its
   integer offset and two weights are read off OpenCV itself on a one-row
-  probe, then applied to the batch; the hole mask's INTER_NEAREST shift
-  likewise (border 255).
+  probe, then applied to the batch; the hole mask's shift likewise (INTER_LINEAR
+  since 2026-11-21, border 255, a hole wherever it has weight).
 
 The result matches the numpy path to float32 rounding (see
 studio/tests/test_m2s_gpu.py).
@@ -61,10 +61,10 @@ def _probe_shift(width: int, shift_px: float) -> Tuple[int, float, float, int]:
     return off, float(np.float32(1.0 - frac)), float(np.float32(frac)), near_off
 
 
-def _shift_linear(img: torch.Tensor, off: int, w0: float, w1: float) -> torch.Tensor:
-    """img (B, H, W, C): dst[..., x, :] = img[x+off]*w0 + img[x+off+1]*w1, 0 outside."""
+def _shift_linear(img: torch.Tensor, off: int, w0: float, w1: float, border: float = 0.0) -> torch.Tensor:
+    """img (B, H, W, C): dst[..., x, :] = img[x+off]*w0 + img[x+off+1]*w1, `border` outside."""
     b, h, w, c = img.shape
-    pad = torch.zeros((b, h, 1, c), dtype=img.dtype, device=img.device)
+    pad = torch.full((b, h, 1, c), float(border), dtype=img.dtype, device=img.device)
     xs = torch.arange(w, device=img.device) + off
 
     def take(idx):
@@ -151,5 +151,7 @@ def build_m2s_outputs_torch(left: torch.Tensor, depth: torch.Tensor, convergence
     off, w0, w1, noff = _probe_shift(frames.shape[2], shift_px)
     warped = torch.clamp(_shift_linear(warped, off, w0, w1), 0.0, 1.0)
     hole = torch.where(filled, torch.zeros((), device=d.device), torch.full((), 255.0, device=d.device))
-    hole = (_shift_nearest(hole, noff, 255.0) > 0).to(torch.float32)
+    # the mask moves as the picture does: every column a hole's black reaches is a hole (2026-11-21,
+    # renderer._translate_mask: the nearest shift left a half-dark, unmasked column beside each hole)
+    hole = (_shift_linear(hole[..., None], off, w0, w1, border=255.0)[..., 0] > 0).to(torch.float32)
     return warped.permute(0, 3, 1, 2).contiguous(), hole[:, None]

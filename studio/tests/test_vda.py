@@ -270,5 +270,42 @@ class SpeedTest(unittest.TestCase):
         self.assertEqual(VdaController.timeLeft.fget(c), "")
 
 
+class RawDepthTest(unittest.TestCase):
+    """The first pass's depth file (user, 2026-12-26: a long DVD clip filled the RAM): plain reads and writes."""
+
+    def test_frames_come_back_as_they_went_in(self):
+        import numpy as np
+        from studio.stages.vda.runner import RawDepth
+        x = np.random.default_rng(0).random((7, 6, 10)).astype(np.float16)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "raw.bin")
+            raw = RawDepth(path, 7, 6, 10)
+            self.assertEqual(os.path.getsize(path), x.nbytes, "the whole size is taken at the start")
+            for k in range(7):
+                raw[k] = x[k]
+            for a, b in ((0, 3), (3, 6), (6, 9), (2, 4), (5, 5)):
+                self.assertTrue(np.array_equal(raw[a:b], x[a:b]), (a, b))
+            self.assertRaises(ValueError, raw.__setitem__, 7, x[0])
+            self.assertRaises(ValueError, raw.__setitem__, 0, x[0, :3])
+            raw.close()
+            os.remove(path)             # Windows would refuse with the file still open
+
+    def test_a_long_clip_is_not_held_in_ram(self):
+        """In a process of its own, both runners' file: 150 MB of frames through it, a few MB of RAM."""
+        code = ("import sys,psutil,numpy as np,gc; from studio.stages.dvd import runner as D; from studio.stages.vda import runner as V\n"
+                "import inspect; assert 'RawDepth(' in inspect.getsource(D.DvdRunner.process_clip)\n"
+                "assert 'RawDepth(' in inspect.getsource(V.VdaRunner.process_clip)\n"
+                "rss=lambda: psutil.Process().memory_info().rss; f=np.ones((512,512),np.float16); r=V.RawDepth(sys.argv[1],300,512,512)\n"
+                "a=rss(); top=a\n"
+                "for i in range(300): r[i]=f; top=max(top,rss())\n"
+                "for i in range(0,300,8): r[i:i+8]; top=max(top,rss())\n"
+                "r.close(); print((top-a)/2**20)")
+        with tempfile.TemporaryDirectory() as d:
+            out = subprocess.run([sys.executable, "-c", code, os.path.join(d, "raw.bin")], capture_output=True, text=True,
+                                 cwd=str(Path(__file__).resolve().parents[2]))
+        self.assertEqual(out.returncode, 0, out.stderr[-600:])
+        self.assertLess(float(out.stdout.split()[-1]), 40)
+
+
 if __name__ == "__main__":
     unittest.main()

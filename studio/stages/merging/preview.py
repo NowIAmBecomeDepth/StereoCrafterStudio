@@ -32,6 +32,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QImage
 
 from ..splatting.preview import PreviewImageProvider, _to_qimage
+from studio import hibit_display
 from . import settings as S
 
 logger = logging.getLogger("merging.v2.preview")
@@ -81,12 +82,20 @@ class _Hooks:
             arr = image.info.get("sr3d_np")
             if arr is None or arr.shape[:2] != (image.height, image.width):
                 arr = np.asarray(image if image.mode == "RGB" else image.convert("RGB"))
-            sr_display.offer_frame("merging", arr)
+            # ...or, picked as "Meta Quest" (rendered the same), to the headset (quest_display.py)
+            from studio import quest_display
+            if quest_display.is_quest(self._o._engine):
+                quest_display.offer_frame("merging", arr)
+            else:
+                sr_display.offer_frame("merging", arr)
             h, w = arr.shape[0], arr.shape[1] // 2
             # the left eye (ascontiguousarray: a strided slice's tobytes copies pixel by pixel, ~10x slower)
             left = QImage(np.ascontiguousarray(arr[:, :w]).tobytes(), w, h, 3 * w, QImage.Format.Format_RGB888)
             self._o._sig_frame.emit(left, float(scale or 1.0), True)
+            hibit_display.shown("merging", None)
             return
+        # the 10-bit view (studio/hibit_display.py): the picture's 10-bit copy, when it has one
+        hibit_display.shown("merging", getattr(image, "info", {}).get("hibit") if image is not None else None)
         self._o._sig_frame.emit(_to_qimage(image), float(scale or 1.0), stereo)
 
     def wiggle(self, left, right, scale=1.0):
@@ -587,7 +596,46 @@ class MergingPreview(QObject):
         if self._engine is None:
             from .preview_engine import MergingPreviewEngine
             self._engine = MergingPreviewEngine(list(S.DEFAULTS), _Hooks(self))
+            self._engine.previewer.hibit_stage = "merging"   # the 10-bit view (hibit_display.py)
+            # the render reads all its colour through FFmpeg (open_rgb_reader): so does the preview
+            self._engine.previewer.colour_by_ffmpeg = True
         return self._engine
+
+    def _marker_found(self, eng):
+        """On a Resolve marker colour, the preview's clips: v1's own scan run once per chapter with THAT chapter's
+        folders in the engine's fields (put back after; nothing fires, nothing is saved), keeping the colour's clips,
+        each its newest entry (user, 2026-12-05: "merging preview wont open any other previews other than the first
+        clip" -- the scan read the stage's own folders, which a colour leaves as they were: "Video: 1 / 1").
+        None off a colour."""
+        groups = list(getattr(self.queue, "_groups", None) or [])
+        if not groups:
+            return None
+        from core.resolve.markers import clip_stem
+        saved = dict(eng.store.values)
+        out = []
+        try:
+            for g in groups:
+                eng.store.values.clear()
+                eng.store.values.update(saved)
+                eng.store.values.update(g.get("values") or {})
+                stems = set(g.get("stems") or {})
+                best: Dict[str, Any] = {}
+                for e in eng._find_preview_sources_callback():
+                    p = str(e.get("inpainted") or e.get("source_video") or "")
+                    st = clip_stem(p)
+                    if st not in stems:
+                        continue
+                    try:
+                        mt = os.path.getmtime(p)
+                    except OSError:
+                        mt = 0.0
+                    if st not in best or mt >= best[st][1]:
+                        best[st] = (e, mt)
+                out.extend(e for e, _mt in best.values())
+        finally:
+            eng.store.values.clear()
+            eng.store.values.update(saved)
+        return out
 
     def _do(self, kind: str, arg: Any, changes: Dict[str, Any]) -> Dict[str, Any]:
         eng = self._ensure_engine()
@@ -595,8 +643,11 @@ class MergingPreview(QObject):
         eng.depth_sidecar_folders = list(getattr(self, "_depth_folders_now", None) or [])
         pv = eng.previewer
         if kind == "load":
-            # v1 _handle_load_refresh: re-scan the folders, then load.
-            found = eng._find_preview_sources_callback()
+            # v1 _handle_load_refresh: re-scan the folders, then load. On a marker colour: the colour's clips,
+            # each from its own chapter's folders (_marker_found).
+            found = self._marker_found(eng)
+            if found is None:
+                found = eng._find_preview_sources_callback()
             # A dual-splatted clip's left eye is its original video: without it
             # the preview showed the right eye alone (user, 2026-09-27) -- refuse.
             missing = [e for e in found if not e.get("is_quad_input") and not e.get("is_dual_eye_sbs")

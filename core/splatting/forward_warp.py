@@ -9,6 +9,7 @@ from typing import Optional, Tuple, Union
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from . import m2s_backends
 
@@ -154,8 +155,17 @@ class ForwardWarpStereo(nn.Module):
                 - warped_image: [B, C, H, W]
                 - occlusion_map: [B, 1, H, W] showing areas without source pixels
         """
-        im = im.contiguous()
-        disp = disp.contiguous()
+        # A one-pixel frame of nothing round the picture, cropped off after (user, 2026-12-19: a grey line down the
+        # right eye's right edge). The warp splats each pixel onto its 2 x 2 neighbours and drops it unless all four
+        # are in the frame (forward_warp_pytorch: xi >= 0, xi + 1 < W, yi + 1 < H; the CUDA package alike), so the
+        # last row never landed, the last column only partly, and a pixel shifted just past the left edge not at all --
+        # left as holes, which Inpainting V2 filled with its grey placeholder. With the border every real pixel lands;
+        # the border itself weighs 0 (it paints nothing and covers no hole), so a real hole keeps its width.
+        H, W = im.shape[-2], im.shape[-1]
+        im = F.pad(im, (1, 1, 1, 1), mode="replicate").contiguous()
+        disp = F.pad(disp, (1, 1, 1, 1), mode="replicate").contiguous()
+        inside = torch.zeros_like(disp)
+        inside[..., 1:H + 1, 1:W + 1] = 1.0
 
         # Create weights map from disparity: where pixels land on one target, the
         # nearest wins, by 1.414 per px of disparity above the batch's farthest.
@@ -168,7 +178,7 @@ class ForwardWarpStereo(nn.Module):
         weights_map = disp - lo
         span = disp.amax() - lo
         weights_map = weights_map * torch.clamp(_WEIGHT_SPAN / span.clamp(min=1e-6), max=1.0)
-        weights_map = (1.414) ** weights_map
+        weights_map = (1.414) ** weights_map * inside      # the border lands nothing
 
         # Create flow field from disparity (negative for right eye shift)
         flow = -disp.squeeze(1)
@@ -181,15 +191,15 @@ class ForwardWarpStereo(nn.Module):
         mask.clamp_(min=self.eps)
         res = res_accum / mask
 
+        res = res[..., 1:H + 1, 1:W + 1]         # the border off again
         if not self.occlu_map:
             return res
         else:
             # Compute occlusion map
-            ones = torch.ones_like(disp, requires_grad=False)
-            occlu_map = self.fw(ones, flow)
+            occlu_map = self.fw(inside, flow)     # only the picture's own pixels cover a hole
             occlu_map.clamp_(0.0, 1.0)
             occlu_map = 1.0 - occlu_map
-            return res, occlu_map
+            return res, occlu_map[..., 1:H + 1, 1:W + 1]
 
 
 def execute_forward_warp(
@@ -431,7 +441,13 @@ def execute_forward_warp(
                     right_eye_raw, occlusion_mask = warped
 
             if resolved_mask_mode == "M2S":
+                warp_holes = occlusion_mask if (resolved_splat == "M2S" and warped is not None) else None
                 occlusion_mask = build_m2s_occlusion_mask_from_disparity(disp_map, output_dtype=occlusion_mask.dtype)
+                if warp_holes is not None:
+                    # the M2S warp's own holes too: the disparity's mask doesn't line up with the
+                    # picture M2S warped and shifted, and what it missed stayed dark in the merge
+                    # (StereoCrafter Studio 2026-11-21)
+                    occlusion_mask = torch.maximum(occlusion_mask, warp_holes.to(occlusion_mask.dtype))
             elif resolved_mask_mode == "HYBRID":
                 occlusion_mask = m2s_backends.apply_hybrid_mask(
                     occlusion_mask, disp_map, hybrid_sensitivity, hybrid_taper
@@ -483,13 +499,22 @@ def execute_forward_warp(
             fixed = _m2s_eye(right_frac, False, right_eye_raw, right_mask, fix=True)
             if fixed is not None:
                 right_eye_raw, right_mask = fixed
+                warped_r = fixed
             fixed = _m2s_eye(left_frac, True, left_eye_raw, left_mask, fix=True)
             if fixed is not None:
                 left_eye_raw, left_mask = fixed
+                warped_l = fixed
 
         if resolved_mask_mode == "M2S":
+            # with the M2S warp's own holes, as the one-eye path (2026-11-21)
+            r_holes = right_mask if warped_r is not None else None
+            l_holes = left_mask if warped_l is not None else None
             right_mask = build_m2s_occlusion_mask_from_disparity(right_disp, output_dtype=right_mask.dtype)
             left_mask = build_m2s_occlusion_mask_from_disparity(left_disp, output_dtype=left_mask.dtype)
+            if r_holes is not None:
+                right_mask = torch.maximum(right_mask, r_holes.to(right_mask.dtype))
+            if l_holes is not None:
+                left_mask = torch.maximum(left_mask, l_holes.to(left_mask.dtype))
         elif resolved_mask_mode == "HYBRID":
             # Each eye is widened against its OWN share of the disparity, the
             # same way the M2S branch above does it.

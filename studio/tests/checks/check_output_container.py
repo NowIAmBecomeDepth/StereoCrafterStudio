@@ -77,7 +77,8 @@ if not os.environ.get("CHECK_SKIP_SPLAT"):
     until(lambda: sp.property("busy"), 10)
     until(lambda: not sp.property("busy"), 300)
     pump(0.5)
-    made = sorted(out.rglob("*_splatted*.*"))
+    # the splats only: Splatting also writes a .shift.json beside each one (M2S's convergence shift)
+    made = sorted(p for p in out.rglob("*_splatted*.*") if p.suffix.lower() != ".json")
     check("Splatting, Container MKV: its splats are .mkv files, Matroska inside",
           len(made) == 2 and all(p.suffix == ".mkv" and "matroska" in fmt(p) for p in made),
           f"{[p.name for p in made]} {[fmt(p) for p in made]} {toasts[-2:]}")

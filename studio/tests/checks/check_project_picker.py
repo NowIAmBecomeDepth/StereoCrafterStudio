@@ -102,7 +102,16 @@ if len(sys.argv) > 1:
 # TV Shows: just the show; pick it
 from PySide6.QtTest import QTest
 from PySide6.QtCore import Qt, QPoint
-picker.setProperty("kind", 1); pump(0.6)
+# a real click on the TV Shows tab (user, 2026-12-05: "movies and tv shows are both unclickable" -- the strip took no
+# pointer while a modal was open, and the list is one; the check had set `kind` itself)
+from PySide6.QtCore import QPointF
+kt = [c for c in walk(win.contentItem(), []) if c.objectName() == "projectKindTabs" and c.isVisible()]
+tvtab = [c for c in walk(kt[0], []) if c.property("modelData") == "TV Shows"] if kt else []
+if tvtab:
+    c_ = tvtab[0].mapToScene(QPointF(tvtab[0].width() / 2, tvtab[0].height() / 2))
+    QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, QPoint(int(c_.x()), int(c_.y()))); pump(0.6)
+check("a click on TV Shows turns the list to it", bool(tvtab) and picker.property("kind") == 1,
+      str((len(kt), len(tvtab), picker.property("kind"))))
 rows = [c for c in walk(win.contentItem(), []) if c.objectName() == "projectRow" and c.isVisible()]
 check("TV Shows lists the show alone", len(rows) == 1 and rows[0].property("modelData")["name"] == "Example Show", len(rows))
 r = rows[0]
@@ -339,6 +348,18 @@ win.setWidth(1400); pump(0.6)
 # pinned: the footer's Project Folders… is the open project's, no timeout
 bar.centerClicked.emit(); pump(1.0)
 pf = [c for c in walk(win.contentItem(), []) if c.objectName() == "projectFoldersButton" and c.isVisible()][0]
+# the footer one to a line (user, 2026-12-05: the name and the buttons ran over each other): none overlaps another
+foot = [c for c in walk(win.contentItem(), []) if c.isVisible() and c.objectName() in
+        ("projectOpenName", "projectFoldersButton", "projectImportMarkers", "projectChooseRoot")]
+def _rect(c):
+    o = c.mapToScene(QPointF(0, 0)); return (o.x(), o.y(), o.x() + c.width(), o.y() + c.height())
+_rs = [(c.objectName(), _rect(c)) for c in foot]
+_hit = [(a_[0], b_[0]) for i, a_ in enumerate(_rs) for b_ in _rs[i + 1:]
+        if a_[1][0] < b_[1][2] - 0.5 and b_[1][0] < a_[1][2] - 0.5 and a_[1][1] < b_[1][3] - 0.5 and b_[1][1] < a_[1][3] - 0.5]
+_pw = picker.property("width")
+check("the footer: the project's name and each button on a line of its own, inside the list", len(foot) >= 3
+      and not _hit and all(r_[2] <= _rect(pf)[0] + _pw for _n, r_ in _rs),
+      str([(n, [round(v) for v in r_]) for n, r_ in _rs]) + " overlaps " + str(_hit))
 QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, centre_of(pf)); pump(0.6)
 move(QPoint(5, win.height() - 5)); pump(1.6)
 check("the footer's Project Folders… is pinned on the open project", panel.property("opened") and not panel.property("hoverMode")
@@ -370,7 +391,7 @@ shell.setProperty("projectsRoot", str(root))
 # Settings' row
 dlg = win.findChild(QObject, "settingsDialog")
 QMetaObject.invokeMethod(dlg, "open"); pump(0.5)
-dlg.setProperty("current", dlg.property("appearanceAt")); pump(0.6)
+dlg.setProperty("current", dlg.property("appearanceAt") - 1); pump(0.6)      # Studio (2026-12-05)
 row = [c for c in walk(win.contentItem(), []) if c.objectName() == "projectsRootRow" and c.isVisible()]
 if row:
     unlayer(); pump(0.3)

@@ -64,6 +64,17 @@ def ab_overlaps(page):
                 bad.append(f"abOverlap {a[0]} x {b[0]}")
     return bad
 
+def owners(c, page, n=4):
+    """The nearest named or QML-typed parents: which control a nameless effect belongs to."""
+    out, p = [], c.parentItem()
+    while p is not None and p is not page and len(out) < n:
+        name = p.objectName() or p.metaObject().className().split("_QML")[0]
+        if not name.startswith("QQuick"):
+            out.append(name)
+        p = p.parentItem()
+    return "/".join(out)
+
+
 def audit(page):
     probs = []
     pw = page.width()
@@ -78,8 +89,10 @@ def audit(page):
                     probs.append(f"elided   {text_of(c)!r}")
                 elif c.property("contentWidth") > c.width() + 1:
                     probs.append(f"spills   {text_of(c)!r} ({c.property('contentWidth'):.0f}>{c.width():.0f})")
-            if r > pw - 12 + 0.5 and not cls.startswith("QQuickItem"):
-                probs.append(f"pastEdge {cls[:22]} {text_of(c)!r} right={r:.0f} page={pw:.0f}")
+            # not an effect layer: a button's soft drop shadow (AccentButton's glow, MultiEffect) may fade out past
+            # the edge -- Inpainting's Encoding Options at the row's right end, 2026-10-30; nothing is cut off
+            if r > pw - 12 + 0.5 and not cls.startswith(("QQuickItem", "QQuickShaderEffect", "QGfxSourceProxy")):
+                probs.append(f"pastEdge {cls[:22]} {text_of(c)!r} right={r:.0f} page={pw:.0f} in {owners(c, page)}")
             sec = c.parentItem()
             while sec is not None and sec is not page and not sec.metaObject().className().startswith(("Section", "FoldSection", "ClipInfo")):
                 sec = sec.parentItem()

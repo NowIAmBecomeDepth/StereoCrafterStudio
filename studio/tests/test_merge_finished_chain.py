@@ -104,6 +104,40 @@ class MergeListTest(_Tmp):
         self.assertEqual(merge_clips(self.values(self.hires / "finished")), [old, other])
 
 
+class NewestSplatTest(_Tmp):
+    """A clip splatted again lands in hires/ while Merging reads hires/finished, where the older splat still is
+    (user, 2026-12-09: TRANSFORMATION00018158's fill out of line -- the October splat with today's V2 inpaint)."""
+
+    PAT = "TRANSFORMATION00018158_*_splat*"
+
+    def test_a_newer_splat_a_level_up_wins(self):
+        from core.common.finished_chain import dir_holding
+        touch(self.hires / "finished" / "TRANSFORMATION00018158_1920_splatted2.mov", age=60 * 86400)
+        touch(self.hires / "TRANSFORMATION00018158_1920_splatted2.mov")
+        got = dir_holding(str(self.hires / "finished"), self.PAT)
+        self.assertEqual(os.path.normcase(os.path.normpath(got)), os.path.normcase(os.path.normpath(str(self.hires))))
+
+    def test_a_newer_splat_a_level_down_wins(self):
+        from core.common.finished_chain import dir_holding
+        touch(self.hires / "TRANSFORMATION00018158_1920_splatted2.mov", age=60 * 86400)
+        touch(self.hires / "finished" / "TRANSFORMATION00018158_1920_splatted2.mov")
+        got = dir_holding(str(self.hires), self.PAT)
+        self.assertEqual(os.path.normcase(os.path.normpath(got)),
+                         os.path.normcase(os.path.normpath(str(self.hires / "finished"))))
+
+    def test_the_preflight_reads_the_newest_too(self):
+        from core.common import merge_preflight as M
+        touch(self.hires / "finished" / "TRANSFORMATION00018158_1920_splatted2.mov", age=60 * 86400)
+        new = touch(self.hires / "TRANSFORMATION00018158_1920_splatted2.mov")
+        got = M._matches(str(self.hires / "finished"), self.PAT)
+        self.assertEqual([os.path.normcase(os.path.normpath(g)) for g in got], [os.path.normcase(os.path.normpath(new))])
+
+    def test_none_anywhere_gives_the_folder(self):
+        from core.common.finished_chain import dir_holding
+        (self.hires / "finished").mkdir(parents=True)
+        self.assertEqual(dir_holding(str(self.hires / "finished"), self.PAT), str(self.hires / "finished"))
+
+
 class EngineTest(unittest.TestCase):
     def test_the_merge_takes_the_same_clips_and_splats(self):
         import inspect

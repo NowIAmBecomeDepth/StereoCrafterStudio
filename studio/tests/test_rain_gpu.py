@@ -88,6 +88,18 @@ class Whole(unittest.TestCase):
             self.assertGreater(iou, 0.95, preset)
             self.assertAlmostEqual(float(rg.sum() / max(rc.sum(), 1e-9)), 1.0, delta=0.03, msg=preset)
 
+    def test_wide_drops_match_the_cpu(self):
+        """Wide drops (rain.wide_alpha / rain_gpu.wide_alpha) on test_rain_wide's frames, both ways."""
+        from studio.tests.test_rain_wide import _frames, W
+        win = _frames()
+        for anyd in (False, True):
+            s = R.RainSettings.from_values(mode="static", preset="soft", wide=True, any_direction=anyd)
+            rc, lc = R.RainExtractor(s, W, device="cpu").extract_lengths(win, [4])[0]
+            rg, lg = R.RainExtractor(s, W, device="cuda").extract_lengths(win, [4])[0]
+            mc, mg = lc > 0, lg > 0
+            self.assertGreater((mc & mg).sum() / max((mc | mg).sum(), 1), 0.95, anyd)
+            self.assertAlmostEqual(float(rg.sum() / max(rc.sum(), 1e-9)), 1.0, delta=0.03, msg=anyd)
+
     def test_sparks_match_the_cpu(self):
         from studio.tests.test_sparks import clip
         win, _ = clip()

@@ -95,8 +95,8 @@ check("...nothing ticked: Process Selected / Move to Finished there but off",
       one(sq, "queueProcessSelected").property("enabled") is False
       and one(sq, "queueMoveFinished").property("enabled") is False and one(sq, "queueBatchProgress") is not None)
 bar = one(sq, "queueTickBar")
-pump(1.0)       # the Flow wraps once the list's width has settled (it measured mid-layout)
-check("...the tick buttons all inside the list's width (they wrap in a narrow column)",
+pump(1.0)
+check("...the tick buttons all inside the list's width (in a narrow column too)",
       all(0 <= b.mapToItem(sq, QPointF(0, 0)).x() and b.mapToItem(sq, QPointF(b.width(), 0)).x() <= sq.width()
           for b in bar.childItems() if b.isVisible()),
       str([(round(b.mapToItem(sq, QPointF(0, 0)).x()), round(b.width())) for b in bar.childItems()]) + f" in {round(sq.width())}")
@@ -108,9 +108,14 @@ check("...and doesn't load it into the preview (the box is its own click)", pv.p
 check("...Process Selected and Move to Finished on, the header counts it",
       one(sq, "queueProcessSelected").property("enabled") is True and one(sq, "queueMoveFinished").property("enabled") is True
       and "1 selected" in one(sq, "queueClipCount").property("text"), one(sq, "queueClipCount").property("text"))
+# one tick box over the rows' (user, 2026-12-21): a dash for some, a click clears; none, a click ticks them all
+check("...the box over the rows shows a dash: some, not all", one(sq, "queueSomeTicked").isVisible()
+      and one(sq, "queueSelectAll").property("checked") is False)
+_x = lambda it: it.mapToScene(QPointF(0, 0)).x()
+check("...in line with the rows' own", abs(_x(one(sq, "queueSelectAll")) - _x(one(rows(sq)[0], "jobQueueCheck"))) < 1)
+click(one(sq, "queueSelectAll")); click(one(sq, "queueSelectAll"))
+check("Select All ticks every clip", jc.property("checked") == [True, True] and one(sq, "queueSelectAll").property("checked") is True)
 click(one(sq, "queueSelectAll"))
-check("Select All ticks every clip", jc.property("checked") == [True, True])
-click(one(sq, "queueSelectNone"))
 check("Deselect All clears them", jc.property("checked") == [False, False]
       and one(sq, "queueProcessSelected").property("enabled") is False)
 # Shift+click (a tester, 2026-10-29): the run from the last tick to here

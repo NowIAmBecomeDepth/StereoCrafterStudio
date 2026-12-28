@@ -70,6 +70,14 @@ def run(g, v2: bool) -> None:
     check("...the finished splats listed after it, marked finished",
           until(lambda: archived_of(src) == {"clipB_640_splatted2.mp4": False, "clipA_640_splatted2.mp4": True,
                                             "clipC_640_splatted2.mp4": True}), str(archived_of(src)))
+    if v2:      # no weights in this check's models folder: V2 says it needs the Clean Edges LoRA -- Not Now
+        asks = lambda: [o for o in g["win"].findChildren(g["QObject"])
+                        if o.metaObject().className().startswith("PromptDialog") and o.property("opened")]
+        until(lambda: bool(asks()), 5)
+        for o in asks():
+            g["QMetaObject"].invokeMethod(o, "close")
+        check("the Clean Edges LoRA reminder closes", until(lambda: not asks(), 5))
+        pump(0.5)
     opened, texts = menu(q, "clipA")
     check("right-click a finished clip: Rerun in Splatting only", opened and texts == ["Rerun in Splatting"], str(texts))
     opened, texts = menu(q, "clipB")

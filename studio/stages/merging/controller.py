@@ -39,6 +39,8 @@ from ...legacy import REPO
 from . import settings as S
 from .preview import MergingPreview
 
+from ...batch_eta import keep_pace, load_pace
+
 logger = logging.getLogger("merging.v2")
 
 HELP_FILE = REPO / "dependency" / "merge_help.json"
@@ -267,6 +269,13 @@ class MergingController(QObject):
                       "processing_clip_count": "—", "current_filename": "No video loaded",
                       "current_resolution": "N/A", "current_total_frames": "N/A",
                       "current_flip_status": "N/A", "border_info": "Borders: N/A"}
+        # the whole batch's ETA, when it has more than one clip (user, 2026-12-12; studio/batch_eta.py):
+        # fed from the engine's own vars while a Start's batch runs (not Merge All's)
+        from studio.batch_eta import BatchEta
+        self._eta = BatchEta(by_clip=True)
+        self._eta_on = False
+        self._eta_job = ""                # the settings its pace is kept under, once its size is known
+        self._batch_eta = -1.0
 
         self._chapters: list = []
         self._chapter_num = -1
@@ -284,6 +293,8 @@ class MergingController(QObject):
         self._applying_preview = False
         self._preview_info: Dict[str, Any] = {}
         self.preview = MergingPreview(self._values, self)
+        from studio import marker_mode
+        marker_mode.attach(self, "merging", self.preview.queue)      # Resolve marker colours (2026-12-05)
         self.preview.depth_folders_fn = self._depth_map_folders   # its Depth Map view: every Multi-Map folder too
         # Upcoming Jobs keeps the job's clips (and their bars) while it runs
         self.stateChanged.connect(lambda: self.preview.queue.hold(self._busy))
@@ -563,6 +574,8 @@ class MergingController(QObject):
         self._phase = to
         if to == Phase.IDLE:
             self._stop_after.clear()
+            self._eta_learn()
+            self._eta_on = False
             self.stopAfterClipChanged.emit()
         self.stateChanged.emit()
         self.infoChanged.emit()
@@ -585,6 +598,11 @@ class MergingController(QObject):
     #: the running batch has more than one clip (the button's only use)
     multiClip = Property(bool, lambda self: self._phase == Phase.RUNNING
                          and float(self._disp["progress_maximum"] or 1) > 1, notify=infoChanged)
+    #: the whole batch's ETA (user, 2026-12-12): shown while a batch of more than one clip runs;
+    #: the seconds left, -1 until the first clip has finished (studio/batch_eta.py)
+    batchEtaShown = Property(bool, lambda self: self._phase == Phase.RUNNING and self._eta_on and self._eta.multi,
+                             notify=infoChanged)
+    batchEta = Property(float, lambda self: self._batch_eta, notify=infoChanged)
 
     @Slot()
     def toggleStopAfterClip(self) -> None:
@@ -615,7 +633,73 @@ class MergingController(QObject):
     def _on_var(self, key: str, value: Any) -> None:
         if key in self._disp:
             self._disp[key] = value
+            if self._eta_on:
+                self._eta_var(key, value)
             self.infoChanged.emit()
+
+    def _eta_begin(self, only) -> None:
+        """A Start's batch: its clips and their frames -- Process Selected's, else Upcoming Jobs'
+        whole list; the engine's own count (progress_maximum) settles how many."""
+        self._batch_eta = -1.0
+        clips = []
+        try:
+            q = getattr(getattr(self, "preview", None), "queue", None)
+            if q is not None:
+                clips = q.frames_of(list(only) if only else list(q.clipPaths))
+        except Exception:
+            logger.debug("No batch ETA for this run", exc_info=True)
+        self._eta.begin(clips, total=0)
+        self._eta_job = ""
+        self._eta_on = True
+
+    _ETA_OWNER = "merging_eta"
+
+    def _eta_key(self, size: str) -> str:
+        """What sets a merge's pace: the output's size, its codec and the passes after or before it."""
+        v = getattr(self, "_engine_values", None) or {}
+        dnxhr = bool(v.get("dnxhr_fullres_split"))                 # Enable DNxHR
+        parts = [size] + (["DNxHR", str(v.get("dnxhr_profile", ""))] if dnxhr else [
+            str(v.get("codec", "")), str(v.get("encoding_encoder", "")), str(v.get("encoding_quality", ""))])
+        parts += [name for key, name in (("split_lr", "split"), ("grain_automatch", "grain match")) if v.get(key)]
+        if v.get("split_lr") and v.get("split_lr_copy_left") and not dnxhr:    # DNxHR always encodes it
+            parts.append("left copied")
+        return "|".join(parts)
+
+    def _eta_prior(self, size: str) -> None:
+        """The first clip's size is known: the pace earlier jobs had at it and these settings."""
+        if self._eta_job or "x" not in size:
+            return
+        self._eta_job = self._eta_key(size)
+        self._eta.set_prior(load_pace(self._ETA_OWNER, self._eta_job))
+
+    def _eta_learn(self) -> None:
+        """The job is over: its pace, for the next one like it."""
+        key, self._eta_job = self._eta_job, ""
+        if self._eta_on:
+            keep_pace(self._ETA_OWNER, key, self._eta.learned())
+
+    def _eta_var(self, key: str, value: Any) -> None:
+        """The engine's vars as the batch moves: a clip starts (its name, then its frames), a clip is
+        done (progress = clips behind it). The estimate is worked out only then -- never on a timer."""
+        try:
+            if key == "progress_maximum":
+                self._eta.set_total(int(float(value or 0)))
+            elif key == "current_filename" and value:
+                self._eta.clip(str(value))
+            elif key == "current_resolution":
+                self._eta_prior(str(value))
+            elif key == "current_total_frames":
+                self._eta.set_frames(None, int(float(value or 0)))
+            elif key == "progress":
+                n = int(float(value or 0))
+                if n > 0:
+                    self._eta.finish()
+                    self._eta.set_done(n)
+            else:
+                return
+        except (TypeError, ValueError):
+            return
+        self._batch_eta = self._eta.eta()
 
     @Slot(int, object)
     def _on_post(self, delay_ms: int, fn) -> None:
@@ -749,6 +833,10 @@ class MergingController(QObject):
     def start(self, only=None, test: bool = False) -> None:
         if self.is_busy() or project_memory.refuse_start(self):
             return
+        if only is None and not test:
+            from studio import marker_run
+            if marker_run.intercept(self, None, lambda p: self.start(p)):      # a marker colour: chapter by chapter (2026-12-05)
+                return
         self.save()
         from studio.clip_queue import move_pending
         if move_pending(getattr(getattr(self, "preview", None), "queue", None), self.toast):
@@ -759,6 +847,7 @@ class MergingController(QObject):
 
         def run(eng):
             eng.only_clips = only_keys          # Process Selected, or None: every clip
+            self._eta_begin(only)
             eng.accept_missing_originals = accept
             if test:
                 # a Test Render: into <Output Folder>/Test Renders, nothing moved to finished/
@@ -806,9 +895,17 @@ class MergingController(QObject):
         in Upcoming Jobs only."""
         if self.is_busy():
             return
-        picked = self.preview.queue.checked_paths()
+        # Show Finished's ticked rows too: back out of finished/ first (user, 2026-11-25; clip_queue.bring_back)
+        picked = self.preview.queue.checked_paths(finished_too=True)
         if not picked:
             self.toast.emit("warning", "Process Selected", "Tick the clips to process in Upcoming Jobs first.")
+            return
+        from studio.clip_queue import bring_back
+        picked = bring_back(self.preview.queue, picked, self.toast)
+        if not picked:
+            return
+        from studio import marker_run
+        if marker_run.intercept(self, picked, lambda p: self.start(p)):      # a marker colour: chapter by chapter (2026-12-05)
             return
         logger.info("Process Selected: %d clip(s).", len(picked))
         self.start(picked)
@@ -817,14 +914,23 @@ class MergingController(QObject):
     def startClip(self, path: str) -> None:
         """Upcoming Jobs' "Merge This Clip Now" (user, 2026-10-10): the batch,
         on that one clip -- Process Selected with just it."""
-        if path:
-            logger.info("Merge This Clip Now: %s", os.path.basename(path))
-            self.start([path])
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.startClip(p[0])):
+            return
+        if path and not self.is_busy():
+            from studio.clip_queue import bring_back           # a Show Finished row: out of finished/ first
+            back = bring_back(self.preview.queue, [path], self.toast)
+            if back:
+                logger.info("Merge This Clip Now: %s", os.path.basename(back[0]))
+                self.start(back)
 
     @Slot(str)
     def testClip(self, path: str) -> None:
         """Upcoming Jobs' "Test Render" (user, 2026-10-15; studio.test_renders): Merge This Clip Now
         into <Output Folder>/Test Renders, nothing moved to finished/."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.testClip(p[0]), test=True):
+            return
         if path:
             logger.info("Test render: %s", os.path.basename(path))
             self.start([path], test=True)
@@ -849,6 +955,8 @@ class MergingController(QObject):
 
     @Slot()
     def stop(self) -> None:
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._phase in (Phase.RELEASING, Phase.STARTING):
             # on its way in: nothing has started, so nothing runs (Stop was ignored here, and the
             # batch ran once the preview had let go)
@@ -884,6 +992,8 @@ class MergingController(QObject):
 
     @Slot()
     def cancelWithoutOriginals(self) -> None:
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         self._asked_missing = []
         self._on_var("status_label", "Cancelled: fix the Original folder and start again.")
 
@@ -1219,7 +1329,10 @@ class MergingController(QObject):
             if filled:
                 self._maybe_leave_chapter()
                 self._save_timer.start()
-                self._on_var("status_label", "Imported " + ", ".join(filled) + f" folders from {label}.")
+                # its own chapter's Output when the inpainted folder lies in one; else flagged
+                unsure = not at and project_memory.check_output(self)
+                self._on_var("status_label", "Imported " + ", ".join(filled) + f" folders from {label}."
+                             + (" Pick its Output folder: the one set is a chapter's, or none." if unsure else ""))
         except Exception:
             logger.exception("Import from %s failed", label)
 
@@ -1559,7 +1672,8 @@ class MergingController(QObject):
 
     @Slot()
     def refreshChapters(self) -> None:
-        self._chapters = self._shell.listChapters()
+        from studio import marker_mode
+        self._chapters = marker_mode.stage_entries(self._shell)      # Resolve's marker colours first (2026-12-05)
         saved = self._shell.stageChapter("merging")
         nums = {c["num"] for c in self._chapters}
         self._chapter_num = saved.get("num", -1) if saved.get("num") in nums else -1
@@ -1569,6 +1683,9 @@ class MergingController(QObject):
 
     @Slot(int)
     def pickChapter(self, num: int) -> None:
+        from studio import marker_mode
+        if marker_mode.pick(self, "merging", num):      # a Resolve marker colour (2026-12-05)
+            return
         if num < 0:
             self._chapter_num = -1
             self._chapter_expected = {}

@@ -56,34 +56,20 @@ pump(0.8)
 stage = [c for c in walk(win.contentItem(), []) if c.objectName() == "stage"][0]
 QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 2), Q_ARG("QVariant", True)); pump(0.8)
 page = under("InpaintingPage")[0]
+# V1's and V2's Encoding Options: a row of the Progress foot's "..." menu since 2026-12-21; M2S's page keeps the button
 button = [c for c in walk(page, []) if c.objectName() == "encodingButton"]
-check("one Encoding Options button on the Inpainting tab", len(button) == 1, str(len(button)))
-button = button[0]
-tabs = [c for c in page.childItems() if c.metaObject().className().startswith("StageTabBar")][0]
-
-b0, b1 = button.mapToItem(page, QPointF(0, 0)), button.mapToItem(page, QPointF(button.width(), button.height()))
-t0, t1 = tabs.mapToItem(page, QPointF(0, 0)), tabs.mapToItem(page, QPointF(tabs.width(), tabs.height()))
-check("...in the V1 / V2 row: centred on the tabs", abs((b0.y() + b1.y()) / 2 - (t0.y() + t1.y()) / 2) <= 1.5,
-      f"button {b0.y():.0f}-{b1.y():.0f}, tabs {t0.y():.0f}-{t1.y():.0f}")
-check("...at its right end, clear of the tabs", b0.x() > t1.x() and page.width() - b1.x() <= 30,
-      f"button {b0.x():.0f}-{b1.x():.0f}, tabs end {t1.x():.0f}, page {page.width():.0f}")
-check("...says Encoding Options with the film icon", button.property("text").startswith("Encoding Options")
-      and button.property("iconGlyph") != "", button.property("text"))
-
-QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 1), Q_ARG("QVariant", True)); pump(0.8)
-splat = [c for c in walk(under("SplattingPage")[0], []) if c.objectName() == "encodingButton"][0]
-check("...the solid accent kind Splatting's is", button.property("kind") == "filled" == splat.property("kind")
-      and button.property("solid") is True, f"{button.property('kind')} / {splat.property('kind')}")
-check("...and thinner than Splatting's", button.height() < splat.height(), f"{button.height()} vs {splat.height()}")
-QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 2), Q_ARG("QVariant", True)); pump(0.8)
-
+check("the Encoding Options button is off V1's page", not any(b.isVisible() for b in button), str(len(button)))
 dialogs = [o for o in win.findChildren(QObject) if o.metaObject().className().startswith("EncodingDialog")]
 mine = [d for d in dialogs if d.property("ctl") is objs["Inpainting"]]
 check("Inpainting's Encoding dialog is there", len(mine) == 1, str(len(mine)))
 for engine_i, name in ((0, "V1"), (1, "V2")):
     page.setProperty("engine", engine_i); pump(0.6)
-    check(f"{name}: the button showing", button.isVisible())
-    QMetaObject.invokeMethod(button, "clicked"); pump(0.6)
+    foot = [c for c in walk(page, []) if c.metaObject().className().startswith("CompactFoot") and c.isVisible()][0]
+    more = [c for c in walk(foot, []) if c.objectName() == "footMore"]
+    items = [o for o in foot.findChildren(QObject) if str(o.objectName()).lower().endswith("encodingmenu")]
+    check(f"{name}: the foot's ... button, with Encoding Options in its menu", bool(more) and more[0].isVisible()
+          and len(items) == 1 and str(items[0].property("text")).startswith("Encoding Options"), str((len(more), len(items))))
+    QMetaObject.invokeMethod(items[0], "triggered"); pump(0.6)
     check(f"{name}: it opens Inpainting's Encoding dialog", bool(mine) and mine[0].property("opened") is True,
           str([d.property("opened") for d in dialogs]))
     for d in dialogs:

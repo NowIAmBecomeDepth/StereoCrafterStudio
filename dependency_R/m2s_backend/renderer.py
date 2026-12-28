@@ -56,13 +56,18 @@ def _translate_frame(frame: np.ndarray, shift_px: float, border_value: float = 0
 
 
 def _translate_mask(mask: np.ndarray, shift_px: float) -> np.ndarray:
+    """The hole mask moved as _translate_frame moves the picture, every pixel a hole reaches marked.
+
+    StereoCrafter Studio 2026-11-21: INTER_NEAREST kept one of the two columns each hole's black
+    is interpolated into, so the other stayed half dark and unmasked -- a dark fringe beside every
+    hole that Merging blended back in. INTER_LINEAR on 0/255 is > 0 wherever a hole has weight."""
     h, w = mask.shape[:2]
     matrix = np.array([[1.0, 0.0, float(shift_px)], [0.0, 1.0, 0.0]], dtype=np.float32)
     return cv2.warpAffine(
         mask,
         matrix,
         (w, h),
-        flags=cv2.INTER_NEAREST,
+        flags=cv2.INTER_LINEAR,
         borderMode=cv2.BORDER_CONSTANT,
         borderValue=255,
     )

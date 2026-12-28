@@ -387,9 +387,13 @@ def _run_worker(job_path: str, n_chunks: int, steps: int, progress: Progress, st
     label, cmd = "ROSE", None
     try:
         with open(job_path, encoding="utf-8") as f:
-            if json.load(f).get("inpainter") == "minimax":
+            which = json.load(f).get("inpainter")
+            if which == "minimax":
                 from . import minimax_env
                 label, cmd = minimax_env.LABEL, minimax_env.command(job_path)
+            elif which == "v2":              # Inpainting V2 (v2_env.py, 2026-11-22)
+                from . import v2_env
+                label, cmd = v2_env.LABEL, v2_env.command(job_path)
     except (OSError, ValueError, AttributeError):
         pass
     if cmd is None:                      # ROSE's own Python only for ROSE (it needn't be set up for the other)
@@ -470,6 +474,8 @@ def _run_worker(job_path: str, n_chunks: int, steps: int, progress: Progress, st
                          f"ROSE: building its TensorRT engine, {int(f * 100)}% (once)")
             elif parts[0] == "SAGE" and label != "ROSE":
                 logger.info(f"{label}: SageAttention {' '.join(parts[1:2])}.")
+            elif parts[0] == "VAE" and parts[1:2] == ["light"]:
+                logger.info(f"{label}: VAE decode with LightVAE {' '.join(parts[2:3]).capitalize()}.")
             elif parts[0] == "TRT" and parts[1:2] == ["on"]:
                 logger.info("ROSE: TensorRT on.")
             elif parts[0] == "ERROR":
@@ -482,6 +488,8 @@ def _run_worker(job_path: str, n_chunks: int, steps: int, progress: Progress, st
         if proc.wait() != 0 or error:
             drainer.join(timeout=5)          # its last lines are the traceback that matters
             tail = "\n".join(err_lines[-8:])
+            if error and tail:               # the ERROR line is one line: where it happened goes to the log
+                logger.info(f"{label}'s last lines:\n" + "\n".join(err_lines[-20:]))
             raise RuntimeError(error or f"{label} stopped with exit code {proc.returncode}.\n{tail}")
     finally:
         if building:

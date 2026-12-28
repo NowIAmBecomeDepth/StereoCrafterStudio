@@ -103,7 +103,7 @@ check("ticked again: both back", {"border_width", "border_bias"} <= set(dials())
 # estimate; the checkboxes centred -- one row when it fits, else two, each centred
 root = win.contentItem()
 sd = [c for c in walk(page, []) if c.objectName() == "stereoDials"][0]
-order = [c.property("key") or ("estimate" if c.property("text") == "≈" else None) for c in sd.childItems()
+order = [c.property("key") or ("estimate" if c.objectName() == "estimateDepthBtn" else None) for c in sd.childItems()
          if c.isVisible()]
 check("Stereo knobs: Disparity, Gamma, Convergence, Pop-Out, then the estimate button",
       [k for k in order if k][:5] == ["max_disp", "depth_gamma", "zero_disparity_anchor", "pop_amount", "estimate"],
@@ -140,7 +140,7 @@ check("...closing Pop Out Boost only hides it: Strength stays, and the heading s
 QMetaObject.invokeMethod(pop, "toggled", Q_ARG(bool, True)); pump(0.4)
 QMetaObject.invokeMethod(bs, "write", Q_ARG("QVariant", 0)); pump(0.2)
 enc = [c for c in walk(page, []) if c.objectName() == "encodingButton"][0]
-check("Encoding Options is a filled (Start-style) button with the video icon", enc.property("kind") == "filled"
+check("Encoding Options is a raised-glass button (user, 2026-12-05) with the video icon", enc.property("kind") == "outline"
       and enc.property("iconGlyph") != "", f"{enc.property('kind')} {enc.property('iconGlyph')!r}")
 
 studio_warns = [w for w in warns if "Studio" in w or "qml" in w.lower()]

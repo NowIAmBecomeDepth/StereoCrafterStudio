@@ -95,12 +95,15 @@ try:
     dcpage = stage.property("pages").property(0).toQObject()
     sw = one("dcEngineSwitch")
     _blend = os.path.isfile("studio/qml/Studio/BlendPage.qml")      # Blend: the user's own copy, not released
-    _dm = ["DepthCrafter", "VDA", "DVD"] + (["Blend"] if _blend else [])
+    _dm = ["DC", "VDA", "DVD"] + (["Blend"] if _blend else [])
+    _dm[1:1] = ["H3"] if "H3" in objs else []
     check("Depth Map's strip is " + " | ".join(_dm), sw is not None and sw.property("model").toVariant() == _dm)
     dcpage.setProperty("engine", 2); pump(0.8)
     check("...the third tab shows DVD's page, not DepthCrafter's, VDA's or Blend's",
           one("dvdPage") is not None and one("pageContent") is None and one("vdaPage") is None and one("blendPage") is None)
-    check("...with its own Input and Output boxes", one("dvdInput") is not None and one("dvdOutput") is not None)
+    # Input and Output: Depth Map's shared boxes, DC's, VDA's and DVD's alike (user, 2026-12-03)
+    check("...with the shared Input and Output boxes over it", one("dmInputBox") is not None and one("dmOutputBox") is not None
+          and one("sharedInputSource") is not None)
     if _blend:
         dcpage.setProperty("engine", 3); pump(0.8)
         check("...and Blend is the fourth", one("blendPage") is not None and one("dvdPage") is None)
@@ -121,6 +124,8 @@ try:
           one("dvdWidth") is not None and one("dvdEarlyDownsample") is not None)
     check("the TensorRT box on the page, off by default (user, 2026-11-07)",
           one("dvdTensorRT") is not None and dst.value("use_tensorrt") in (False, "false"), str(dst.value("use_tensorrt")))
+    check("the LightVAE Pro box beside it, off by default (user, 2026-12-04)",
+          one("dvdLightVae") is not None and dst.value("use_lightvae") in (False, "false"), str(dst.value("use_lightvae")))
     dst.setProperty("window", "30"); pump(0.4)
     check("Window takes any length 9..81 (30 stays 30)", int(dst.value("window")) == 30, str(dst.value("window")))
     dst.setProperty("window", 25); pump(0.3)

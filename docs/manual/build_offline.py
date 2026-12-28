@@ -5,6 +5,7 @@ as WebP), and every page of the manual on one page, its links turned into
 in-page jumps.
 
     python docs/manual/build_offline.py [out.html]
+    python docs/manual/build_offline.py --lang ru   # that language's copy (its pages: translate.py)
 """
 from __future__ import annotations
 
@@ -71,8 +72,8 @@ def css() -> str:
     return re.sub(r'url\("(\.\./\.\./assets/fonts/[^"]+)"\)', font, text)
 
 
-def page_main(name: str) -> str:
-    html = (HERE / name).read_text(encoding="utf-8")
+def page_main(name: str, folder: Path = HERE) -> str:
+    html = (folder / name).read_text(encoding="utf-8")
     main = re.search(r"<main class=\"page\">(.*?)</main>", html, re.S).group(1)
     main = re.sub(r"<nav class=\"foot\">.*?</nav>", "", main, flags=re.S)
     page_id = Path(name).stem
@@ -129,11 +130,11 @@ class _Sections(HTMLParser):
             self.out[-1]["text"] += data
 
 
-def search_index() -> Path:
-    """search_index.js: every page's sections, for search.js on the manual's own pages."""
+def search_index(folder: Path = HERE) -> Path:
+    """search_index.js: every page's sections, for search.js on the manual's own pages (or a language's, in its folder)."""
     sections = []
     for name in PAGES:
-        html = (HERE / name).read_text(encoding="utf-8")
+        html = (folder / name).read_text(encoding="utf-8")
         main = re.search(r"<main class=\"page\">(.*?)</main>", html, re.S).group(1)
         main = re.sub(r"<nav class=\"foot\">.*?</nav>", "", main, flags=re.S)
         parser = _Sections(name)
@@ -141,14 +142,23 @@ def search_index() -> Path:
         for sec in parser.out:
             sec["text"] = " ".join(sec["text"].split())
             sections.append(sec)
-    path = HERE / "search_index.js"
+    path = folder / "search_index.js"
     path.write_text("// written by build_offline.py -- the manual's sections, for search.js\n"
                     "window.MANUAL_INDEX = " + json.dumps(sections, ensure_ascii=False, indent=0) + ";\n",
                     encoding="utf-8")
     return path
 
 
-def build(out: Path) -> Path:
+def build(out: Path, lang: str = "en") -> Path:
+    folder, texts = HERE, {}
+    if lang != "en":
+        folder = HERE / lang
+        found = re.search(r"window\.MANUAL_TEXT = (\{.*?\});</script>", (folder / PAGES[0]).read_text(encoding="utf-8"))
+        texts = json.loads(found.group(1))
+
+    def say(text: str) -> str:
+        return texts.get(text, text)
+
     shots: dict[str, str] = {}
 
     def shot(m: re.Match) -> str:
@@ -157,7 +167,8 @@ def build(out: Path) -> Path:
             shots[src] = webp(HERE / src)
         return f'src="{shots[src]}"'
 
-    body = "\n".join(page_main(p) for p in PAGES)
+    body = "\n".join(page_main(p, folder) for p in PAGES)
+    body = body.replace('"../shots/', '"shots/')
     # links between pages become jumps within this one
     body = re.sub(r'href="index\.html"', 'href="#contents"', body)
     body = re.sub(r'href="(part\d+|appendices)\.html#([\w-]+)"', r'href="#\2"', body)
@@ -166,20 +177,22 @@ def build(out: Path) -> Path:
     body = re.sub(r'href="(shots/[^"]+\.(?:png|webp))"', lambda m: f'href="{shots.setdefault(m.group(1), webp(HERE / m.group(1)))}"', body)
     body = re.sub(r'src="(shots/[^"]+\.(?:png|webp))"', shot, body)
 
-    tabs = ['<a href="#contents">Contents</a>'] + [
-        f'<a href="#{Path(p).stem}"><span class="n">{i}.</span>{label}</a>'
+    tabs = ['<a href="#contents">' + say("Contents") + '</a>'] + [
+        f'<a href="#{Path(p).stem}"><span class="n">{i}.</span>{say(label)}</a>'
         for i, (p, label) in enumerate([("part1.html", "Getting started"), ("part2.html", "The pipeline"),
                                         ("part3.html", "Depth Map Editor"), ("part4.html", "Running jobs"),
                                         ("part5.html", "Customising")], start=1)]
-    tabs.append('<a href="#appendices">Appendices</a>')
+    tabs.append('<a href="#appendices">' + say("Appendices") + '</a>')
+    manual_js = (HERE / "manual.js").read_text(encoding="utf-8")   # "On this page", down the left side
+    glass_js = (HERE / "glass.js").read_text(encoding="utf-8")     # the bending glass behind the panels
     search_js = (HERE / "search.js").read_text(encoding="utf-8")   # the search box, reading this page
     doc = f"""<!doctype html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>StereoCrafter Studio Manual</title>
+<title>{say("StereoCrafter Studio Manual")}</title>
 <link rel="icon" href="{icon()}">
 <style>
 {css()}
@@ -189,18 +202,25 @@ html {{ scroll-behavior: smooth; }}
 </style>
 </head>
 <body>
-<div class="caption"><img src="{icon()}" alt=""><span>StereoCrafter Studio · Manual</span><span class="where">offline copy</span></div>
+<div class="caption"><img src="{icon()}" alt=""><span>{say("StereoCrafter Studio · Manual")}</span><span class="where">{say("offline copy")}</span></div>
 <nav class="tabs">{''.join(tabs)}</nav>
 <main class="page">
 {body}
 </main>
-<a class="to-top" href="#" aria-label="Back to top" title="Back to top"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<a class="to-top" href="#" aria-label="{say("Back to top")}" title="{say("Back to top")}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
 <script>(function () {{  // the back-to-top button: shown once the page is scrolled down
   var b = document.querySelector(".to-top");
   function f() {{ b.classList.toggle("show", window.scrollY > 400); }}
   addEventListener("scroll", f, {{ passive: true }}); f();
   b.addEventListener("click", function (e) {{ e.preventDefault(); window.scrollTo({{ top: 0, behavior: "smooth" }}); }});
 }})();</script>
+<script>window.MANUAL_TEXT = {json.dumps(texts, ensure_ascii=False)};</script>
+<script>
+{manual_js}
+</script>
+<script>
+{glass_js}
+</script>
 <script>
 {search_js}
 </script>
@@ -208,14 +228,19 @@ html {{ scroll-behavior: smooth; }}
 </html>
 """
     out.write_text(doc.replace("\r\n", "\n"), encoding="utf-8")
-    search_index()                     # the manual's own pages search this
+    search_index(folder)               # the manual's own pages search this
     return out
 
 
 if __name__ == "__main__":
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "StereoCrafter-Studio-Manual.html"
+    args, code = sys.argv[1:], "en"
+    if "--lang" in args:
+        at = args.index("--lang")
+        code = args[at + 1]
+        del args[at:at + 2]
+    target = Path(args[0]) if args else HERE / f"StereoCrafter-Studio-Manual{'' if code == 'en' else '-' + code}.html"
     made = page_shots()
     if made:
         print(f"{made} shot(s) made WebP")
-    path = build(target)
+    path = build(target, code)
     print(f"{path}  {path.stat().st_size / 1e6:.1f} MB")

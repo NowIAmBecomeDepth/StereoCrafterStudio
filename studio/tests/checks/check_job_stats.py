@@ -79,6 +79,8 @@ dcp = stage.property("pages").property(0).toQObject()
 def shown(page, name):
     items = [c for c in walk(page, []) if c.objectName() == name and c.isVisible()]
     return items[0].property("text") if len(items) == 1 else f"<{len(items)} visible>"
+# the foot shows the job's numbers while its stage runs, the VRAM estimate otherwise (user, 2026-12-21)
+[c for c in walk(dcp, []) if c.objectName() == "actionBar"][0].setProperty("busy", True); pump(0.3)
 bars = [c for c in walk(dcp, []) if c.objectName() != "clipBar" and c.metaObject().className().startswith("ShimmerBar")
         and c.isVisible()]
 check("DC page: ring, s/it, iterations and the clip bar -- no batch bar", not bars
@@ -90,6 +92,13 @@ got = (shown(dcp, "jobRingUnit") + " " + shown(dcp, "jobRingChunk"), shown(dcp, 
        shown(dcp, "jobIterText"), shown(dcp, "clipPercent"))
 check("...the ring is the window, the bar the clip, then the rate and the iteration",
       got == ("window 2 / 5", "100%", "4.00", "it/sec", "Inference Step 3 / 5", "40%"), str(got))
+# the job's numbers in Inter in every look, Liquid Glass or not (user, 2026-11-29) -- bundled in assets/fonts
+def font_of(page, name):
+    items = [c for c in walk(page, []) if c.objectName() == name and c.isVisible()]
+    return items[0].property("font").family() if len(items) == 1 else None
+fams = {n: font_of(dcp, n) for n in ("jobRingPercent", "jobRingChunk", "jobRateText", "jobIterText")}
+check("...the ring and the rate in Inter (bundled), not the body font",
+      all(f == "Inter" for f in fams.values()), str(fams))
 
 # ---- Inpainting: the chunk hook, on a stand-in engine module
 calls = []
@@ -131,6 +140,7 @@ except Exception:
 check("...and with nothing to hook it steps aside (never fails a job)", stepped_aside)
 QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 2), Q_ARG("QVariant", True)); pump(1.0)
 ipp = stage.property("pages").property(2).toQObject()
+[c for c in walk(ipp, []) if c.objectName() == "actionBar"][0].setProperty("busy", True); pump(0.3)
 got = (shown(ipp, "jobRingUnit") + " " + shown(ipp, "jobRingChunk"), shown(ipp, "jobRingPercent"), shown(ipp, "clipPercent"))
 check("Inpainting page: chunk 3 / 3 done, the clip 100%", got == ("chunk 3 / 3", "100%", "100%"), str(got))
 
@@ -291,10 +301,10 @@ check("Inpainting's Batch ETA on the Progress heading, not on the status line",
       and not any(c.objectName() == "batchEtaText" and c.isVisible() for c in walk(ipp, [])),
       str(_bh[0].property("text")) if _bh else "no heading item")
 _hy, _by = _bh[0].mapToItem(ipp, 0, 0).y(), _cb.mapToItem(ipp, 0, 0).y()
-_ab = [c for c in walk(ipp, []) if c.objectName() == "actionBar"][0]
+_pc = [c for c in walk(ipp, []) if c.objectName() == "clipPercent" and c.isVisible()][0]
 check("...on the heading's line, above the bar, at its right end", _hy < _by
-      and abs((_bh[0].mapToItem(_ab, _bh[0].width(), 0).x()) - _ab.width()) < 40,
-      f"y {_hy:.0f} vs bar {_by:.0f}; right {_bh[0].mapToItem(_ab, _bh[0].width(), 0).x():.0f} of {_ab.width():.0f}")
+      and abs(_bh[0].mapToItem(ipp, _bh[0].width(), 0).x() - _pc.mapToItem(ipp, _pc.width(), 0).x()) < 4,
+      f"y {_hy:.0f} vs bar {_by:.0f}; right {_bh[0].mapToItem(ipp, _bh[0].width(), 0).x():.0f} of {_pc.mapToItem(ipp, _pc.width(), 0).x():.0f}")
 check("...not on DepthCrafter's page while Inpainting runs",
       not any(c.objectName() == "jobEtaText" and c.isVisible() for c in walk(dcp, [])))
 # DepthCrafter's ETA (user, 2026-10-12): head + r x window frames to run + tail, r from the bar
@@ -316,18 +326,12 @@ check("...not on Inpainting's page", not any(c.objectName() == "jobEtaText" and 
 check("Batch ETA: none for a run of one clip", not any(c.objectName() == "batchEtaText" and c.isVisible()
       for c in walk(dcp, [])))
 S.batch_begin("depthcrafter", [("D:/in/A.mp4", 100), ("D:/in/B.mp4", 200)]); S.batch_clip("depthcrafter", "A"); pump(0.1)
-_b = shown(dcp, "batchEtaText")
-check("...with clips after this one, the whole batch's beside the clip's", _b.startswith("Batch 6 min · "), _b)
-_be = [c for c in walk(dcp, []) if c.objectName() == "batchEtaText"][0]
-_je = [c for c in walk(dcp, []) if c.objectName() == "jobEtaText"][0]
-_cp = [c for c in walk(dcp, []) if c.objectName() == "clipPercent"][0]
-_tt = [c for c in walk(dcp, []) if c.objectName() == "tipTicker"][0]
-_bp, _cpp = _be.mapToScene(QPointF(0, 0)), _cp.mapToScene(QPointF(0, 0))
-_tr = _tt.mapToScene(QPointF(_tt.property("width"), 0)).x()
-# user 2026-10-27: above the percentage at the tip line's end, not beside the clip's (it crowded the status)
-check("...above the percentage, right-aligned with it, clear of the tip", _bp.y() + _be.property("height") <= _cpp.y()
-      and abs(_bp.x() + _be.property("width") - (_cpp.x() + _cp.property("width"))) < 1 and _tr < _bp.x(),
-      f"batch {_bp.x()},{_bp.y()} w{_be.property('width')} / percent {_cpp.x()},{_cpp.y()} / tip ends {_tr}")
+_b = shown(dcp, "batchEtaHeader")
+# Depth Map's foot is a "Progress" section since 2026-12-03 (as Inpainting's): the batch's ETA on its heading
+check("...with clips after this one, the whole batch's on the Progress heading", _b.startswith("Batch 6 min · "), _b)
+_be = [c for c in walk(dcp, []) if c.objectName() == "batchEtaHeader"][0]
+check("...not beside the clip's under the bar", not any(c.objectName() == "batchEtaText" and c.isVisible()
+      for c in walk(dcp, [])))
 S.batch_clip("depthcrafter", "B"); pump(0.1)
 check("...and gone on the last clip", not _be.isVisible())
 QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 2), Q_ARG("QVariant", True)); pump(1.0)   # back, as before
@@ -352,10 +356,11 @@ _ipab = [c for c in walk(ipp, []) if c.objectName() == "actionBar"][0]
 check("...Inpainting keeps its own ('Processing completed in ...')", _ipab.property("jobTime") is False)
 check("DepthCrafter has no frame range", not any(c.objectName() == "jobRangeText" and c.isVisible()
       for c in walk(dcp, [])))
-labels = [c.property("text") for c in walk(ipp, []) if c.metaObject().className().startswith("QQuickText")
-          and c.isVisible()]
-check("Current Clip Info has Batch Progress, like the other stages", any(str(t).startswith("Batch Progress")
-      for t in labels))
+# Current Clip Info's Batch Progress: "clip 1 of 3" at the end of the foot's facts line (2026-12-21)
+_facts = _ipab.property("clipFacts"); _facts = _facts.toVariant() if hasattr(_facts, "toVariant") else _facts
+_count = objs["Inpainting"].property("progressCount")
+check("the foot's facts end with the batch's count", bool(_facts) and str(_facts[-1]) == (f"clip {_count}" if _count else ""),
+      f"{_facts} / {_count!r}")
 
 # ---- Merging (user, 2026-09-27): the grain match's bar first, then the render's,
 # each from 0, read off the engine's own console bars (cli_utils.draw_progress_bar)
@@ -365,7 +370,7 @@ QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 3), Q_ARG("QVariant", 
 mgp = stage.property("pages").property(3).toQObject()
 mab = [c for c in walk(mgp, []) if c.objectName() == "actionBar"][0]
 mst = [c for c in walk(mab, []) if c.objectName() == "abStatus"][0]
-mbar = [c for c in walk(mab, []) if c.objectName() == "batchBar"][0]
+mbar = [c for c in walk(mab, []) if c.objectName() == "clipBar" and c.isVisible()][0]
 mab.setProperty("busy", True); mab.setProperty("status", "Processing 1/3: clip_a_inpainted_right_eye.mp4"); pump(0.1)
 seen_m = []
 S.changed.connect(lambda: seen_m.append((S.property("mergePhase"), round(S.property("mergePercent")))))
@@ -374,8 +379,8 @@ for k in range(0, 13):
 pump(0.2)
 check("Merging, grain match: the bar is the match's own, the line says so",
       S.property("mergePhase") == "grain" and abs(mbar.property("value") - 0.4) < 0.02
-      and shown(mgp, "phasePercent") == "grain match 40%" and mst.property("text") == "Matching grain: clip_a",
-      f"{S.property('mergePhase')} {mbar.property('value'):.2f} {shown(mgp, 'phasePercent')!r} {mst.property('text')!r}")
+      and shown(mgp, "clipPercent") == "grain match 40%" and mst.property("text") == "Matching grain: clip_a",
+      f"{S.property('mergePhase')} {mbar.property('value'):.2f} {shown(mgp, 'clipPercent')!r} {mst.property('text')!r}")
 n_before = len(seen_m)
 for _ in range(20):
     draw_progress_bar(12, 30, prefix="  Grain match:", suffix="clip_a")
@@ -386,17 +391,17 @@ mab.setProperty("status", "Processing frames 1-35/400..."); pump(0.05)
 draw_progress_bar(35, 400, prefix="  Encoding clip_a_merged.mp4:"); pump(0.2)
 check("...then the render: the bar starts again, and the engine's frame line stays",
       S.property("mergePhase") == "render" and abs(mbar.property("value") - 0.0875) < 0.02
-      and shown(mgp, "phasePercent") == "render 9%" and mst.property("text") == "Processing frames 1-35/400...",
-      f"{S.property('mergePhase')} {mbar.property('value'):.3f} {shown(mgp, 'phasePercent')!r} {mst.property('text')!r}")
+      and shown(mgp, "clipPercent") == "render 9%" and mst.property("text") == "Processing frames 1-35/400...",
+      f"{S.property('mergePhase')} {mbar.property('value'):.3f} {shown(mgp, 'clipPercent')!r} {mst.property('text')!r}")
 check("...the grain bar went 0 -> 100 first, then the render from 0",
       [p for p, _ in seen_m][:1] == ["grain"] and ("grain", 100) in seen_m and seen_m[-1][0] == "render",
       str(seen_m[-4:]))
 draw_progress_bar(3, 10, prefix="  Splitting into L/R videos:"); pump(0.2)
-check("...and the L/R split after it", shown(mgp, "phasePercent") == "split L/R 30%"
-      and mst.property("text").startswith("Splitting"), f"{shown(mgp, 'phasePercent')!r} {mst.property('text')!r}")
+check("...and the L/R split after it", shown(mgp, "clipPercent") == "split L/R 30%"
+      and mst.property("text").startswith("Splitting"), f"{shown(mgp, 'clipPercent')!r} {mst.property('text')!r}")
 mab.setProperty("busy", False); pump(0.1)
-check("...idle: the clips bar again, no phase label", not any(c.objectName() == "phasePercent" and c.isVisible()
-      for c in walk(mgp, [])))
+check("...idle: the clips bar again, no phase label", not any(w in shown(mgp, "clipPercent") for w in ("grain", "render", "split")),
+      repr(shown(mgp, "clipPercent")))
 
 # ---- VRAM pill
 V = objs["Vram"]
@@ -421,10 +426,19 @@ if V.property("available"):
 else:
     check("(no NVML here: the pill stays hidden)", not pill.property("visible"))
 
-# ---- the stage strip: 1.-4., no number on Extra
+# ---- the stage strip: 1 to 4 stacked dots (user, 2026-12-03; were "1." .. "4."), none on Extra, in capitals
 nums = [c for c in walk(win.contentItem(), []) if c.objectName() == "tabNumber" and c.isVisible()]
-texts = sorted(c.property("text") for c in nums)
-check("stage strip: 1. to 4., Extra unnumbered", texts[:4] == ["1.", "2.", "3.", "4."] and "5." not in texts, str(texts))
+counts = sorted(c.property("dots") for c in nums)
+check("stage strip: 1 to 4 dots, Extra none", counts[:4] == [1, 2, 3, 4] and 5 not in counts, str(counts))
+# one dot, a pair side by side, a triangle, a square (user, 2026-12-03), no taller than the capitals
+def _shape(c):
+    s = [k for k in c.childItems() if k.objectName() == "tabDots"][0]
+    return round(s.property("width"), 2), round(s.property("height"), 2), round(c.property("capH"), 2)
+_by = {c.property("dots"): _shape(c) for c in nums}
+_d = _by.get(1, (0, 0, 0))[0]
+check("...a dot, a pair, a triangle, a square -- the dots alike, the shapes no taller than the capitals",
+      len(_by) >= 4 and 2.5 <= _d <= 3.5 and _by[2][1] == _d and _by[2][0] > 2 * _d
+      and _by[3] == _by[4] and _by[4][0] == _by[4][1] and _by[4][1] <= _by[4][2] + 0.01, str(_by))
 
 studio_warns = [w for w in warns if "Studio" in w or "qml" in w.lower()]
 check("no QML warnings", not studio_warns, "\n    " + "\n    ".join(studio_warns[:12]))

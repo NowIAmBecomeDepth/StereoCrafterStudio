@@ -13,6 +13,23 @@ var GROUPS = [
         "In the folder picker, right-click for New Folder or Move to Recycle Bin.",
         "Upcoming Jobs: right-click a clip for what you can do with it, such as Play, or Send to the next stage once it's done."
     ] },
+    // Auto Mode's run page, top centre (user, 2026-11-17)
+    { key: "autoconvert", title: "Auto Mode", tips: [
+        "Space pauses after the scene in hand, or resumes; Esc closes whatever is open.",
+        "The arrow keys walk the scene strip; a click on a scene opens its card, with Play in 3D once it's merged.",
+        "Pause after this scene loses nothing. Pause now (in the ... menu) says what it would cost first.",
+        "Close Studio any time: the run picks up where it was on the next Convert.",
+        "A scene kept in 2D says why on its card, and goes into the movie as its own picture, in step with the sound.",
+        "View finished 3D scenes plays each one as soon as it's merged, long before the movie is done.",
+        "Try a few scenes first cuts just those from the movie, so you can judge the 3D in minutes, not hours.",
+        "Start at and End at in Advanced settings convert only part of the movie; the sound follows the scenes.",
+        "Auto convergence holds the screen plane steady across cuts: it moves at most 0.15 from one scene to the next.",
+        "An HDR movie is tagged Rec.709 on the way through, so the 3D doesn't play oversaturated.",
+        "Each merged scene is checked for its length and a flat depth map; one that fails stays in 2D.",
+        "The taskbar button shows the run's progress, and flashes when it ends or needs you.",
+        "An MKV says its own 3D layout, so most headset players show it in 3D without asking.",
+        "Enter Studio Mode shows every stage and setting; the run goes on, and Switch to Auto Mode brings you back."
+    ] },
     { key: "scenecut", title: "Scene Cut", tips: [
         "Too many cuts, or too few? A lower threshold finds more; AutoShot sits around 0.24–0.30, TransNetV2 around 0.3.",
         "Dissolves and wipes in the film? OmniShotCut knows about transitions; its clean_shot mode folds them into the scene before.",

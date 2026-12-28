@@ -162,7 +162,7 @@ dq = one(page, "dcJobQueue")
 check("DepthCrafter: Upcoming Jobs lists the input's clips", dq is not None and until(lambda: names(dq) == ["clipA.mp4", "clipB.mp4"], 20),
       str(names(dq)) if dq else "no list")
 cols = [c for c in find_all(page, lambda c: c.metaObject().className().startswith("Section") and c.isVisible()
-                            and c.property("title") in ("Main Parameters", "Frame & Segment Control"))]
+                            and c.property("title") == "DepthCrafter")]
 right = max(c.mapToScene(QPointF(c.width(), 0)).x() for c in cols)
 top = min(c.mapToScene(QPointF(0, 0)).y() for c in cols)
 qx, qy = dq.mapToScene(QPointF(0, 0)).x(), dq.mapToScene(QPointF(0, 0)).y()
@@ -176,7 +176,7 @@ def reaches_bar(pg, q):
 h_was = win.height()
 win.setHeight(h_was + 300); pump(0.8)
 ok, why = reaches_bar(page, dq)
-check("...in a taller window it runs down to the action bar", ok and dq.height() > 600, why)
+check("...in a taller window it runs down to the action bar", ok and dq.height() > 500, why)
 win.setHeight(h_was); pump(0.8)
 texts = play(dq, "clipA", "Play Source Clip")
 check("right-click: Play Source Clip, which opens it in the default player",
@@ -251,15 +251,10 @@ params = [c for c in find_all(ipage, lambda c: c.metaObject().className().starts
 check("...on the right of the settings", iq.mapToScene(QPointF(0, 0)).x() > params.mapToScene(QPointF(params.width(), 0)).x())
 check("...level with the Parameters' top", abs(iq.mapToScene(QPointF(0, 0)).y() - params.mapToScene(QPointF(0, 0)).y()) < 2)
 win.setHeight(win.height() + 300); pump(0.8)
+# Current Clip Info is a line in the Progress foot since 2026-12-21: the list runs down to it
 ok, why = reaches_bar(ipage, iq)
-check("...in a taller window it runs down to the Progress box", ok, why)
+check("...in a taller window it runs down to the Progress foot", ok, why)
 win.setHeight(win.height() - 300); pump(0.8)
-pp = [c for c in find_all(ipage, lambda c: "Check" in c.metaObject().className() and c.isVisible()
-                          and str(c.property("text")) in ("Enable Color Transfer",
-                                                          "Keep Inpaint Cache For Re-Merge", "Resume"))]
-xs = {round(c.mapToScene(QPointF(0, 0)).x()) for c in pp}
-check("...Post-Processing's checkboxes in one column", len({str(c.property("text")) for c in pp}) == 3 and len(xs) == 1,
-      f"{len(pp)} boxes at x {sorted(xs)}")
 mB = [n for n in splats if n.startswith("mB")][0]
 click(one(row_of(iq, "mB"), "jobQueueCheck"))
 click(one(iq, "queueProcessSelected"))

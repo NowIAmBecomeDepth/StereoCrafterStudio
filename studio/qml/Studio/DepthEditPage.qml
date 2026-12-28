@@ -89,13 +89,13 @@ Item {
 
     // ---- v1's dialogs ---------------------------------------------------------
     FileDialog {
-        id: rgbDlg; title: "Source video"
+        id: rgbDlg; title: Tr.t("Source video")
         currentFolder: Shell.pathToUrl(page.s.rgb_path || "")
         nameFilters: ["Video (*.mp4 *.mkv *.mov *.avi *.m4v *.webm)", "All files (*)"]
         onAccepted: page.de.setVar("rgb_path", Shell.urlToPath(selectedFile).replace(/\\/g, "/"))
     }
     FileDialog {
-        id: depthDlg; title: "Depth map"
+        id: depthDlg; title: Tr.t("Depth map")
         currentFolder: Shell.pathToUrl(page.s.depth_path || "")
         nameFilters: ["Depth video (*_depth.mp4 *.mp4 *.mkv)", "All files (*)"]
         onAccepted: page.de.setVar("depth_path", Shell.urlToPath(selectedFile).replace(/\\/g, "/"))
@@ -121,7 +121,7 @@ Item {
                               onDone: (code) => page.de.answer(code === 1) })
         }
         function onPickFile(title, folder) {
-            pickDlg.title = title
+            pickDlg.title = Tr.t(title)
             pickDlg.currentFolder = Shell.pathToUrl(folder)
             pickDlg.open()
         }
@@ -199,12 +199,27 @@ Item {
     Shortcut { objectName: "deShapeCancel"; enabled: page.shapeKeysLive; sequence: "Escape"; onActivated: page.shapeDraft = [] }
 
     component Caption: Text {
-        color: parent && parent.enabled === false ? Theme.fgFaint : Theme.fg
+        color: parent && parent.enabled === false ? Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null) : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         Layout.alignment: Qt.AlignVCenter
     }
-    component Muted: Caption { color: Theme.fgMuted; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    component Muted: Caption { color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); wrapMode: Text.Wrap; Layout.fillWidth: true }
+    // a clip / map / output path as a drop box (user, 2026-12-03), tagged "In <other>" like the Field below
+    component DePathBox: PathBox {
+        id: dpb
+        slim: true                      // Depth Map's boxes on every stage (user, 2026-12-28)
+        folder: false
+        slash: true
+        owner: page.de
+        projectTag: true
+        tagClickTip: page.s.hasClip ? "The loaded clip stays as it is, edits and all."
+                                    : "Click to clear it: Browse then starts in " + Shell.projectName + "'s folders."
+        path: page.s[dpb.key] !== undefined ? String(page.s[dpb.key]) : ""
+        help: page.help(dpb.key)
+        onPicked: (p) => page.de.setVar(dpb.key, p)
+    }
+
     component Field: TextField {
         id: fld
         property string varName
@@ -212,11 +227,11 @@ Item {
         property bool projectField: false
         implicitHeight: Theme.rowHeight
         text: page.s[varName] !== undefined ? String(page.s[varName]) : ""
-        color: Theme.fg
+        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         rightPadding: foreignTag.item && foreignTag.item.visible ? foreignTag.item.width + 14 : padding
-        background: Rectangle { radius: 6; color: Theme.field; border.width: 1; border.color: fld.activeFocus ? Theme.accent : Theme.border }
+        background: FieldBack { focused: fld.activeFocus }
         onEditingFinished: if (text !== String(page.s[varName] || "")) page.de.setVar(varName, text)
         Loader {
             id: foreignTag
@@ -294,8 +309,10 @@ Item {
         Layout.fillWidth: true
         spacing: 2
         // five across the rail's 392 px (user, 2026-10-05: Left / Right edge
-        // beside Top / Bottom kept the page within a 1080p screen at 0.85)
-        Repeater { model: parent.keys; Ctl { required property var modelData; ctlKey: modelData; width: 76 } }
+        // beside Top / Bottom kept the page within a 1080p screen at 0.85); under Liquid Glass's 372 a little narrower
+        id: dials
+        readonly property real dialWidth: width > 340 ? Math.min(76, Math.floor((width - 4 * spacing) / 5)) : 76
+        Repeater { model: dials.keys; Ctl { required property var modelData; ctlKey: modelData; width: dials.dialWidth } }
     }
     component CtlCheck: AnimCheck {
         property string key
@@ -316,22 +333,29 @@ Item {
     // ---- Clip -------------------------------------------------------------------
     Section {
         id: clipSection
+        sunk: true                          // the clip + map boxes: sunk in, the fields raised (user, 2026-12-04)
         x: 14; y: 6
         width: parent.width - 28
         title: "Clip"
+        slim: true                          // one row, no heading, as Depth Map's
         enabled: page.ready && !page.working
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Caption { text: "Source video:" }
-            Field { varName: "rgb_path"; projectField: true; Layout.fillWidth: true; HoverTip { tip: page.help("rgb_path") } }
-            // the dialogs start in the open project's folders when the field is empty or another project's
-            AccentButton { text: "Browse..."; kind: "outline"
-                           onClicked: { rgbDlg.currentFolder = Shell.pathToUrl(page.de.dialogFolder("rgb_path")); rgbDlg.open() } }
-            Caption { text: "Depth map:"; Layout.leftMargin: 8 }
-            Field { varName: "depth_path"; projectField: true; Layout.fillWidth: true; HoverTip { tip: page.help("depth_path") } }
-            AccentButton { text: "Browse..."; kind: "outline"
-                           onClicked: { depthDlg.currentFolder = Shell.pathToUrl(page.de.dialogFolder("depth_path")); depthDlg.open() } }
+            // the clip and its map as drop boxes (user, 2026-12-03); the dialogs start in the open project's
+            // folders when the box is empty or holds another project's
+            DePathBox {
+                objectName: "deSourceBox"
+                key: "rgb_path"; label: "Source Video"
+                files: ["mp4", "mkv", "mov", "avi", "m4v", "webm"]
+                onBrowse: { rgbDlg.currentFolder = Shell.pathToUrl(page.de.dialogFolder("rgb_path")); rgbDlg.open() }
+            }
+            DePathBox {
+                objectName: "deDepthBox"
+                key: "depth_path"; label: "Depth Map"
+                files: ["mp4", "mkv"]
+                onBrowse: { depthDlg.currentFolder = Shell.pathToUrl(page.de.dialogFolder("depth_path")); depthDlg.open() }
+            }
             Btn { objectName: "deLoad"; op: "_load_clip"; text: "Load Clip"; kind: "filled"; tip: page.help("load_clip"); Layout.leftMargin: 6 }
             // the loaded map again at the source's size, layers kept (user, 2026-10-05)
             AccentButton {
@@ -347,24 +371,53 @@ Item {
     }
 
     // ---- the picture ---------------------------------------------------------------
+    // under Liquid Glass the picture's column sits on a glass panel, as Splatting's and Merging's previews
+    // (user, 2026-12-04: "add liquid glass to ... DME preview")
+    Rectangle {
+        objectName: "dePreviewPanel"
+        visible: Theme.liquid
+        // the glass's corners are the sections' (35): room enough that the rows clear them (user, 2026-12-05: the
+        // View / Tool row ran into the rounded ends)
+        x: left.x - page.panelPad; y: left.y - page.panelPad
+        width: left.width + 2 * page.panelPad; height: left.height + 2 * page.panelPad
+        radius: 12
+        color: "transparent"
+        LiquidGlass { id: dePanelGlass; z: -1; radius: 12 }
+    }
+    readonly property real panelPad: Theme.liquid ? 16 : 8
     ColumnLayout {
         id: left
-        x: 14
-        y: clipSection.y + clipSection.height + Theme.gap
-        width: railScroll.x - x - Theme.gap
-        height: parent.height - y - 16
+        // its text sits on dePreviewPanel's glass (a sibling): the ink that glass's spot asks for (Theme.inkAt, as a
+        // Section's; user, 2026-12-10: "check all section glass panes")
+        readonly property string localInk: dePanelGlass.visible && !dePanelGlass.viaWindow
+            ? Theme.inkAt(dePanelGlass.origin.x, dePanelGlass.origin.y, dePanelGlass.width, dePanelGlass.height,
+                          dePanelGlass.tint, dePanelGlass.tintAmount) : ""
+        x: Theme.liquid ? 14 + page.panelPad : 14
+        y: clipSection.y + clipSection.height + Theme.gap + (Theme.liquid ? page.panelPad : 0)
+        width: railScroll.x - x - Theme.gap - (Theme.liquid ? page.panelPad : 0)
+        height: parent.height - y - 16 - (Theme.liquid ? page.panelPad : 0)
         spacing: 4
         enabled: page.ready
 
-        RowLayout {
+        // View and Tool on one line while they fit, Tool on a line of its own under View when they don't (user,
+        // 2026-12-05: in a 1400 px window the tools ran past the picture's panel into the Layers rail)
+        GridLayout {
+            id: viewToolRow
+            objectName: "deViewToolRow"
             Layout.fillWidth: true
-            spacing: 8
-            Caption { text: "View" }
-            Seg { varName: "view"; values: page.ch.view || ["RGB", "Depth", "Edited"]; HoverTip { tip: page.help("view") } }
-            VarCheck { varName: "overlay"; text: "Masks"; tip: page.help("overlay"); Layout.leftMargin: 8 }
-            Item { Layout.fillWidth: true }
-            Caption { text: "Tool" }
-            Seg { objectName: "deTool"; varName: "tool"; values: page.ch.tool || ["Add", "Remove", "Box", "Gradient", "Shape"]
+            columnSpacing: 8
+            rowSpacing: 4
+            readonly property real oneLine: viewCap.implicitWidth + viewSeg.implicitWidth + masksCheck.implicitWidth + 8
+                                            + toolCap.implicitWidth + toolSeg.implicitWidth + 5 * columnSpacing
+            readonly property bool wide: oneLine <= left.width
+            columns: wide ? 6 : 3
+            Caption { id: viewCap; text: Tr.t("View") }
+            Seg { id: viewSeg; varName: "view"; values: page.ch.view || ["RGB", "Depth", "Edited"]; HoverTip { tip: page.help("view") } }
+            VarCheck { id: masksCheck; varName: "overlay"; text: "Masks"; tip: page.help("overlay"); Layout.leftMargin: 8 }
+            Item { Layout.fillWidth: true; visible: viewToolRow.wide }
+            Caption { id: toolCap; text: Tr.t("Tool") }
+            Seg { id: toolSeg; objectName: "deTool"; varName: "tool"; values: page.ch.tool || ["Add", "Remove", "Box", "Gradient", "Shape"]
+                  Layout.columnSpan: viewToolRow.wide ? 1 : 2
                   HoverTip { tip: page.help("tool") } }
         }
         // Shapes (user, 2026-10-17): the kind and Clear Shapes, a row of their own while the Shape tool is on
@@ -374,7 +427,7 @@ Item {
             Layout.fillWidth: true
             visible: page.s.tool === "Shape"
             spacing: 8
-            Caption { text: "Shape" }
+            Caption { text: Tr.t("Shape") }
             SegmentedControl {
                 objectName: "deShapeKind"
                 compact: true
@@ -397,9 +450,9 @@ Item {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 maximumLineCount: 2
-                text: (page.s.shapeKind || "Points") === "Points"
+                text: Tr.t((page.s.shapeKind || "Points") === "Points"
                       ? "Click each corner; click the first point (or Enter) to close. Ctrl on the first point cuts."
-                      : "Drag it out. Hold Ctrl as you start to cut it out instead."
+                      : "Drag it out. Hold Ctrl as you start to cut it out instead.")
             }
         }
         // the picture's own options (user, 2026-09-28), a row of their own so
@@ -497,7 +550,7 @@ Item {
             }
             Caption {
                 visible: page.s.view !== "3D"
-                text: Math.round(rgbOpacity.value * 100) + "%"
+                text: Tr.t(Math.round(rgbOpacity.value * 100) + "%")
                 opacity: rgbOpacity.enabled ? 1 : Theme.dim(0.45)
                 Layout.preferredWidth: 32
             }
@@ -535,9 +588,9 @@ Item {
                 shown: page.s.view === "3D" && warpModeBox.currentIndex === 2
                 Layout.fillWidth: false
                 help: "Keeps the 3D monitor's eye tracking (and its camera) on while a Glasses-Free 3D preview is open: "
-                  + "between clips, in and out of Full Preview, and while a job runs -- so it does not have to find "
-                  + "you again each time. Off: the camera is on only while the 3D picture is live. Either way it goes "
-                  + "off when no preview shows Glasses-Free 3D, on another tab, and when Studio closes."
+                  + "between clips and in and out of Full Preview -- so it does not have to find you again each time. "
+                  + "Off: the camera is on only while the 3D picture is live. Either way it goes off while a job runs, "
+                  + "when no preview shows Glasses-Free 3D, on another tab, and when Studio closes."
             }
             Item { Layout.fillWidth: true }
         }
@@ -548,7 +601,9 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 8
-            color: Theme.isDark ? "#101010" : "#d8d8d8"
+            // under Liquid Glass: glass through it while empty, solid while a clip is loaded (as Splatting's)
+            color: !Theme.liquid ? (Theme.isDark ? "#101010" : "#d8d8d8")
+                 : page.s.hasClip ? Theme.mix(Theme.bg, Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.04) : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.03)
             clip: true
             HoverHandler { id: pictureHover }
 
@@ -678,8 +733,8 @@ Item {
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
-                        text: page.de.warpNote
-                        color: Theme.fg
+                        text: Tr.t(page.de.warpNote)
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.bodySize
                     }
@@ -714,7 +769,7 @@ Item {
                         x: modelData.x * shown.width - 5; y: modelData.y * shown.height - 5
                         width: 10; height: 10; radius: 5
                         color: modelData.add ? "#3ddc84" : "#ff4d4d"; border.width: 1.5; border.color: "white"
-                        Text { anchors.centerIn: parent; text: modelData.add ? "+" : "-"; color: "white"; font.pixelSize: 8; font.bold: true }
+                        Text { anchors.centerIn: parent; text: Tr.t(modelData.add ? "+" : "-"); color: "white"; font.pixelSize: 8; font.bold: true }
                         // picked for Delete
                         Rectangle {
                             objectName: "dePointPicked"
@@ -1027,11 +1082,23 @@ Item {
                 Spinner { anchors.horizontalCenter: parent.horizontalCenter; visible: !!page.s.loading || page.s.busyJob === "Loading clip"; running: visible }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: page.s.loadError ? "The Depth Map Editor could not be loaded: " + page.s.loadError
-                          : page.s.loading ? "Loading the editor…" : "No clip loaded"
-                    color: "#888888"
+                    text: Tr.t(page.s.loadError ? "The Depth Map Editor could not be loaded: " + page.s.loadError
+                          : page.s.loading ? "Loading the editor…" : "No clip loaded")
+                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: 14
+                }
+                // what to do next (user, 2026-12-03: "guidance lines on empty pages")
+                Text {
+                    objectName: "deEmptyGuide"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: !page.s.loadError && !page.s.loading && page.s.busyJob !== "Loading clip"
+                    width: Math.min(implicitWidth, parent.parent.width - 24)
+                    wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
+                    text: Tr.t("Pick a Source Video and its Depth Map above, then Load Clip -- or Pick From Last DepthCrafter Job.")
+                    color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+                    font.family: Theme.bodyFont
+                    font.pixelSize: Theme.smallSize + 1
                 }
             }
         }
@@ -1072,11 +1139,11 @@ Item {
                 }
             }
             AccentButton { text: ">"; kind: "outline"; implicitWidth: 32; onClicked: page.de.step(1) }
-            Caption { text: page.s.frameText || "Frame - / -"; Layout.preferredWidth: 120; font.features: { "tnum": 1 } }
+            Caption { text: Tr.t(page.s.frameText || "Frame - / -"); Layout.preferredWidth: 120; font.features: { "tnum": 1 } }
             // the zoom, as Splatting's Preview Scale: Fit, or how far past it
             Dropdown {
                 objectName: "deZoomBox"
-                boxWidth: 76
+                boxWidth: Tr.on ? 96 : 76
                 readonly property var levels: [1, 1.5, 2, 3, 4, 8]
                 model: ["Fit", "150%", "200%", "300%", "400%", "800%"]
                 currentIndex: levels.indexOf(Math.round(picture.zoom * 100) / 100)
@@ -1168,7 +1235,7 @@ Item {
                                 color: index === page.s.selected ? Theme.alpha(Theme.accent, 0.3) : "transparent"
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter; x: 6
-                                    text: modelData.name; color: modelData.colour
+                                    text: Tr.t(modelData.name); color: modelData.colour
                                     font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize
                                 }
                                 MouseArea { anchors.fill: parent; onClicked: page.de.selectLayer(index) }
@@ -1185,17 +1252,24 @@ Item {
                         AccentButton { text: "Down"; kind: "outline"; onClicked: page.de.moveLayer(1); Layout.fillWidth: true; HoverTip { tip: page.help("layer_move") } }
                     }
                 }
-                Muted { text: page.s.layer_info || "" }
+                Muted { text: Tr.t(page.s.layer_info || "") }
                 // Tracking here, not on a page: the Layers panel is always on screen.
+                // under Liquid Glass the words are wider and the card narrower: the buttons give up some of their
+                // own margin before the row runs past the card (user, 2026-12-24: "this area ... is cut off")
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    Btn { objectName: "deTrack"; op: "_track"; text: "Start Tracking"; kind: "filled"; enabled: page.s.track_btn !== false; tip: page.help("track") }
+                    Btn {
+                        objectName: "deTrack"; op: "_track"; text: "Start Tracking"; kind: "filled"
+                        enabled: page.s.track_btn !== false; tip: page.help("track")
+                        Layout.fillWidth: true; Layout.maximumWidth: implicitWidth; Layout.minimumWidth: implicitWidth - 16
+                    }
                     // Start Here (user, 2026-10-05): from the frame showing, one way only --
                     // the arrow beside it picks back over the previous frames or on over the next
                     // (page.trackBack)
                     AccentButton {
                         objectName: "deTrackHere"
+                        Layout.fillWidth: true; Layout.maximumWidth: implicitWidth; Layout.minimumWidth: implicitWidth - 16
                         text: "Start Here"
                         kind: "outline"
                         enabled: page.s.track_btn !== false
@@ -1214,7 +1288,10 @@ Item {
                         HoverTip { tip: page.trackBack ? "Start Here tracks back over the previous frames. Click to track on over the next instead."
                                                          : "Start Here tracks on over the next frames. Click to track back over the previous instead." }
                     }
-                    Btn { op: "_request_stop"; text: "Stop"; enabled: !!page.s.stop_btn }
+                    Btn {
+                        op: "_request_stop"; text: "Stop"; enabled: !!page.s.stop_btn
+                        Layout.fillWidth: true; Layout.maximumWidth: implicitWidth; Layout.minimumWidth: implicitWidth - 16
+                    }
                     Item { Layout.fillWidth: true }
                 }
                 // the status -- tracking's and rendering's frame counts among it -- right
@@ -1229,11 +1306,11 @@ Item {
                     Layout.preferredHeight: fontMetrics.height
                     // a TensorRT engine being built (SAM 3's, ROSE's): it, in this line and its bar (user, 2026-11-20)
                     readonly property var eb: typeof EngineBuild !== "undefined" ? EngineBuild.state : ({})
-                    text: eb.label ? "Building a TensorRT engine for " + eb.label + (eb.phase ? "  ·  " + eb.phase : "")
+                    text: Tr.t(eb.label ? "Building a TensorRT engine for " + eb.label + (eb.phase ? "  ·  " + eb.phase : "")
                                      + (eb.fraction >= 0 ? "  " + Math.round(eb.fraction * 100) + "%" : "") + "  ·  once"
-                                   : (page.s.status || "")
+                                   : (page.s.status || ""))
                     elide: Text.ElideRight
-                    color: Theme.fgMuted
+                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
                     FontMetrics { id: fontMetrics; font: statusLine.font }
@@ -1274,7 +1351,7 @@ Item {
                     // set up: nothing to do here any more -- its settings are in Settings
                     visible: !page.samInstalled
                     Layout.fillWidth: true
-                    Muted { objectName: "deSamStatus"; text: page.s.sam_status || "" }
+                    Muted { objectName: "deSamStatus"; text: Tr.t(page.s.sam_status || "") }
                     // a Flow and a short label: three buttons in a row and the long label pushed
                     // the section past the rail (manual shot, 2026-10-10)
                     Flow {
@@ -1306,9 +1383,9 @@ Item {
                     }
                     Muted {
                         visible: page.samDl.on || page.samDl.error !== ""
-                        text: page.samDl.error !== "" ? page.samDl.error
+                        text: Tr.t(page.samDl.error !== "" ? page.samDl.error
                               : page.samDl.running ? page.samDl.text
-                              : "Waiting for the download running in Settings > Studio > Models."
+                              : "Waiting for the download running in Settings > Studio > Models.")
                     }
                     VarCheck { varName: "offload"; text: "Keep frames in system RAM (saves VRAM)"; tip: page.help("offload_frames") }
                 }
@@ -1317,13 +1394,13 @@ Item {
                     Layout.fillWidth: true
                     RowLayout {
                         spacing: 8
-                        Caption { text: "Segment on:" }
+                        Caption { text: Tr.t("Segment on:") }
                         Seg { varName: "layer_source"; values: page.ch.source || ["RGB", "Depth"]; HoverTip { tip: page.help("segment_on") } }
                     }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
-                        Caption { text: "Find:" }
+                        Caption { text: Tr.t("Find:") }
                         Field {
                             id: findField
                             objectName: "deFindText"
@@ -1334,11 +1411,11 @@ Item {
                         AccentButton { text: "Find"; kind: "outline"; onClicked: { page.de.setVar("text", findField.text); page.de.run("_find_text") } }
                     }
                     Muted {
-                        text: "Add: click an object. Ctrl+click starts another object.\n"
+                        text: Tr.t("Add: click an object. Ctrl+click starts another object.\n"
                               + "Remove: click (or right-click with any tool) to cut an area out.\n"
                               + "Box: drag around an object.  Arrow keys step frames.\n"
                               + "Drifting? Go to a frame where the mask is wrong, Add/Remove "
-                              + "there, and Start Tracking again -- every corrected frame guides it."
+                              + "there, and Start Tracking again -- every corrected frame guides it.")
                     }
                     Btn { op: "_clear_prompts"; text: "Clear Layer Prompts"; tip: page.help("clear_prompts") }
                 }
@@ -1357,7 +1434,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 8
                         enabled: !!page.s.hasLayer
-                        Caption { text: "Name:" }
+                        Caption { text: Tr.t("Name:") }
                         Field { varName: "layer_name"; Layout.fillWidth: true }
                         VarCheck { varName: "layer_enabled"; text: "On"; tip: page.help("layer_enabled") }
                     }
@@ -1386,7 +1463,7 @@ Item {
                     RowLayout {
                         spacing: 8
                         enabled: !!page.s.hasLayer
-                        Caption { text: "Mask:" }
+                        Caption { text: Tr.t("Mask:") }
                         SegmentedControl {
                             objectName: "deLayerMode"
                             compact: true
@@ -1443,8 +1520,8 @@ Item {
                         spacing: 6
                         Muted {
                             visible: !depthInside.er.erased
-                            text: "The depth inside the mask is filled from around it. Erase from Clip takes the object out of the "
-                                  + "clip itself with ROSE -- every Erase layer at once."
+                            text: Tr.t("The depth inside the mask is filled from around it. Erase from Clip takes the object out of the "
+                                  + "clip itself with ROSE -- every Erase layer at once.")
                             font.pixelSize: Theme.smallSize + 1
                         }
                         // once erased: the object put back in 3D by Merging, at its own depth
@@ -1480,11 +1557,11 @@ Item {
                                 implicitWidth: 58
                                 implicitHeight: Theme.rowHeight
                                 text: parShown
-                                color: Theme.fg
+                                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.bodySize
                                 horizontalAlignment: TextInput.AlignHCenter
-                                background: Rectangle { radius: 6; color: Theme.field; border.width: 1; border.color: pbPar.activeFocus ? Theme.accent : Theme.border }
+                                background: FieldBack { focused: pbPar.activeFocus }
                                 onEditingFinished: if (text !== parShown) page.de.setPutBack("parallax", text)
                                 onParShownChanged: text = parShown
                                 HoverTip { tip: page.help("putback_parallax") }
@@ -1499,11 +1576,11 @@ Item {
                                 implicitWidth: 44
                                 implicitHeight: Theme.rowHeight
                                 text: facShown
-                                color: Theme.fg
+                                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.bodySize
                                 horizontalAlignment: TextInput.AlignHCenter
-                                background: Rectangle { radius: 6; color: Theme.field; border.width: 1; border.color: pbFac.activeFocus ? Theme.accent : Theme.border }
+                                background: FieldBack { focused: pbFac.activeFocus }
                                 onEditingFinished: if (text !== facShown) page.de.setPutBack("factor", text)
                                 onFacShownChanged: text = facShown
                                 HoverTip { tip: page.help("putback_factor") }
@@ -1520,7 +1597,7 @@ Item {
                         RowLayout {
                             spacing: 6
                             visible: depthInside.rose && !depthInside.er.ready
-                            Muted { text: "ROSE isn't set up on this PC."; Layout.fillWidth: false }
+                            Muted { text: Tr.t("ROSE isn't set up on this PC."); Layout.fillWidth: false }
                             AccentButton {
                                 objectName: "deRoseSetup"
                                 text: "Set Up ROSE"
@@ -1540,7 +1617,7 @@ Item {
                             // ROSE set up before it took TensorRT (2026-10-31): Set Up ROSE again adds it
                             spacing: 6
                             visible: depthInside.rose && !!depthInside.er.ready && !!depthInside.er.trtMissing
-                            Muted { text: "ROSE can run faster with TensorRT."; Layout.fillWidth: false }
+                            Muted { text: Tr.t("ROSE can run faster with TensorRT."); Layout.fillWidth: false }
                             AccentButton {
                                 objectName: "deRoseTensorRT"
                                 text: "Add TensorRT"
@@ -1583,7 +1660,7 @@ Item {
                                 HoverTip { tip: page.help("erase_from_clip") }
                             }
                             // the method beside the button (user, 2026-10-06), so the page keeps its height
-                            Caption { text: "Method"; font.pixelSize: Theme.smallSize + 1 }
+                            Caption { text: Tr.t("Method"); font.pixelSize: Theme.smallSize + 1 }
                             Dropdown {
                                 objectName: "deEraseMethod"
                                 boxWidth: 84
@@ -1596,7 +1673,7 @@ Item {
                         }
                         Muted {
                             visible: !!depthInside.er.erased && !depthInside.er.task
-                            text: "Erased; the original is in edit_history."
+                            text: Tr.t("Erased; the original is in edit_history.")
                             font.pixelSize: Theme.smallSize + 1
                         }
                         // ROSE's settings (user, 2026-10-06), kept between sessions
@@ -1617,7 +1694,7 @@ Item {
                                 RowLayout {
                                     required property var modelData
                                     spacing: 4
-                                    Caption { text: modelData.label; font.pixelSize: Theme.smallSize + 1 }
+                                    Caption { text: Tr.t(modelData.label); font.pixelSize: Theme.smallSize + 1 }
                                     TextField {
                                         id: ef
                                         objectName: "deErase_" + parent.modelData.key
@@ -1625,12 +1702,12 @@ Item {
                                         implicitWidth: parent.modelData.key === "seed" ? 74 : 48
                                         implicitHeight: Theme.rowHeight
                                         text: shown
-                                        color: Theme.fg
+                                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                         font.family: Theme.bodyFont
                                         font.pixelSize: Theme.bodySize
                                         horizontalAlignment: TextInput.AlignHCenter
                                         validator: IntValidator { bottom: 0 }
-                                        background: Rectangle { radius: 6; color: Theme.field; border.width: 1; border.color: ef.activeFocus ? Theme.accent : Theme.border }
+                                        background: FieldBack { focused: ef.activeFocus }
                                         onEditingFinished: if (text !== shown) page.de.setEraseOption(parent.modelData.key, text)
                                         onShownChanged: text = shown
                                         HoverTip { tip: page.help(parent.parent.modelData.tip) }
@@ -1640,10 +1717,10 @@ Item {
                             RowLayout {
                                 visible: depthInside.rose
                                 spacing: 4
-                                Caption { text: "Size"; font.pixelSize: Theme.smallSize + 1 }
+                                Caption { text: Tr.t("Size"); font.pixelSize: Theme.smallSize + 1 }
                                 Dropdown {
                                     objectName: "deEraseSize"
-                                    boxWidth: 74
+                                    measure: true; boxWidth: fitWidth     // cut to "…" before (user, 2026-12-28)
                                     model: depthInside.er.sizes || []
                                     currentIndex: model.indexOf((depthInside.er.opts || {}).size)
                                     onActivated: (i) => page.de.setEraseOption("size", model[i])
@@ -1653,10 +1730,10 @@ Item {
                             RowLayout {
                                 visible: depthInside.rose
                                 spacing: 4
-                                Caption { text: "Window"; font.pixelSize: Theme.smallSize + 1 }
+                                Caption { text: Tr.t("Window"); font.pixelSize: Theme.smallSize + 1 }
                                 Dropdown {
                                     objectName: "deEraseWindow"
-                                    boxWidth: 60
+                                    measure: true; boxWidth: fitWidth     // cut to "…" before (user, 2026-12-28)
                                     model: depthInside.er.windows || []
                                     currentIndex: model.indexOf(String((depthInside.er.opts || {}).window))
                                     onActivated: (i) => page.de.setEraseOption("window", model[i])
@@ -1667,10 +1744,10 @@ Item {
                             RowLayout {
                                 visible: depthInside.rose
                                 spacing: 4
-                                Caption { text: "Pre-fill"; font.pixelSize: Theme.smallSize + 1 }
+                                Caption { text: Tr.t("Pre-fill"); font.pixelSize: Theme.smallSize + 1 }
                                 Dropdown {
                                     objectName: "deErasePrefill"
-                                    boxWidth: 70
+                                    measure: true; boxWidth: fitWidth     // cut to "…" before (user, 2026-12-28)
                                     model: depthInside.er.prefills || []
                                     currentIndex: model.indexOf((depthInside.er.opts || {}).prefill)
                                     onActivated: (i) => page.de.setEraseOption("prefill", model[i])
@@ -1702,7 +1779,7 @@ Item {
                         Muted {
                             objectName: "deEraseStatus"
                             visible: !!depthInside.er.task
-                            text: depthInside.er.text || ""
+                            text: Tr.t(depthInside.er.text || "")
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap
                             font.pixelSize: Theme.smallSize + 1
@@ -1716,7 +1793,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 6
                         enabled: !!page.s.hasLayer
-                        Caption { text: page.s.range || "Frames: all"; Layout.fillWidth: true }
+                        Caption { text: Tr.t(page.s.range || "Frames: all"); Layout.fillWidth: true }
                         AccentButton { text: "In"; kind: "outline"; onClicked: page.de.setRange("start"); HoverTip { tip: page.help("frame_range") } }
                         AccentButton { text: "Out"; kind: "outline"; onClicked: page.de.setRange("end"); HoverTip { tip: page.help("frame_range") } }
                         AccentButton { text: "All"; kind: "outline"; onClicked: page.de.setRange("clear"); HoverTip { tip: page.help("frame_range") } }
@@ -1731,10 +1808,10 @@ Item {
                         enabled: !!page.s.hasLayer
                         Caption {
                             objectName: "deKeyStatus"
-                            text: parent.nKeys === 0 ? "Keys: none"
-                                  : page.s.onKey ? "On a " + page.s.onKey + " key"
-                                  : parent.nKeys + (parent.nKeys === 1 ? " key" : " keys")
-                            color: page.s.onKey === "dynamic" ? "#ffb347" : page.s.onKey === "static" ? "#4fa8ff" : Theme.fgMuted
+                            text: Tr.t(parent.nKeys === 0 ? "Keys: none"
+                                  : page.s.onKey ? (page.s.onKey === "static" ? "Static key" : "Dynamic key")
+                                  : parent.nKeys + (parent.nKeys === 1 ? " key" : " keys"))
+                            color: page.s.onKey === "dynamic" ? "#ffb347" : page.s.onKey === "static" ? "#4fa8ff" : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             font.pixelSize: Theme.smallSize + 1
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -1756,13 +1833,13 @@ Item {
                             HoverTip { tip: page.help("key_dynamic") }
                         }
                         AccentButton {
-                            text: "‹"; kind: "ghost"; implicitWidth: 28
+                            text: ""; iconGlyph: Theme.icon.left; kind: "ghost"; implicitWidth: 28
                             enabled: (page.s.keyframes || []).some(k => k.frame < (page.s.frame || 0))
                             onClicked: page.de.jumpKeyframe(-1)
                             HoverTip { tip: "Previous key" }
                         }
                         AccentButton {
-                            text: "›"; kind: "ghost"; implicitWidth: 28
+                            text: ""; iconGlyph: Theme.icon.right; kind: "ghost"; implicitWidth: 28
                             enabled: (page.s.keyframes || []).some(k => k.frame > (page.s.frame || 0))
                             onClicked: page.de.jumpKeyframe(1)
                             HoverTip { tip: "Next key" }
@@ -1771,7 +1848,7 @@ Item {
                         // Layer page has no height to spare at 85% on the 1080p screen
                         AccentButton {
                             id: shapeBtn
-                            objectName: "deKeyShapeBtn"; text: "∿"; kind: "ghost"; implicitWidth: 30
+                            objectName: "deKeyShapeBtn"; text: ""; iconGlyph: Theme.icon.shape; kind: "ghost"; implicitWidth: 30
                             enabled: deShaper.seg.ok
                             onClicked: shapePop.opened ? shapePop.close() : shapePop.open()
                             HoverTip { tip: "Shape: how the values travel into the dynamic key the playhead is heading for -- a ramp, an ease, an LFO, or your own points and bends." }
@@ -1783,13 +1860,8 @@ Item {
                                 width: 380
                                 padding: 12
                                 transformOrigin: Popup.Bottom
-                                enter: Transition {
-                                    ParallelAnimation {
-                                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(140) }
-                                        NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: Theme.dur(240); easing.type: Easing.OutCubic }
-                                    }
-                                }
-                                exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(100) } }
+                                enter: PopIn {}
+                                exit: PopOut {}
                                 background: Rectangle {
                                     PopupGrain { radius: 10 }
                                     radius: 10
@@ -1807,12 +1879,15 @@ Item {
                         }
                         AccentButton {
                             objectName: "deDeleteKey"; text: "Delete"; kind: "ghost"
+                            // room for the words at the row's start ("K..." 2026-12-24)
+                            implicitWidth: 66
                             enabled: !!page.s.onKey
                             onClicked: page.de.removeKeyframe()
                             HoverTip { tip: "Removes the key on this frame." }
                         }
                         AccentButton {
                             objectName: "deClearKeys"; text: "Clear"; kind: "ghost"
+                            implicitWidth: 58
                             enabled: parent.nKeys > 0
                             onClicked: page.prompt.ask({
                                 title: "Clear all keys?",
@@ -1839,7 +1914,7 @@ Item {
                     RowLayout {
                         spacing: 8
                         enabled: !!page.s.hasLayer
-                        Caption { text: "Shape:"; Layout.preferredWidth: 60 }
+                        Caption { text: Tr.t("Shape:"); Layout.preferredWidth: 60 }
                         SegmentedControl {
                             compact: true; controlled: true
                             model: page.ch.shape || []
@@ -1851,7 +1926,7 @@ Item {
                     RowLayout {
                         spacing: 8
                         enabled: !!page.s.hasLayer
-                        Caption { text: "Blend:"; Layout.preferredWidth: 60 }
+                        Caption { text: Tr.t("Blend:"); Layout.preferredWidth: 60 }
                         Dropdown {
                             model: page.ch.blend || []
                             boxWidth: 150
@@ -1870,8 +1945,8 @@ Item {
                         Btn { op: "_swap_gradient"; text: "Swap Ends" }
                         Btn { op: "_reset_gradient"; text: "Reset Direction" }
                     }
-                    Muted { text: "Pick the Gradient tool and drag on the picture from the NEAR end of the object to its FAR "
-                                  + "end -- e.g. from the bottom of a road to where it meets the horizon." }
+                    Muted { text: Tr.t("Pick the Gradient tool and drag on the picture from the NEAR end of the object to its FAR "
+                                  + "end -- e.g. from the bottom of a road to where it meets the horizon.") }
                 }
             }
 
@@ -1912,8 +1987,10 @@ Item {
                         opacity: enabled ? 1 : Theme.dim(0.45)
                     }
                     // Local Match (user, 2026-10-13): a locked-off shot's coarse depth matched to one frame
-                    RowLayout {
+                    // a Flow: the three ran past the rail and took the card's dials with them (2026-12-24)
+                    Flow {
                         objectName: "deMatchRow"
+                        Layout.fillWidth: true
                         spacing: 8
                         CtlCheck {
                             objectName: "deMatchOn"
@@ -1932,8 +2009,9 @@ Item {
                         }
                         Caption {
                             objectName: "deMatchFrame"
-                            text: "Reference: frame " + ((((page.ctl["global.match_frame"] || {}).value) || 0) + 1)
+                            text: Tr.t("Reference: frame " + ((((page.ctl["global.match_frame"] || {}).value) || 0) + 1))
                             opacity: (page.ctl["global.match_on"] || {}).value ? 1 : Theme.dim(0.45)
+                            height: 30; verticalAlignment: Text.AlignVCenter        // level with the button beside it
                         }
                     }
                     CtlFlow {
@@ -1955,20 +2033,23 @@ Item {
                 Section {
                     id: outputSection
                     title: "Output"
+                    // a folder section like the rest of Studio's: sunk in, its path box raised (user, 2026-12-05)
+                    sunk: true
                     Layout.fillWidth: true
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Caption { text: "Folder:" }
-                        Field { varName: "output_dir"; projectField: true; Layout.fillWidth: true; HoverTip { tip: page.help("output_dir") } }
-                        AccentButton { text: "Browse..."; kind: "outline"
-                                       onClicked: { outDlg.currentFolder = Shell.pathToUrl(page.de.dialogFolder("output_dir")); outDlg.open() } }
+                    DePathBox {
+                        objectName: "deOutputBox"
+                        key: "output_dir"; label: "Output Folder"
+                        folder: true
+                        output: true        // the drive's free space
+                        onBrowse: { outDlg.currentFolder = Shell.pathToUrl(page.de.dialogFolder("output_dir")); outDlg.open() }
                     }
                     VarCheck { varName: "handoff"; text: "Offer the result to Splatting's import button"; tip: page.help("send_to_splatting") }
                     VarCheck { objectName: "deRenderHires"; varName: "render_hires"; text: "Render at source resolution"; tip: page.help("render_hires") }
+                    // Save on its own, the render's two over their bar: the three ran past the card under Liquid Glass
+                    // (user, 2026-12-24)
+                    Btn { op: "_save_project"; text: "Save Project"; tip: page.help("save_project") }
                     RowLayout {
                         spacing: 6
-                        Btn { op: "_save_project"; text: "Save Project"; tip: page.help("save_project") }
                         Btn { objectName: "deRender"; op: "_render"; text: "Render Edited Depth"; kind: "filled"; enabled: page.s.render_btn !== false; tip: page.help("render") }
                         Btn { op: "_request_stop"; text: "Stop"; enabled: !!page.s.render_stop_btn }
                     }
@@ -1981,19 +2062,5 @@ Item {
                 }
             }
         }
-    }
-
-    // drag and drop (user, 2026-10-25): Drop Zones over the clip and the output folder
-    DropZones {
-        over: clipSection
-        targets: [{ key: "rgb_path", label: "Source Video", files: ["mp4", "mkv", "mov", "avi", "m4v", "webm"],
-                    set: p => page.de.setVar("rgb_path", p) },
-                  { key: "depth_path", label: "Depth Map", files: ["mp4", "mkv"],
-                    set: p => page.de.setVar("depth_path", p) }]
-    }
-    DropZones {
-        over: outputSection
-        targets: [{ key: "output_dir", label: "Output Folder", folder: true,
-                    set: p => page.de.setVar("output_dir", p) }]
     }
 }

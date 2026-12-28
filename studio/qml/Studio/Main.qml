@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
+import QtQuick.Effects
 import QtQuick.Layouts
 import Studio
 
@@ -61,6 +62,7 @@ ApplicationWindow {
         o.height = win.height / zoom
     }
     onHeightChanged: {
+        if (lockedAspect > 0) Qt.callLater(keepAspect)      // Auto Convert's setup page stays 16:9
         // a height-only drag is the user's too (audit 2026-09-28, minor): only
         // a width change counted, so the next refit snapped the height back
         if (!fitting && !screenMoving && !restoreSettle.running && visibility === Window.Windowed
@@ -74,16 +76,21 @@ ApplicationWindow {
     // narrower than all three (DepthCrafter's page alone is narrower).
     readonly property real headerWidth: tabs.x + tabs.implicitWidth + 12
         + (beginnerSwitch.visible ? beginnerSwitch.width + 10 : 0) + settingsButton.width + 4 + bell.width + 8 + themePicker.width
-        + (vramPill.visible ? 8 + vramPill.width : 0) + 16
+        + (autoModeButton.visible ? 8 + autoModeButton.width : 0)          // Switch to Auto Mode (2026-12-14)
+        + (vramPill.visible && win.vramInRow ? 8 + vramPill.width : 0) + 16
     readonly property int fitWidth: Math.ceil(zoom * Math.max(640, headerWidth,
                                                          currentPage ? currentPage.requiredWidth || 790 : 790))
     width: 790
     height: 900
-    minimumWidth: fitWidth
+    // Auto Convert's setup page has its own, smaller minimum (16:9): the hidden stage page's was making the
+    // 16:9 window far too big (user, 2026-11-16: "the default 16x9 window is a bit too big")
+    readonly property bool cinemaSize: typeof autoConvertMode !== "undefined" && autoConvertMode.visible
+    minimumWidth: cinemaSize ? Math.ceil(zoom * 1180) : fitWidth
     // ...but never taller than the screen has room for: past that the page scrolls (stageScroll)
     readonly property int neededHeight: Math.ceil(zoom * Math.max(560, stage.y + statusBar.height
                                                                   + (currentPage ? currentPage.requiredHeight || 0 : 0)))
-    minimumHeight: Shell.capToScreen ? Math.min(neededHeight, Math.max(Math.ceil(zoom * 560), win.screenRoomHeight - 40))
+    minimumHeight: cinemaSize ? Math.ceil(zoom * 664)
+                 : Shell.capToScreen ? Math.min(neededHeight, Math.max(Math.ceil(zoom * 560), win.screenRoomHeight - 40))
                                      : neededHeight
     // A page may want more than it needs (Merging: a bigger preview). The fit
     // gives it that much, as far as the screen's free height allows.
@@ -98,6 +105,8 @@ ApplicationWindow {
     // (re-read when the window changes screen: win.screen is read here)
     readonly property real screenRoomHeight: (win.screen, Shell.screenRoom(win).height || 1040)
 
+    // the VRAM pill in the tab row only without the custom caption (it sits in the caption, 2026-12-14)
+    readonly property bool vramInRow: !titleBar.visible
     property bool userSized: false
     property bool fitting: false
     // Ctrl+= / Ctrl+- (user, 2026-10-02): the theme popout's UI Scale knob, a
@@ -113,14 +122,71 @@ ApplicationWindow {
     function fitToContent() {
         userSized = false
         if (visibility === Window.Maximized || visibility === Window.FullScreen) return
+        if (lockedAspect > 0) { fitAspect(); return }
         fitting = true
         width = fitWidth
         height = fitHeight
         fitting = false
     }
+    // Auto Convert's setup page is always 16:9 and resizes only by its corners (user, 2026-11-16; WinFrame
+    // holds the shape while a corner is dragged); Studio mode, and the run's pages, any size. The size from
+    // before comes back when Cinema mode closes.
+    readonly property real lockedAspect: autoConvertMode.visible && !autoConvertMode.running ? 16 / 9 : 0
+    property bool aspectSaved: false
+    property int savedWidth: 0
+    property int savedHeight: 0
+    property bool savedUserSized: false
+    // the setup page's size: about 60 % of the screen's free height, 16:9 (on the 4K screen at 150 %, 1493 x 840)
+    function fitAspect() {
+        const room = screenRoomHeight - 40
+        let h = Math.max(minimumHeight, Math.round(room * 0.6)), w = Math.round(h * lockedAspect)
+        if (w < minimumWidth) { w = minimumWidth; h = Math.round(w / lockedAspect) }
+        if (h > room) { h = room; w = Math.max(minimumWidth, Math.round(h * lockedAspect)) }
+        fitting = true
+        width = w
+        height = h
+        fitting = false
+    }
+    // ...and held there whatever moves an edge: the height follows the width (WinFrame lets only the corners
+    // resize, and holds the shape while one is dragged; this catches anything that gets past it)
+    function keepAspect() {
+        if (lockedAspect <= 0 || fitting || screenMoving || visibility !== Window.Windowed) return
+        const want = Math.round(width / lockedAspect)
+        if (Math.abs(height - want) <= 1) return
+        fitting = true
+        if (want >= minimumHeight) height = want
+        else { height = minimumHeight; width = Math.round(minimumHeight * lockedAspect) }
+        fitting = false
+    }
+    function applyAspect() {
+        if (customFrame) WinFrame.setAspect(lockedAspect)
+        if (lockedAspect <= 0) return
+        if (!aspectSaved && visibility === Window.Windowed) {
+            savedWidth = width; savedHeight = height; savedUserSized = userSized; aspectSaved = true
+        }
+        if (visibility === Window.Windowed) fitAspect()
+    }
+    // on a change -- and once the frame is attached at start (attachFrame): opened in Cinema mode (remembered),
+    // the value never changes, and the lock never went on (user, 2026-11-16: "i was able to resize it")
+    onLockedAspectChanged: applyAspect()
+    Connections {
+        target: autoConvertMode
+        function onVisibleChanged() {
+            if (autoConvertMode.visible || !win.aspectSaved) return
+            win.aspectSaved = false
+            if (win.visibility !== Window.Windowed) return
+            win.fitting = true
+            win.width = Math.max(win.minimumWidth, win.savedWidth)
+            win.height = Math.max(win.minimumHeight, win.savedHeight)
+            win.fitting = false
+            win.userSized = win.savedUserSized
+            if (!win.userSized) win.autoFit()
+        }
+    }
     // Only a size nobody asked for counts as the user's: the platform echoes
     // our own resizes back, and those match the fit.
     onWidthChanged: {
+        if (lockedAspect > 0) Qt.callLater(keepAspect)
         if (!fitting && !screenMoving && !restoreSettle.running && visibility === Window.Windowed
                 && Math.abs(width - fitWidth) > 2) userSized = true
         Qt.callLater(syncOverlay)
@@ -193,11 +259,12 @@ ApplicationWindow {
     onMinimumHeightChanged: autoFit()
     visible: true
     // no "v2" (user, 2026-09-28): the CTk Studio was never released, it was the prototype
-    title: Beginner.on ? "StereoCrafter Studio (Beginner Mode)" : "StereoCrafter Studio"
+    title: Tr.t(Beginner.on ? "StereoCrafter Studio (Beginner Mode)" : "StereoCrafter Studio")
     // The caption is TitleBar's; WinFrame gives Windows back everything else.
     readonly property bool customFrame: typeof WinFrame !== "undefined" && WinFrame.active && Shell.customTitleBarAtStart
-    // Created as a plain window either way -- see attachFrame().
-    color: Theme.ground
+    // Created as a plain window either way -- see attachFrame(). Under Liquid Glass the window is
+    // solid (the backdrop below covers it; its ground is the thinned tint over that).
+    color: Theme.liquid ? Theme.p.bg : Theme.ground
 
     // v1 calls the last tab "Extra" (unified_gui/shell.py BONUS_TITLE).
     // "Depth Map" (user, 2026-10-25): its models, DepthCrafter, VDA and DVD (2026-11-07), are its sub tabs, with Blend
@@ -255,7 +322,7 @@ ApplicationWindow {
         target: Shell
         function onOpenStageRequested(i, tool) {
             stage.show(i, false)
-            const p = stage.pages[i]
+            const p = stage.loaders[i].item
             if (tool >= 0 && p && p.tool !== undefined) p.tool = tool
             else if (tool >= 0 && p && p.engine !== undefined) p.engine = tool     // Inpainting: V1 / V2
         }
@@ -267,7 +334,8 @@ ApplicationWindow {
     // custom frame is off -- so it is sent solid, as v1 does.
     function syncCaption() {
         if (typeof Backdrop === "undefined") return
-        Backdrop.setCaptionColors(Theme.bg, Theme.fg, Qt.tint(Theme.bg, Theme.borderStrong), false)
+        // no window outline (user, 2026-12-10: "either non existent or black"): Windows draws no border for "transparent"
+        Backdrop.setCaptionColors(Theme.bg, Theme.fgIn(typeof parent !== "undefined" ? parent : null), "transparent", false)
     }
     Connections {
         target: Theme
@@ -281,6 +349,8 @@ ApplicationWindow {
     function setGlass(mode, remember) {
         if (typeof Backdrop === "undefined" || !Backdrop.supported) return
         if (remember) Shell.glass = mode
+        // Liquid Glass draws its own backdrop over the window: no system material under it
+        if (Shell.liquidGlass) mode = "none"
         if (mode === "none") {
             Theme.glass = 0
             dropBackdrop.interval = Math.max(1, Theme.dur(560))
@@ -329,7 +399,7 @@ ApplicationWindow {
         try {
             WinFrame.attach(win, titleBar, titleBar.maxButton,
                             [titleBar.minButton, titleBar.closeButton, titleBar.centerButton, titleBar.nameButton,
-                             titleBar.chipButton])
+                             titleBar.chipButton, titleBar.actionButton, vramPill])
         } catch (e) {
             console.warn("Custom title bar did not attach:", e)
         } finally {
@@ -341,6 +411,7 @@ ApplicationWindow {
             glassReassert.start()
         }
         if (!userSized) Qt.callLater(fitToContent)
+        Qt.callLater(applyAspect)
     }
 
     Component.onCompleted: {
@@ -367,6 +438,23 @@ ApplicationWindow {
     Connections {
         target: Shell
         function onEnvWarning(title, text) { Theme.toast("warning", title, text) }
+    }
+    // Import Markers from DaVinci Resolve (a chapter list's last entry; marker_sets, 2026-12-05)
+    Connections {
+        target: Shell.markers
+        function onImported(kind, title, text) { Theme.toast(kind, title, text) }
+        // a colour's run asks once before redoing its clips (marker_run, 2026-12-05)
+        function onAskRedo(title, text) {
+            prompt.ask({ title: title, message: text,
+                         buttons: [{ text: "Redo", code: 1, kind: "filled" }, { text: "Cancel", code: 0, kind: "ghost" }],
+                         onDone: (code) => Shell.markers.redoAnswer(code === 1) })
+        }
+        // Remove Markers in DaVinci Resolve asks first (Settings; marker_sets, 2026-12-10)
+        function onAskRemove(color, title, text) {
+            prompt.ask({ title: title, message: text,
+                         buttons: [{ text: "Remove", code: 1, kind: "danger" }, { text: "Cancel", code: 0, kind: "ghost" }],
+                         onDone: (code) => Shell.markers.removeAnswer(color, code === 1) })
+        }
     }
     // Check for Updates at Startup (off by default): once, after Studio has settled
     Timer {
@@ -407,6 +495,8 @@ ApplicationWindow {
         function onWarned(title, text) { Theme.toast("warning", title, text) }     // bug sweep A2
     }
 
+    Connections { target: StageQueue; function onToast(kind, title, text) { Theme.toast(kind, title, text) } }
+
     // Every stage that runs jobs, as the status bar and the close guard name it.
     readonly property var jobStages: [
         { name: "DepthCrafter", ctl: DepthCrafter }, { name: "Video Depth Anything", ctl: VDA }, { name: "DVD", ctl: DVD },
@@ -417,6 +507,8 @@ ApplicationWindow {
         { name: "Depth Map Editor", ctl: DepthEdit }, { name: "Edge Fill", ctl: EdgeFill }]
         // Inpainting's M2SVid engine, where personal/m2svid is (the user's own, not released)
         .concat(typeof InpaintingM2S !== "undefined" && InpaintingM2S ? [{ name: "Inpainting M2S", ctl: InpaintingM2S }] : [])
+        // Depth Map's H3 engine
+        .concat(typeof H3 !== "undefined" && H3 ? [{ name: "H3", ctl: H3 }] : [])
     Binding { target: Theme; property: "calm"; value: !!win.runningStage }
     Binding { target: Theme; property: "lightJob"
               value: !!win.runningStage && (win.runningStage.name === "Splatting" || win.runningStage.name === "Merging") }
@@ -556,6 +648,7 @@ ApplicationWindow {
             onTriggered: {
                 DepthCrafter.save(); VDA.save(); DVD.save(); Blend.save(); Splatting.save(); Inpainting.save(); InpaintingV2.save()
                 Merging.save(); SceneCut.save(); DepthEdit.save(); Shell.save()
+                if (typeof H3 !== "undefined" && H3) H3.save()
                 Theme.toast("success", "Settings saved", "Every stage's settings are on disk.")
             }
         }
@@ -564,6 +657,7 @@ ApplicationWindow {
         MenuItem {
             objectName: "modelsItem"
             text: "Models"
+            property string button: "Open Models"
             property string tip: "Where Studio keeps its models, which are here, and a Download for each one missing "
                                  + "(with the Hugging Face sign-in the gated ones need)."
             onTriggered: modelsDlg.open()
@@ -577,6 +671,16 @@ ApplicationWindow {
             onTriggered: Shell.hideBeginnerSwitch = checked
             property string tip: "Takes the Beginner Mode switch off the top bar. It comes back while Beginner Mode is on, "
                                  + "so you can always turn the mode off."
+        }
+        // the user's own copy only (personal/m2svid; user, 2026-12-21)
+        MenuItem {
+            objectName: "hideM2sItem"
+            readonly property bool absent: Shell.personalM2svidPage === ""
+            text: "Hide M2S Tab"
+            checkable: true
+            checked: Shell.hideM2sTab
+            onTriggered: Shell.hideM2sTab = checked
+            property string tip: "Takes the M2S tab off the Inpainting page. It stays while an M2S job is running."
         }
         // off by default (user, 2026-10-31): some prefer the basic Windows window
         MenuItem {
@@ -619,6 +723,282 @@ ApplicationWindow {
         DepthEdit.releaseGpu(); Theme.toast("info", "GPU", Shell.releaseGpu())
     }
 
+    // ---- Liquid Glass (user, 2026-11-29; prototypes/liquid_glass_lab) -------------------------
+    // What the glass bends: one of liquid_backdrop.frag's textures, or the user's picture, under the whole
+    // window, unscaled; the theme's colour thinned over it is the ground (Theme.liquidGroundKeep). The
+    // glass reads it sharp and blurred through two ShaderEffectSources -- made only while Liquid Glass is
+    // on (off, nothing of it is in video memory). All of it is still: drawn again only when the window,
+    // the theme or the texture changes.
+    Binding { target: Theme; property: "liquid"; value: Shell.liquidGlass }
+    Binding { target: Theme; property: "liquidFrost"; value: Shell.liquidFrost }
+    Binding { target: Theme; property: "liquidTint"; value: Shell.liquidTint }
+    Binding { target: Theme; property: "liquidBend"; value: Shell.liquidBend }
+    Binding { target: Theme; property: "liquidInkGuard"; value: Shell.liquidInkGuard }
+    Binding { target: Theme; property: "textBacking"; value: Shell.liquidTextBacking }
+    Binding { target: Theme; property: "liquidFieldFrost"; value: Shell.liquidFieldFrost }
+    Binding { target: Theme; property: "liquidAccent"; value: Shell.liquidAccent }
+    Binding { target: Theme; property: "liquidAutoInk"; value: Shell.liquidAutoInk }
+    // Auto Text Colour: how light the backdrop is, from a 64 x 64 grab of the gradient (or picture) itself -- not the
+    // ground's veil over it, which follows the flip -- below the stage strip. Measured once the backdrop, the
+    // picture or the window's size settles. While a job runs only a newly picked backdrop is measured, once (user, 2026-12-21: "only update once
+    // when a new background is picked" -- the text kept the old one's ink until the job ended); a resize waits for its end.
+    function measureBackdrop() {
+        if (!Theme.liquid) return                                 // (the colour is wanted with Auto Text Colour off too)
+        // the picture measured from itself (the shader draws it with its texture over it -- nearly the same light;
+        // the offscreen checks can't draw a shader at all)
+        const src = liquidBackdrop.picture ? backdropImage : backdropShader
+        if (!src || src.width < 1 || src.height < 1) return
+        src.grabToImage(r => {
+            const v = Shell.imageLuminance(r.image, 0.12)
+            if (v >= 0) Theme.liquidBackdropLum = v
+            const c = Shell.imageAverage(r.image, 0.12)
+            if (c !== "") Theme.liquidBackdropColor = c
+            const grid = Shell.imageLumGrid(r.image, 16, 16)          // what lies under each part (2026-12-05)
+            if (grid.length) Theme.liquidLumGrid = grid
+        }, Qt.size(64, 64))
+    }
+    Timer { id: backdropMeasure; interval: 400; onTriggered: win.measureBackdrop() }
+    // measured again only when what the backdrop is made of changes: Shell's changed() also fires for a stage
+    // switch (lastStage), and the grab landed at the end of every switch's slide as a ~26 ms frame
+    // (user, 2026-12-04: "switching stages feels quite sluggish"; on-screen frame times)
+    readonly property string backdropKey: [Shell.liquidTexture, Shell.liquidGradient, Shell.liquidImage, Shell.liquidPattern,
+                                           Shell.liquidTextureScale, Shell.liquidTextureLevel, Theme.p.bg, Theme.accent].join("|")
+    onBackdropKeyChanged: {
+        if (Theme.liquid) backdropMeasure.restart()
+        // a still page picture (a job running) taken again when the look changes under a glass popup
+        if (Theme.calm && Theme.glassPopups > 0) jobPictureAgain.restart()
+    }
+    // ...and when a dial or switch there changes (Shell.changed): at most one picture a quarter second, a slider
+    // dragged mid-job is not the window drawn twice every frame
+    Connections {
+        target: Shell
+        function onChanged() { if (Theme.calm && Theme.glassPopups > 0 && win.jobPopupGlass) jobPictureAgain.restart() }
+    }
+    Timer { id: jobPictureAgain; interval: 250; onTriggered: win.refreshPagePicture() }
+    // a resize changes the measure little (the gradient stretches, a picture's crop moves): measured once the
+    // size has rested, never inside a stage switch's slide (which refits the window)
+    Timer { id: backdropResized; interval: 1500; onTriggered: if (!Theme.calm) win.measureBackdrop() }     // else when the job ends (calm's change)
+    Connections {
+        target: Theme
+        function onLiquidChanged() { if (Theme.liquid) backdropMeasure.restart() }
+        function onCalmChanged() { if (!Theme.calm && Theme.liquid) backdropMeasure.restart() }
+    }
+    Connections {
+        target: win
+        function onWidthChanged() { if (Theme.liquid) backdropResized.restart() }
+        function onHeightChanged() { if (Theme.liquid) backdropResized.restart() }
+    }
+    // how light the top of the backdrop is, the ground's tint over it (Theme.groundInk)
+    Binding {
+        target: Theme; property: "liquidTopLuma"
+        value: {
+            const L = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+            const t = Shell.liquidTexture, g = L(Theme.liquidOwnNeutral), keep = Theme.liquidGroundKeep
+            const top = t === "picture" && Shell.liquidImage !== "" ? Shell.liquidImageTopLuma
+                      : L(Qt.color(Theme.liquidGradientColors(Shell.liquidGradient)[0]))
+            return top * (1 - keep) + g * keep
+        }
+    }
+    Connections {
+        target: Shell
+        function onChanged() {
+            if (win.liquidWas === Shell.liquidGlass) return
+            win.liquidWas = Shell.liquidGlass
+            // Frosted Glass makes way while Liquid Glass is on, and comes back after it
+            if (Shell.glass !== "none") win.setGlass(Shell.glass, false)
+        }
+    }
+    property bool liquidWas: Shell.liquidGlass
+    Item {
+        id: liquidBackdrop
+        objectName: "liquidBackdrop"
+        anchors.fill: parent
+        visible: Theme.liquid
+        readonly property int mode: 8                  // the textured gradients (the patterns are gone)
+        readonly property int effect: Theme.liquidGradientIndex(Shell.liquidGradient)
+        readonly property bool picture: Shell.liquidTexture === "picture" && Shell.liquidImage !== ""
+        ShaderEffect {
+            id: backdropShader
+            anchors.fill: parent
+            // the picture too (user, 2026-12-07: the textures over any background): drawn here from the Image below,
+            // cover-cropped, with the chosen texture over it
+            visible: !liquidBackdrop.picture || backdropImage.status === Image.Ready
+            property size size: Qt.size(width, height)
+            property real mode: liquidBackdrop.mode
+            property real shift: 0
+            property real scale: Shell.liquidTextureScale       // the theme popout's Texture Size
+            property color ground: Theme.p.bg          // the PICKED palette's: Auto Text Colour's flip never feeds back
+            property color accent: Theme.accent
+            property color paper: "#ececec"
+            readonly property var cols: Theme.liquidGradientColors(Shell.liquidGradient)
+            property color c0: cols[0]
+            property color c1: cols[1]
+            property color c2: cols[2]
+            property color c3: cols[3]
+            property color c4: cols[4]
+            property real effect: liquidBackdrop.effect
+            // the light leaks' grain is one SCREEN pixel: sharp full-screen at 150 % on a 4K monitor (user, 2026-12-07)
+            property real dpr: win.screen ? win.screen.devicePixelRatio : 1
+            readonly property string bgKey: liquidBackdrop.picture ? "picture" : Shell.liquidGradient
+            property real bgKind: liquidBackdrop.picture ? 2 : Theme.liquidLeakIndex(Shell.liquidGradient) >= 0 ? 1 : 0
+            property real leak: Math.max(0, Theme.liquidLeakIndex(Shell.liquidGradient))
+            property real pattern: Theme.liquidPatternIndex(bgKey, Shell.liquidPattern)
+            property real texLevel: Shell.liquidTextureLevel    // the theme popout's Texture Brightness
+            // a light streak picture (Theme.liquidStreakPictures) gets the light leaks' live grain, one screen pixel each
+            property real picGrain: liquidBackdrop.picture && Theme.isLiquidStreakPicture(Shell.liquidImage) ? 1 : 0
+            property var picture: backdropImage
+            property size picSize: backdropImage.status === Image.Ready ? Qt.size(backdropImage.implicitWidth, backdropImage.implicitHeight)
+                                                                         : Qt.size(0, 0)
+            // the whole window as one glass slab (user, 2026-12-14: "lets add that glass slab effect to the entire studio
+            // window", after the splash's rim): its edge bends the backdrop -- and so every pane that reads it -- in a
+            // band, lit toward the top left; Windows 11's corner, none while maximised. In the backdrop's own pass:
+            // nothing is drawn again for it
+            property real rimBand: 28
+            property real rimRadius: win.visibility === Window.Maximized || win.visibility === Window.FullScreen ? 0 : 8
+            property real rimLight: 1
+            fragmentShader: "shaders/liquid_backdrop.frag.qsb"
+        }
+        Image {
+            id: backdropImage
+            anchors.fill: parent
+            // drawn by backdropShader with its texture, over it; kept under it as well (measured, and shown at once).
+            // UNDER it: declared after the shader it was drawn on top, the bare picture hiding the texture and the
+            // streak pictures' grain (user, 2026-12-08: "they do not overlay on the new backgrounds")
+            z: -1
+            visible: liquidBackdrop.picture
+            onStatusChanged: if (status === Image.Ready) backdropMeasure.restart()
+            source: liquidBackdrop.picture && Theme.liquid ? "file:///" + Shell.liquidImage.replace(/\\/g, "/") : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+        }
+        // the ground: the theme's colour, thinned, over the backdrop -- INSIDE the backdrop, so the glass bends what
+        // is really behind it: at Tint 0 a section is the very shade round it (user, 2026-12-03: "default completely
+        // clear and matching whatever color is behind it"; out here, the glass showed the backdrop without it)
+        Rectangle { objectName: "liquidGround"; anchors.fill: parent; visible: Theme.liquid; color: Theme.ground }
+    }
+    ShaderEffectSource {
+        id: liquidSharp
+        sourceItem: Theme.liquid ? liquidBackdrop : null
+        hideSource: false
+        visible: false
+    }
+    MultiEffect {
+        id: liquidBlur
+        anchors.fill: parent
+        visible: Theme.liquid
+        source: Theme.liquid ? liquidSharp : null
+        blurEnabled: true
+        blur: 1.0
+        blurMax: 48
+        autoPaddingEnabled: false
+    }
+    ShaderEffectSource {
+        id: liquidSoft
+        sourceItem: Theme.liquid ? liquidBlur : null
+        hideSource: true
+        visible: false
+        // blurred anyway: half size is a quarter of the video memory
+        textureSize: Qt.size(Math.max(1, win.width / 2), Math.max(1, win.height / 2))
+    }
+    Binding { target: Theme; property: "liquidBackdrop"; value: Theme.liquid ? liquidBackdrop : null }
+    Binding { target: Theme; property: "liquidSharp"; value: Theme.liquid ? liquidSharp : null }
+    Binding { target: Theme; property: "liquidSoft"; value: Theme.liquid ? liquidSoft : null }
+    // The window as drawn, for the tooltips' frosted glass (user, 2026-12-03): made only while a tooltip shows,
+    // Liquid Glass is on and no job runs (a job's redraws would each draw the window twice); in the overlay,
+    // beside the tips, so it never draws itself. Gone again when the last tip closes.
+    // (and not while a dialog is open: the picture would be the page under it, not the dialog)
+    // -- except a glass popup that is itself the modal (the theme popout): the page under it is its picture
+    // the pages' Prompt: inside their Loaders' Components a bare `prompt: prompt` binds the page's own property
+    // to itself (the page's scope comes before Main's ids there), so they reach it through win
+    readonly property var pagePrompt: prompt
+    readonly property bool pageGlassOn: Theme.liquid && (
+        (!Theme.calm && (Theme.glassPopups > 0 || (Theme.tipsShowing > 0 && !Theme.modalOpen)))
+        // during a job a tooltip too -- one picture as it opens, never live -- when the GPU has room for it (user,
+        // 2026-12-05: "do the vram headroom one"): 1 GB free or more, read as it opens; tighter, the plain card
+        || (Theme.calm && jobTipGlass && Theme.tipsShowing > 0 && !Theme.modalOpen && Theme.glassPopups === 0)
+        // ...and a glass popup (the theme popout, Settings, the bell; user, 2026-12-07: "job running, no glass"): one
+        // still picture as it opens, retaken only when the look changes under it -- never live, nothing animates
+        || (Theme.calm && jobPopupGlass && Theme.glassPopups > 0))
+    property bool jobTipGlass: false
+    property bool jobPopupGlass: false
+    property real jobTipHeadroomGb: 1.0
+    ShaderEffectSource {
+        id: pageSharp
+        objectName: "pageSharp"
+        Component.onCompleted: parent = Overlay.overlay  // the window's overlay, beside the tips
+        sourceItem: win.pageGlassOn ? win.contentItem : null
+        hideSource: false
+        visible: false
+        // For a tooltip, one picture taken as it opens, not the window drawn twice and blurred every frame it
+        // shows (user, 2026-12-04: "make ui navigation ... faster"); a tip is gone before the page under it
+        // moves much. A glass popup (the theme popout, Settings, the bell) keeps it live: picking a theme there
+        // changes the page under it.
+        live: Theme.glassPopups > 0 && !Theme.calm
+    }
+    function refreshPagePicture() { if (win.pageGlassOn) pageSharp.scheduleUpdate() }
+    onPageGlassOnChanged: refreshPagePicture()
+    function jobGlassRoom() {
+        return Theme.liquid && typeof Vram !== "undefined" && Vram.available && Vram.freeNow() >= win.jobTipHeadroomGb
+    }
+    Connections {
+        target: Theme
+        function onGlassPopupsChanged() {
+            if (Theme.glassPopups > 0) {
+                if (Theme.calm && !win.jobPopupGlass) win.jobPopupGlass = win.jobGlassRoom()
+                win.refreshPagePicture()
+            } else {
+                win.jobPopupGlass = false
+            }
+        }
+        // a job starting under an open glass popup: its picture stops being live, so one still is taken now
+        function onCalmChanged() {
+            if (Theme.calm && Theme.glassPopups > 0) { win.jobPopupGlass = win.jobGlassRoom(); win.refreshPagePicture() }
+        }
+        function onTipsShowingChanged() {
+            if (Theme.tipsShowing > 0) {
+                if (Theme.calm)
+                    win.jobTipGlass = Theme.liquid && !Theme.modalOpen && typeof Vram !== "undefined" && Vram.available
+                                      && Vram.freeNow() >= win.jobTipHeadroomGb
+                win.refreshPagePicture()
+            } else {
+                win.jobTipGlass = false
+            }
+        }
+    }
+    // in the overlay inside a holder of no size (user, 2026-12-06): Glasses-Free 3D cuts a hole for every popup there
+    // (GlassesFreeView.holes(), anything visible with a width), and the blur -- window-sized, visible while any tip
+    // or glass popup shows, though pageSoft hides it -- counted as one over the whole picture: lens on, all 2D
+    Item {
+        objectName: "pageBlurHolder"
+        width: 0
+        height: 0
+        Component.onCompleted: parent = Overlay.overlay  // the window's overlay, beside the tips
+        MultiEffect {
+            id: pageBlur
+            objectName: "pageBlur"
+            width: win.width
+            height: win.height
+            visible: win.pageGlassOn
+            source: win.pageGlassOn ? pageSharp : null
+            blurEnabled: true
+            blur: 1.0
+            blurMax: 32
+            autoPaddingEnabled: false
+        }
+    }
+    ShaderEffectSource {
+        id: pageSoft
+        Component.onCompleted: parent = Overlay.overlay  // the window's overlay, beside the tips
+        sourceItem: win.pageGlassOn ? pageBlur : null
+        hideSource: true
+        visible: false
+        textureSize: Qt.size(Math.max(1, win.width / 2), Math.max(1, win.height / 2))
+    }
+    Binding { target: Theme; property: "liquidPageItem"; value: win.contentItem }
+    Binding { target: Theme; property: "liquidPageSharp"; value: win.pageGlassOn ? pageSharp : null }
+    Binding { target: Theme; property: "liquidPageSoft"; value: win.pageGlassOn ? pageSoft : null }
+
     // Everything on screen, laid out at 1.00 and scaled by `zoom`.
     Item {
         id: zoomRoot
@@ -634,45 +1014,79 @@ ApplicationWindow {
             objectName: "stripBed"
             width: parent.width
             height: stage.y          // ends where the page begins: no overlap with a page's own tab bar
-            visible: Theme.bedAlpha > 0
+            // not under Liquid Glass (user, 2026-12-02: "remove the darkening rectangle at the top"): the
+            // caption's and the tabs' text takes the backdrop's ink instead (Theme.groundInk)
+            visible: Theme.bedAlpha > 0 && !Theme.liquid
             color: Theme.bed
         }
         TitleBar {
             id: titleBar
             visible: win.customFrame
+            roomAbove: autoConvertMode.visible ? 0 : 8
             height: visible ? implicitHeight : 0
             width: parent.width
+            // over Auto Convert's Cinema mode (its picture runs behind the caption)
+            z: autoConvertMode.visible ? 60 : 0
+            cinema: autoConvertMode.visible
+            // black over a bright top of the frame (AutoConvert.headerDark, user 2026-11-16)
+            cinemaInk: typeof AutoConvert !== "undefined" && AutoConvert.titleDark ? "#141414" : "#ffffff"
+            cinemaCaptionInk: typeof AutoConvert !== "undefined" && AutoConvert.captionsDark ? "#141414" : "#ffffff"
             window: win
-            centerText: Shell.projectName
-            centerClickable: true
+            centerText: autoConvertMode.visible ? "" : Shell.projectName
+            centerClickable: !autoConvertMode.visible
             onCenterClicked: projectPicker.opened ? projectPicker.close() : projectPicker.open()
-            // the chapter every stage is on (2026-11-12)
-            chipText: Shell.commonChapter
-            onChipClicked: chapterChipPopup.opened ? chapterChipPopup.close() : chapterChipPopup.open()
+            // the chapter every stage is on: in the project popout now (user, 2026-12-14: "move the top center
+            // overall chapter picker to inside the project popout"), no chip here
+            chipText: ""
             // the name opens the manual at its contents (user, 2026-10-25)
             nameClickable: true
             onNameClicked: if (!Shell.openManual(""))
                                Theme.toast("warning", "Manual not found", "The manual isn't in this Studio folder (docs/manual).")
+            // Auto Convert, right of the name (user, 2026-11-16); tinted while a run is going. It switches
+            // between Studio and Auto Convert's Cinema mode.
+            // in Cinema mode the mode's own top bar has the name and Enter Studio Mode (user, 2026-11-16)
+            // ...named Switch to Auto Mode, beside the window's buttons (user, 2026-11-16)
+            // ...and since 2026-12-14 a glass button in the tab row, where the VRAM pill was; the VRAM pill here instead
+            actionText: ""
+            actionTip: autoConvertMode.visible ? "Back to Studio: every stage and setting. A run goes on; Switch to Auto Mode brings you back to it."
+                       : "Auto Mode: one movie to 3D on its own, from finding the scenes to the final video, with pause and resume."
+            actionActive: typeof AutoConvert !== "undefined" && AutoConvert.busy && !autoConvertMode.visible
+            onActionClicked: AutoConvert.setSimpleMode(!autoConvertMode.visible)
         }
 
         StageTabBar {
             id: tabs
             x: 10
-            y: (titleBar.visible ? titleBar.height : 0) + 6
+            y: titleBar.visible ? titleBar.height + 1 : 6      // the caption is taller by 8 for the VRAM pill's sake
             implicitHeight: 44
             model: win.stageNames
             numberedCount: 4          // the four stages; Extra is not a fifth
             bed: false                // stripBed
             onActivated: (i) => stage.show(i, false)
+            onGround: true            // its labels take the backdrop's ink under Liquid Glass
             // Extra's tools drop down on hover; a click on Extra still opens the one last used (user, 2026-10-18).
             // Depth Map's two models too (user, 2026-10-25), its click the tab last used.
-            menus: ({ 0: ["DepthCrafter", "VDA", "DVD", "Blend"], 4: ["Scene Cut", "Depth Map Editor", "Edge Fill"] })
+            menus: ({ 0: ["DepthCrafter"].concat(typeof H3 !== "undefined" && H3 ? ["H3"] : [], ["VDA", "DVD", "Blend"]), 4: ["Scene Cut", "Depth Map Editor", "Edge Fill"] })
             onMenuPicked: (i, item) => {
-                if (i === 0) p0.engine = item
-                else if (i === 4) p4.tool = item
-                else return
+                if (i !== 0 && i !== 4) return
+                stage.ensure(i)
+                if (i === 0) stage.pages[0].engine = stage.pages[0].engineOrder[item]    // H3 is 4, listed second
+                else stage.pages[4].tool = item
                 stage.show(i, false)
             }
+        }
+        // the stage strip's frosted band behind the theme button and the VRAM pill too (user, 2026-12-03)
+        FrostBand {
+            objectName: "headerFrost"
+            readonly property real rightEdge: vramPill.visible && win.vramInRow ? vramPill.x + vramPill.width
+                                            : autoModeButton.visible ? autoModeButton.x + autoModeButton.width : themePicker.x + themePicker.width
+            x: themePicker.x + 6
+            width: Math.max(0, rightEdge - 6 - x)
+            height: 16
+            radius: 4
+            fade: 34
+            y: tabs.y + tabs.height / 2 - height / 2
+            visible: Theme.liquid && !!Theme.liquidSoft && !autoConvertMode.visible
         }
         // Live VRAM (job_stats.VramMonitor: NVML every 2 s, the whole GPU),
         // at the right end of the stage strip. Redrawn only when it moves.
@@ -684,9 +1098,50 @@ ApplicationWindow {
         ThemePicker {
             id: themePicker
             window: win
-            anchors.right: vramPill.visible ? vramPill.left : parent.right
-            anchors.rightMargin: vramPill.visible ? 8 : 16
+            anchors.right: autoModeButton.visible ? autoModeButton.left : win.vramInRow ? vramPill.left : parent.right
+            anchors.rightMargin: autoModeButton.visible || win.vramInRow ? 8 : 16
             y: tabs.y + (tabs.height - height) / 2
+        }
+        // Switch to Auto Mode (user, 2026-12-14: "switch places for the auto mode button and vram pill. make the auto
+        // mode button flat glass like the others"): right of the tab row, a capsule of the stage key's glass as the
+        // VRAM pill was; the accent dot while a run is going
+        Rectangle {
+            id: autoModeButton
+            objectName: "studioAutoMode"
+            visible: typeof AutoConvert !== "undefined" && !autoConvertMode.visible
+            anchors.right: win.vramInRow ? vramPill.left : parent.right
+            anchors.rightMargin: win.vramInRow ? 8 : 16
+            y: tabs.y + (tabs.height - height) / 2
+            height: 28
+            width: autoModeRow.implicitWidth + (autoModeGlass.visible ? 28 : 20)
+            radius: autoModeGlass.visible ? height / 2 : 8
+            color: autoModeGlass.visible ? "transparent"
+                   : Theme.alpha(Theme.groundInk, autoModeTap.pressed ? 0.16 : autoModeHover.hovered ? 0.11 : Theme.liquid ? 0.08 : 0.04)
+            border.width: autoModeGlass.visible ? 0 : 1
+            border.color: Theme.liquid ? Theme.alpha(Theme.groundInk, 0.22) : Theme.border
+            readonly property bool running: typeof AutoConvert !== "undefined" && AutoConvert.busy
+            KeyGlass { id: autoModeGlass; objectName: "studioAutoModeGlass"; held: autoModeTap.pressed }
+            Row {
+                id: autoModeRow
+                anchors.centerIn: parent
+                spacing: 7
+                Rectangle {
+                    visible: autoModeButton.running
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 7; height: 7; radius: 3.5; color: Theme.accent
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Tr.t("Switch to Auto Mode")
+                    color: Theme.groundInk
+                    font.family: Theme.bodyFont
+                    font.pixelSize: Theme.smallSize + 1
+                }
+            }
+            HoverHandler { id: autoModeHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { id: autoModeTap; onTapped: AutoConvert.setSimpleMode(true) }
+            HoverTip { tip: autoModeButton.running ? "Auto Mode: a run is going. Back to it, with its scenes and the time left."
+                            : "Auto Mode: one movie to 3D on its own, from finding the scenes to the final video, with pause and resume." }
         }
         Row {
             id: beginnerSwitch
@@ -699,8 +1154,8 @@ ApplicationWindow {
             y: tabs.y + (tabs.height - height) / 2
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Beginner Mode"
-                color: Beginner.on ? Theme.fg : Theme.fgMuted
+                text: Tr.t("Beginner Mode")
+                color: Beginner.on ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.tabFont
                 font.pixelSize: Theme.smallSize + 1
                 font.letterSpacing: 0.5
@@ -713,13 +1168,17 @@ ApplicationWindow {
             }
             HoverTip { tip: "Beginner Mode: hides the advanced settings, gives some plainer names, and switches the hover help to plain language." }
         }
+        // (Auto Convert's icon button, for a window without Studio's own caption, was here: Switch to Auto Mode, right
+        // of the tab row, is there with or without it, 2026-12-14)
         // Settings (user, 2026-09-27: in place of the menu bar), left of the bell.
         IconButton {
             id: settingsButton
             objectName: "settingsButton"
             size: 34
             iconGlyph: Theme.icon.settings
+            tint: Theme.groundInk
             turnOnHover: true
+            keyGlass: true                     // a round drop of the stage key's glass (user, 2026-12-14)
             anchors.right: bell.left
             anchors.rightMargin: 4
             y: tabs.y + (tabs.height - height) / 2
@@ -737,16 +1196,23 @@ ApplicationWindow {
         Rectangle {
             id: vramPill
             objectName: "vramPill"
-            visible: typeof Vram !== "undefined" && Vram.available && Vram.total > 0
+            visible: typeof Vram !== "undefined" && Vram.available && Vram.total > 0 && !autoConvertMode.visible
+            // in the caption beside the window's buttons (user, 2026-12-14: where Switch to Auto Mode was); in the
+            // tab row only without the custom caption
             anchors.right: parent.right
-            anchors.rightMargin: 16
-            y: tabs.y + (tabs.height - height) / 2
+            anchors.rightMargin: win.vramInRow ? 16 : titleBar.buttonsWidth + 10
+            y: win.vramInRow ? tabs.y + (tabs.height - height) / 2 : titleBar.y + (titleBar.height - height) / 2
             height: 28
-            width: vramRow.implicitWidth + 20
-            radius: 8
-            color: Theme.alpha(Theme.fg, 0.04)
-            border.width: 1
-            border.color: Theme.border
+            width: vramRow.implicitWidth + (vramGlass.visible ? 28 : 20)
+            // under Liquid Glass a capsule of the stage key's glass as it looks held (user, 2026-12-06), the old
+            // ink-tinted card where there is no glass
+            radius: vramGlass.visible ? height / 2 : 8
+            color: vramGlass.visible ? "transparent" : Theme.alpha(Theme.groundInk, Theme.liquid ? 0.08 : 0.04)
+            border.width: vramGlass.visible ? 0 : 1
+            border.color: Theme.liquid ? Theme.alpha(Theme.groundInk, 0.22) : Theme.border
+            KeyGlass { id: vramGlass; objectName: "vramPillGlass"; held: vramHold.active }
+            // a press lifts its glass as the stage key's (user, 2026-12-14); it takes nothing from anything else
+            PointHandler { id: vramHold; acceptedButtons: Qt.LeftButton; enabled: vramGlass.visible }
             // in the text's 0.1 GB steps: the bar moves only when the number does
             // (every redraw during a job costs it; see Spinner)
             readonly property real frac: visible ? Math.min(1, Math.round(Vram.used * 10) / 10 / Vram.total) : 0
@@ -756,8 +1222,8 @@ ApplicationWindow {
                 spacing: 8
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "VRAM"
-                    color: Theme.fgMuted
+                    text: Tr.t("VRAM")
+                    color: Theme.liquid ? Theme.alpha(Theme.groundInk, 0.7) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.tabFont
                     font.pixelSize: Theme.smallSize
                     font.letterSpacing: 1
@@ -766,8 +1232,8 @@ ApplicationWindow {
                     id: vramText
                     objectName: "vramText"
                     anchors.verticalCenter: parent.verticalCenter
-                    text: vramPill.visible ? Vram.used.toFixed(1) + " / " + Vram.total.toFixed(1) + " GB" : ""
-                    color: Theme.fg
+                    text: Tr.t(vramPill.visible ? Vram.used.toFixed(1) + " / " + Vram.total.toFixed(1) + " GB" : "")
+                    color: Theme.groundInk
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize + 1
                     font.features: { "tnum": 1 }
@@ -780,7 +1246,7 @@ ApplicationWindow {
                     TextMetrics {
                         id: vramWidest
                         font: vramText.font
-                        text: vramPill.visible ? Vram.total.toFixed(1) + " / " + Vram.total.toFixed(1) + " GB" : ""
+                        text: Tr.t(vramPill.visible ? Vram.total.toFixed(1) + " / " + Vram.total.toFixed(1) + " GB" : "")
                     }
                 }
                 Rectangle {
@@ -878,7 +1344,24 @@ ApplicationWindow {
             property Item inPage: null
             property Item outPage: null
             property real outX: 0
-            readonly property var pages: [p0, p1, p2, p3, p4]
+            // The stage pages, each in a Loader (user, 2026-12-04: "make ... startup faster"): in the app (main()
+            // sets DeferPages) only the stage showing is made before the first frame; the others are made right
+            // after it, a piece per frame (asynchronous), ~1 s of the start that was before the window. A page
+            // asked for before its turn (a click, a shortcut, a page asking for another) is made there and then.
+            // Checks build Studio without DeferPages: every page made at once, as before.
+            readonly property var loaders: [l0, l1, l2, l3, l4]
+            readonly property var pages: [l0.item, l1.item, l2.item, l3.item, l4.item]
+            readonly property bool deferPages: typeof DeferPages !== "undefined" && DeferPages === true
+            readonly property bool allPagesMade: !!(l0.item && l1.item && l2.item && l3.item && l4.item)
+            function ensure(i) {
+                const l = loaders[i]
+                if (!l || l.item) return
+                l.asynchronous = false       // finishes a load under way at once, or makes it now
+                l.active = true
+            }
+            function makeRest() {
+                for (const l of loaders) if (!l.active) { l.asynchronous = true; l.active = true }
+            }
 
             // A page taller than the window scrolls (user, 2026-10-08: "make the controls scrollable
             // if they don't all fit on a screen ... scrollable and grabbable like a touchscreen"): the
@@ -897,11 +1380,48 @@ ApplicationWindow {
                 flickableDirection: Flickable.VerticalFlick
                 ScrollBar.vertical: SlimScrollBar { policy: stageScroll.scrollable ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
 
-                DepthCrafterPage { id: p0; width: stage.width; height: stage.pageHeight(p0); visible: false; active: stage.current === 0; prompt: prompt; consoleRef: consoleWindow }
-                SplattingPage { id: p1; width: stage.width; height: stage.pageHeight(p1); visible: false; active: stage.current === 1; prompt: prompt; consoleRef: consoleWindow }
-                InpaintingPage { id: p2; width: stage.width; height: stage.pageHeight(p2); visible: false; active: stage.current === 2; prompt: prompt; consoleRef: consoleWindow }
-                MergingPage { id: p3; width: stage.width; height: stage.pageHeight(p3); visible: false; active: stage.current === 3; prompt: prompt; consoleRef: consoleWindow }
-                ExtraPage { id: p4; width: stage.width; height: stage.pageHeight(p4); visible: false; active: stage.current === 4; prompt: prompt; consoleRef: consoleWindow }
+                // A page not showing keeps the size it last had (user, 2026-12-04: "make ui navigation ... faster"):
+                // a refit or a resize lays out only the pages on screen; one coming into view takes the stage's
+                // size as it shows (Binding ... when visible)
+                Loader { id: l0; objectName: "pageLoader0"; active: !stage.deferPages
+                         sourceComponent: Component { DepthCrafterPage { id: p0; visible: false; active: stage.current === 0; prompt: win.pagePrompt; consoleRef: consoleWindow
+                             Binding on width { when: p0.visible; value: stage.width; restoreMode: Binding.RestoreNone }
+                             Binding on height { when: p0.visible; value: stage.pageHeight(p0); restoreMode: Binding.RestoreNone }
+                             Component.onCompleted: { width = stage.width; height = stage.pageHeight(p0) } } } }
+                Loader { id: l1; objectName: "pageLoader1"; active: !stage.deferPages
+                         sourceComponent: Component { SplattingPage { id: p1; visible: false; active: stage.current === 1; prompt: win.pagePrompt; consoleRef: consoleWindow
+                             Binding on width { when: p1.visible; value: stage.width; restoreMode: Binding.RestoreNone }
+                             Binding on height { when: p1.visible; value: stage.pageHeight(p1); restoreMode: Binding.RestoreNone }
+                             Component.onCompleted: { width = stage.width; height = stage.pageHeight(p1) } } } }
+                Loader { id: l2; objectName: "pageLoader2"; active: !stage.deferPages
+                         sourceComponent: Component { InpaintingPage { id: p2; visible: false; active: stage.current === 2; prompt: win.pagePrompt; consoleRef: consoleWindow
+                             Binding on width { when: p2.visible; value: stage.width; restoreMode: Binding.RestoreNone }
+                             Binding on height { when: p2.visible; value: stage.pageHeight(p2); restoreMode: Binding.RestoreNone }
+                             Component.onCompleted: { width = stage.width; height = stage.pageHeight(p2) } } } }
+                Loader { id: l3; objectName: "pageLoader3"; active: !stage.deferPages
+                         sourceComponent: Component { MergingPage { id: p3; visible: false; active: stage.current === 3; prompt: win.pagePrompt; consoleRef: consoleWindow
+                             Binding on width { when: p3.visible; value: stage.width; restoreMode: Binding.RestoreNone }
+                             Binding on height { when: p3.visible; value: stage.pageHeight(p3); restoreMode: Binding.RestoreNone }
+                             Component.onCompleted: { width = stage.width; height = stage.pageHeight(p3) } } } }
+                Loader { id: l4; objectName: "pageLoader4"; active: !stage.deferPages
+                         sourceComponent: Component { ExtraPage { id: p4; visible: false; active: stage.current === 4; prompt: win.pagePrompt; consoleRef: consoleWindow
+                             Binding on width { when: p4.visible; value: stage.width; restoreMode: Binding.RestoreNone }
+                             Binding on height { when: p4.visible; value: stage.pageHeight(p4); restoreMode: Binding.RestoreNone }
+                             Component.onCompleted: { width = stage.width; height = stage.pageHeight(p4) } } } }
+            }
+            // the rest of the pages once the window has drawn its first frame
+            Timer { id: makeRestTimer; interval: 1; onTriggered: stage.makeRest() }
+            // ...and Settings' pages for the stage showing, quietly, once they are all made: its first opening was
+            // the slowest (~140 ms; user, 2026-12-04: "make ui navigation ... faster")
+            Timer {
+                id: settingsPrebuild
+                interval: 1500
+                running: stage.allPagesMade
+                onTriggered: if (!Theme.calm) { if (!settings.visible) settings.syncBuilt(); themePicker.prebuild() }
+            }
+            Connections {
+                target: stage.deferPages && !stage.allPagesMade ? win : null
+                function onFrameSwapped() { if (!makeRestTimer.running) makeRestTimer.start() }
             }
 
             function pageHeight(p) { return Math.max(stage.height, Math.ceil(p.requiredHeight || 0)) }
@@ -911,9 +1431,10 @@ ApplicationWindow {
             function show(i, instant) {
                 if (i === current || i < 0 || i >= pages.length) return
                 switchAnim.complete()
-                const from = current >= 0 ? pages[current] : null
-                const to = pages[i]
-                for (const p of pages) if (p !== from && p !== to) { p.visible = false; settle(p) }
+                ensure(i)
+                const from = current >= 0 ? loaders[current].item : null
+                const to = loaders[i].item
+                for (const p of pages) if (p && p !== from && p !== to) { p.visible = false; settle(p) }
                 settle(to)
                 tabs.currentIndex = i
                 Shell.lastStage = i
@@ -921,10 +1442,10 @@ ApplicationWindow {
                 const dir = i > current ? 1 : -1
                 current = i
                 Beginner.reapply()         // v1 re-pins on every activation
-                if (!win.userSized) Qt.callLater(win.fitToContent)
                 to.visible = true
                 to.z = 1
                 if (!from || instant) {
+                    if (!win.userSized) Qt.callLater(win.fitToContent)
                     if (from) { from.visible = false; settle(from) }
                     return
                 }
@@ -935,7 +1456,14 @@ ApplicationWindow {
                 outX = -dir * width * 0.2
                 outPage = from
                 inPage = to
-                switchAnim.start()
+                // The window refits to the new page first (a relayout of ~40-50 ms), THEN the slide: refit inside
+                // it was a stall in its first frames (user, 2026-12-04: "switching stages feels quite sluggish")
+                if (!win.userSized) Qt.callLater(stage.fitThenSlide)
+                else switchAnim.start()
+            }
+            function fitThenSlide() {
+                win.fitToContent()
+                if (stage.inPage && stage.inPage.opacity < 1) switchAnim.start()
             }
 
             ParallelAnimation {
@@ -956,19 +1484,79 @@ ApplicationWindow {
         // ---- status bar (v1's shell status line) ------------------------------
         Rectangle {
             id: statusBar
+            objectName: "statusBar"
             anchors.bottom: parent.bottom
             width: parent.width
             height: 24
-            color: Theme.alpha(Theme.fg, 0.04)
-            Rectangle { z: -1; anchors.fill: parent; visible: Theme.bedAlpha > 0; color: Theme.bed }
-            Rectangle { width: parent.width; height: 1; color: Theme.border }
+            // under Liquid Glass no bar at all: the status sits on the backdrop, in the bare ground's ink
+            // (user, 2026-12-03: "make this bottom gray bar invisible so you see the ready text over the background")
+            color: Theme.liquid ? "transparent" : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.04)
+            Rectangle { z: -1; anchors.fill: parent; visible: Theme.bedAlpha > 0 && !Theme.liquid; color: Theme.bed }
+            Rectangle { width: parent.width; height: 1; color: Theme.border; visible: !Theme.liquid }
+            // a soft frosted band behind the text, in the backdrop's own colours, as behind the stage names (user,
+            // 2026-12-21: "a frosted color matched background for the text on the bottom")
+            FrostBand {
+                id: statusFrost
+                objectName: "statusFrost"
+                x: statusText.x
+                width: statusText.implicitWidth
+                height: 14
+                radius: 4
+                fade: 14                          // clear of the Progress glass above
+                anchors.verticalCenter: parent.verticalCenter
+            }
             MorphLabel {
-                x: 10
+                id: statusText
+                objectName: "statusText"
+                // the ink its own spot asks for: groundInk goes by the TOP of the backdrop (dark text on a dark foot)
+                readonly property color spotInk: Theme.inkAt(statusFrost.origin.x, statusFrost.origin.y,
+                                                              statusFrost.width + 28, statusFrost.height + 28, "#000000", 0) || Theme.groundInk
+                x: Theme.liquid ? 18 : 10
                 anchors.verticalCenter: parent.verticalCenter
                 text: win.runningStage ? win.runningStage.name + ": " + win.runningStage.ctl.status : "Ready"
-                color: Theme.fgMuted
+                color: Theme.liquid ? Theme.alpha(spotInk, 0.92) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 family: Theme.bodyFont
                 pixelSize: 12
+            }
+            // the page's credit, opposite the status (user, 2026-12-22: H3's maker and his Ko-fi): {text, link, url}
+            FrostBand {
+                id: creditFrost
+                active: credit.visible
+                x: credit.x
+                width: credit.width
+                height: 14
+                radius: 4
+                fade: 14
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Row {
+                id: credit
+                objectName: "pageCredit"
+                readonly property var info: win.currentPage && win.currentPage.credit ? win.currentPage.credit : null
+                readonly property color spotInk: Theme.inkAt(creditFrost.origin.x, creditFrost.origin.y,
+                                                              creditFrost.width + 28, creditFrost.height + 28, "#000000", 0) || Theme.groundInk
+                readonly property color ink: Theme.liquid ? spotInk : Theme.fgIn(statusBar)
+                visible: info !== null && !autoConvertMode.visible
+                         && statusText.x + statusText.implicitWidth + 24 < x      // a long status keeps the line
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.liquid ? 18 : 10
+                anchors.verticalCenter: parent.verticalCenter
+                Text {
+                    text: Tr.t(credit.info ? credit.info.text + "  \u00b7  " : "")
+                    color: Theme.liquid ? Theme.alpha(credit.ink, 0.92) : Theme.fgMutedIn(statusBar)
+                    font.family: Theme.bodyFont
+                    font.pixelSize: 12
+                }
+                Text {
+                    objectName: "pageCreditLink"
+                    text: Tr.t(credit.info ? credit.info.link : "")
+                    color: credit.ink
+                    font.family: Theme.bodyFont
+                    font.pixelSize: 12
+                    font.underline: true
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: Qt.openUrlExternally(credit.info.url) }
+                }
             }
         }
 
@@ -1003,6 +1591,33 @@ ApplicationWindow {
             id: modelsDlg
             jobRunning: win.runningStage !== null
             onAskSignOut: (opts) => prompt.ask(opts)
+            onAskLicence: (opts) => prompt.ask(opts)
+        }
+
+        // Auto Convert's Cinema mode (user, 2026-11-16; studio/autoconvert/controller.py): the simple mode
+        // over every stage -- setup, the run, the finished scenes; Advanced settings in its drawer. Leaving it
+        // never stops a run. (It replaced the first window, AutoConvertDialog.qml, deleted 2026-11-19.)
+        // the accent as frosted glass while Cinema mode shows (Theme.glassAccent)
+        Binding { target: Theme; property: "glassAccent"; value: autoConvertMode.visible }
+        Binding { target: Theme; property: "glassBackdrop"; value: autoConvertMode.visible ? autoConvertMode.backdrop : null }
+        // nothing under Cinema mode takes a click while it shows (a click on its theme button reached the
+        // VRAM pill beneath, 2026-11-16); each comes back as it was when the mode closes
+        Binding { target: tabs; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        Binding { target: themePicker; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        Binding { target: beginnerSwitch; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        Binding { target: settingsButton; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        Binding { target: bell; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        Binding { target: vramPill; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        Binding { target: tabRule; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        Binding { target: stage; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        Binding { target: statusBar; property: "enabled"; value: false; when: autoConvertMode.visible; restoreMode: Binding.RestoreBindingOrValue }
+        AutoConvertMode {
+            id: autoConvertMode
+            anchors.fill: parent
+            z: 50
+            visible: typeof AutoConvert !== "undefined" && AutoConvert.simpleMode
+            prompt: prompt
+            onOpenModels: (key) => { if (key) Theme.modelsRequested(key); else modelsDlg.open() }
         }
 
         // Settings > Studio's last part (user, 2026-10-30): an action for each mouse side button
@@ -1012,8 +1627,8 @@ ApplicationWindow {
                 objectName: "mouseButtonsPanel"
                 spacing: 10
                 Text {
-                    text: "Mouse Side Buttons"
-                    color: Theme.fg
+                    text: Tr.t("Mouse Side Buttons")
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.buttonFont
                     font.pixelSize: Theme.headingSize + 2
                     font.weight: Font.Bold
@@ -1022,9 +1637,9 @@ ApplicationWindow {
                     Layout.topMargin: 10
                 }
                 Text {
-                    text: "In Splatting, with a clip in the preview, each side button of your mouse runs the action "
-                          + "picked here, as a click on its button would. None: the button does nothing."
-                    color: Theme.fgMuted
+                    text: Tr.t("In Splatting, with a clip in the preview, each side button of your mouse runs the action "
+                          + "picked here, as a click on its button would. None: the button does nothing.")
+                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize + 1
                     wrapMode: Text.WordWrap
@@ -1038,8 +1653,8 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         spacing: 12
                         Text {
-                            text: parent.modelData.label
-                            color: Theme.fg
+                            text: Tr.t(parent.modelData.label)
+                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont
                             font.pixelSize: Theme.bodySize
                             Layout.fillWidth: true
@@ -1162,5 +1777,19 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    // Nothing behind a popout takes a click (user, 2026-12-04: "theme selection on inpainting page clicking in front
+    // of m2s selected m2s. make sure nothing can be selected behind popout windows"): while a modal shows, a press
+    // that its own controls only watched (a passive grab) and let fall through ends here, above every page --
+    // the popouts are in the window's overlay, over this, and keep their own clicks
+    MouseArea {
+        objectName: "modalCatcher"
+        anchors.fill: parent
+        z: 1001
+        enabled: Theme.modalOpen
+        visible: enabled
+        acceptedButtons: Qt.AllButtons
+        onWheel: (w) => { w.accepted = true }
     }
 }

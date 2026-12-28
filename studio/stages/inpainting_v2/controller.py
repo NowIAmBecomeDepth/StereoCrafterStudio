@@ -67,6 +67,35 @@ def weights_installed(root=None) -> bool:
     return W.installed(root=Path(root) / "weights" if root is not None else None)
 
 
+
+def _eight_bit_math() -> str:
+    """"fp8" / "int8" / "": the 8-bit multiply this PC's card takes (int8_matmul.math_kind)."""
+    from studio.stages.inpainting_v2.int8_matmul import math_kind
+    try:
+        return math_kind()
+    except Exception:
+        logger.debug("No card kind for 8-bit Math", exc_info=True)
+        return ""
+
+
+def _distill_lora_available() -> bool:
+    """The Fewer-Steps LoRA's file is in the models folder (core/common/wan_lora.py)."""
+    try:
+        from core.common import wan_lora
+        return wan_lora.available()
+    except Exception:
+        return False
+
+
+def _edge_lora_available() -> bool:
+    """The Clean Edges LoRA's file is in the models folder (core/common/wan_edge_lora.py)."""
+    try:
+        from core.common import wan_edge_lora
+        return wan_edge_lora.available()
+    except Exception:
+        return False
+
+
 class _RunnerHooks:
     """What the generated runner calls. wake / message may come from the
     worker thread; everything else runs on the UI thread."""
@@ -114,6 +143,22 @@ class Phase:
     NEXT = {IDLE: (LOADING, RUNNING), LOADING: (RUNNING, IDLE), RUNNING: (IDLE,)}
 
 
+class _FailedClips(logging.Handler):
+    """The engine's "Failed on <clip>: <error>" lines (user, 2026-12-14: a clip that ran out of VRAM showed green in
+    Upcoming Jobs, as if done): each failed clip's name handed to the controller, from the worker thread."""
+
+    def __init__(self, ctl: "InpaintingV2Controller"):
+        super().__init__(logging.ERROR)
+        self._ctl = ctl
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            if str(record.msg).startswith("Failed on ") and record.args:
+                self._ctl._sigFailed.emit(str(record.args[0]))
+        except Exception:
+            pass
+
+
 class InpaintingV2Controller(QObject):
     stateChanged = Signal()
     infoChanged = Signal()
@@ -122,10 +167,15 @@ class InpaintingV2Controller(QObject):
     message = Signal(str, str, str)
     fieldRejected = Signal(str)
     chapterChanged = Signal()
+    importChanged = Signal()
 
     _sigMessage = Signal(str, str, str)
     _sigWake = Signal()
+    _sigClipFacts = Signal(str, object)    # Current Clip Info: a clip's facts, read off the UI thread
     _sigLoaded = Signal(object)
+    #: the clips this run failed on (Upcoming Jobs shows them red): their file names
+    failedChanged = Signal()
+    _sigFailed = Signal(str)
     #: Download V2 Weights (user, 2026-10-18): its progress and its end, from its thread
     downloadChanged = Signal()
     _sigDlProgress = Signal(float, str)
@@ -157,9 +207,16 @@ class InpaintingV2Controller(QObject):
         self._phase = Phase.IDLE
         self._status = "Ready"
         self._progress = 0.0
+        # Current Clip Info (user, 2026-11-25: "v2 should get a current clip info box", as V1's): the clip
+        # the run is on, kept after it as V1 keeps it; its size and length read from the file's header
+        self._facts = {"name": "N/A", "res": "N/A", "frames": "N/A"}
+        self._facts_for = ""
+        self._sigClipFacts.connect(self._on_clip_facts, Qt.ConnectionType.QueuedConnection)
         # Upcoming Jobs (user, 2026-10-11: as V1 has): the videos a Start would process
         from studio.clip_queue import ClipQueue
         self.queue = ClipQueue("inpainting_v2", self._values, self)
+        from studio import marker_mode
+        marker_mode.attach(self, "inpainting_v2", self.queue)      # Resolve marker colours (2026-12-05)
         QTimer.singleShot(0, self.queue.rescan)
         self._only = None                  # the clips the next run is limited to (None: all)
         self.job_stats = None              # studio.app hands it over: the page's live numbers
@@ -169,6 +226,10 @@ class InpaintingV2Controller(QObject):
         self._sigMessage.connect(self.message, q)
         self._sigWake.connect(self._drain, q)
         self._sigLoaded.connect(self._on_loaded, q)
+        self._failed: list = []
+        self._sigFailed.connect(self._on_failed, q)
+        self._failed_log = _FailedClips(self)
+        logging.getLogger("studio.stages.inpainting_v2.engine").addHandler(self._failed_log)
         self._dl = {"what": "", "progress": 0.0, "text": ""}   # what: "" | "weights" | "fp8"
         self._dl_stop = threading.Event()
         self._dl_thread = None
@@ -179,7 +240,7 @@ class InpaintingV2Controller(QObject):
         from core import weights_paths
         weights_paths.on_change(self._models_moved)
 
-        # the open project's chapter (2026-11-12: as Inpainting's -- the chapter's hi-res splats in,
+        # the open project's chapter (2026-11-12: as Inpainting's -- the chapter's lo-res splats in,
         # its Inpainted folder out), remembered per project; a side page (project_memory.SIDE_STAGES)
         self._chapters: list = []
         self._chapter_num = -1
@@ -188,11 +249,18 @@ class InpaintingV2Controller(QObject):
         shell.projectChanged.connect(self.refreshChapters)
         project_memory.attach(self, "inpainting_v2", shell, [k for _r, k in self._CHAPTER_FIELDS])
         self.refreshChapters()
+        # Import from Splatting (user, 2026-11-25: as Inpainting V1's): its Lo-Res splats as the input
+        self._import_desc = ""
+        shell.projectChanged.connect(self.refreshImport)       # the project's own jobs only
+        self.refreshImport()
 
     # ---- settings ------------------------------------------------------------------
 
     settings = Property(QObject, lambda self: self._map, constant=True)
     offloadModes = Property("QVariantList", lambda self: list(S.OFFLOAD_MODES), constant=True)
+    # which 8-bit multiply this PC's card takes (user, 2026-11-23): "fp8" (RTX 40/50: FP8 Math), "int8" (RTX 20/30:
+    # Int8 Math) or "" -- the page shows only that switch; from nvidia-smi, no CUDA context in Studio for it
+    eightBitMath = Property(str, lambda self: _eight_bit_math(), constant=True)
     tips = Property("QVariantMap", lambda self: self._tips, constant=True)
     # ---- Download V2 Weights (user, 2026-10-18: as SAM 3 and ROSE have) ----------------
     # Only the files V2 loads (weights.py), each with its size; the page asks first, with the
@@ -426,6 +494,33 @@ class InpaintingV2Controller(QObject):
             self._go(Phase.RUNNING)
         elif self._phase == Phase.RUNNING:
             self._go(Phase.IDLE)
+            self._release_after_batch()
+
+    #: how long the batch's thread may take to end after it says it's done (tries x RELEASE_POLL_MS)
+    RELEASE_POLL_MS = 200
+    RELEASE_TRIES = 150
+
+    def _release_after_batch(self, tries: int = 0) -> None:
+        """A batch ended: its models go, the ~13 GB of pinned RAM with them (user, 2026-11-24: "v2 should have
+        released it, theres no job running" -- Studio still held 36 GB after a run, and a Strand Erase run beside
+        it ran out of RAM). v1 kept the engine for the next Start; the next Start now loads it again (~1 min).
+        The batch's thread outlives its running(False) by a moment, and the runner refuses a release while it
+        lives, so this waits for it; a new Start meanwhile keeps the engine."""
+        runner = self._runner
+        if runner is None or self._phase != Phase.IDLE:
+            return
+        from studio import marker_run
+        if marker_run.running(self):
+            # a marker colour's chapters (user, 2026-12-10: "it restarts v2 and has to load in the models all over
+            # again"): the next chapter's batch reuses the engine; the chain's end releases it
+            return
+        if runner.is_busy():
+            if tries < self.RELEASE_TRIES:
+                QTimer.singleShot(self.RELEASE_POLL_MS, lambda: self._release_after_batch(tries + 1))
+            return
+        if runner.holds_gpu():
+            logger.info("Inpainting V2: the batch is done -- its models are released (the next Start loads them).")
+            self.releaseGpu()
 
     # ---- Stop After Clip: finish the clip being inpainted, then end the batch ----------
 
@@ -450,6 +545,22 @@ class InpaintingV2Controller(QObject):
     status = Property(str, lambda self: self._status, notify=infoChanged)
     jobClips = Property(QObject, lambda self: self.queue, constant=True)
 
+    # Inpaint Direction per clip (user, 2026-11-28: "so i could have 2 reversed and the rest normal"; reverse.py)
+    @Slot(str, result=bool)
+    def isClipReversed(self, path: str) -> bool:
+        """This clip marked "Inpaint in Reverse" in the clip list (Direction: Reverse aside)."""
+        from .reverse import clip_key, marked
+        return clip_key(path) in marked(self._values())
+
+    @Slot("QVariantList", bool)
+    def setClipsReversed(self, paths, on: bool) -> None:
+        """Marks these clips to go in reverse (or back to Direction's way); saved, their badges redrawn."""
+        if self.busy:
+            return
+        from .reverse import with_marks
+        self._set("reverse_clips", with_marks(self._values(), [str(p) for p in (paths or [])], bool(on)))
+        self.save()             # the file, and the list again: its REV badges
+
     def _clip_name(self) -> str:
         """The clip being inpainted, from the status ("[2/5] clip.mp4  denoise ..."), "" between."""
         m = re.match(r"^\[\d+/\d+\] (.+?)(?:  |$)", self._status or "") if self._phase == Phase.RUNNING else None
@@ -459,7 +570,66 @@ class InpaintingV2Controller(QObject):
 
     def _on_status(self, text: str) -> None:
         self._status = str(text)
+        name = self._clip_name()
+        if name and name != self._facts_for:
+            self._facts_for = name
+            self._facts = {"name": name, "res": "…", "frames": "…"}
+            path = self._clip_path(name)
+            threading.Thread(target=self._read_clip_facts, args=(name, path), daemon=True,
+                             name="v2-clip-info").start()
         self.infoChanged.emit()
+
+    # ---- Current Clip Info ---------------------------------------------------------
+
+    clipResolution = Property(str, lambda self: self._facts["res"], notify=infoChanged)
+    clipFrames = Property(str, lambda self: self._facts["frames"], notify=infoChanged)
+    #: the name, kept after the run (clipName is the running clip's only: Upcoming Jobs reads it)
+    clipInfoName = Property(str, lambda self: self._facts["name"], notify=infoChanged)
+
+    @Property(str, notify=infoChanged)
+    def progressCount(self) -> str:
+        """ "2 / 5" while a batch of more than one clip runs, from the status's "[2/5]"; "" else."""
+        m = re.match(r"^\[(\d+)/(\d+)\]", self._status or "") if self._phase == Phase.RUNNING else None
+        from studio import marker_run           # a colour's run: the whole run's count (2026-12-10)
+        return marker_run.count_text(self, int(m.group(1)), int(m.group(2))) if m else ""
+
+    def _clip_path(self, name: str) -> str:
+        """The splat the status names: Upcoming Jobs' row of that name, else in the input folder."""
+        for p in list(getattr(self.queue, "_paths", []) or []):
+            if os.path.basename(p) == name:
+                return p
+        inp = str(self._values().get("input_folder") or "")
+        if os.path.isfile(inp):
+            return inp if os.path.basename(inp) == name else ""
+        cand = os.path.join(inp, name) if inp else ""
+        return cand if cand and os.path.isfile(cand) else ""
+
+    def _read_clip_facts(self, name: str, path: str) -> None:
+        """Worker thread: the splat's one-eye size (its panels taken apart, as V1 shows the output's) and its
+        frame count, from the header -- a moment, once a clip."""
+        res, frames = "N/A", "N/A"
+        try:
+            if path:
+                import cv2
+                from studio.clip_queue import splat_panels
+                cap = cv2.VideoCapture(path)
+                w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+                h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+                n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+                cap.release()
+                across, down = splat_panels(path)
+                if w > 0 and h > 0:
+                    res = f"{w // across}x{h // down}"
+                if n > 0:
+                    frames = str(n)
+        except Exception:
+            logger.debug("Current Clip Info: couldn't read %s", path, exc_info=True)
+        self._sigClipFacts.emit(name, {"name": name, "res": res, "frames": frames})
+
+    def _on_clip_facts(self, name: str, facts: object) -> None:
+        if name == self._facts_for:          # a later clip's may already be shown
+            self._facts = dict(facts)
+            self.infoChanged.emit()
 
     def _on_runner_var(self, key: str, value: Any) -> None:
         if key == "status":
@@ -483,15 +653,30 @@ class InpaintingV2Controller(QObject):
         """Start: every video of the input."""
         if self._loading or self.is_busy():
             return
+        from studio import marker_run
+        if marker_run.intercept(self, None, lambda p: self._run_marked(p)):      # a marker colour: chapter by chapter (2026-12-05)
+            return
         self._only = None
+        self._test = False
+        self._begin()
+
+    def _run_marked(self, paths) -> None:
+        """marker_run: one chapter's marked clips, as Process Selected runs ticked ones."""
+        self._only = {os.path.normcase(os.path.abspath(p)) for p in paths}
         self._test = False
         self._begin()
 
     @Slot(str)
     def startClip(self, path: str) -> None:
         """Upcoming Jobs' "Inpaint This Clip Now" (user, 2026-10-11)."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.startClip(p[0])):
+            return
         if path and not (self._loading or self.is_busy()):
-            self._only = {os.path.normcase(os.path.abspath(path))}
+            back = self._bring_back([path])       # a Show Finished row: out of finished/ first
+            if not back:
+                return
+            self._only = {os.path.normcase(os.path.abspath(back[0]))}
             self._test = False
             self._begin()
 
@@ -499,6 +684,9 @@ class InpaintingV2Controller(QObject):
     def testClip(self, path: str) -> None:
         """Upcoming Jobs' "Test Render" (user, 2026-10-15; studio.test_renders): the clip into
         <Output Folder>/Test Renders, nothing moved to finished/."""
+        from studio import marker_run          # on a marker colour: with its chapter's folders (2026-12-07)
+        if marker_run.route_clip(self, path, lambda p: self.testClip(p[0]), test=True):
+            return
         if path and not (self._loading or self.is_busy()):
             self._only = {os.path.normcase(os.path.abspath(path))}
             self._test = True
@@ -509,14 +697,28 @@ class InpaintingV2Controller(QObject):
         """Process Selected: the clips ticked in Upcoming Jobs only."""
         if self._loading or self.is_busy():
             return
-        picked = self.queue.checked_paths()
+        # Show Finished's ticked rows too (user, 2026-11-25: a clip just run, Resume moved it to finished/, and
+        # Process Selected said "Tick the clips ... first" with it ticked): they come back out of finished/ first
+        picked = self.queue.checked_paths(finished_too=True)
         if not picked:
             self.message.emit("warning", "Process Selected", "Tick the clips to process in Upcoming Jobs first.")
+            return
+        picked = self._bring_back(picked)
+        if not picked:
+            return
+        from studio import marker_run
+        if marker_run.intercept(self, picked, lambda p: self._run_marked(p)):      # a marker colour: chapter by chapter (2026-12-05)
             return
         logger.info("Process Selected: %d clip(s).", len(picked))
         self._only = {os.path.normcase(os.path.abspath(p)) for p in picked}
         self._test = False
         self._begin()
+
+    def _bring_back(self, paths) -> list:
+        """`paths` with any Show Finished row brought back out of finished/ first (clip_queue.bring_back: the run
+        reads the input folder only); [] (and said why) when one wouldn't move."""
+        from studio.clip_queue import bring_back
+        return bring_back(self.queue, list(paths), self.toast, "Inpainting V2") or []
 
     def _begin(self) -> None:
         if project_memory.refuse_start(self):   # on the project with no chapter yet (it says so)
@@ -578,17 +780,36 @@ class InpaintingV2Controller(QObject):
             self._runner.stop_after_clip = self._stop_after
         return self._runner
 
+    @Property("QVariantList", notify=failedChanged)
+    def failedClips(self):
+        """The file names of the clips this run (or the last) failed on, as the engine logged them."""
+        return list(self._failed)
+
+    def _on_failed(self, name: str) -> None:
+        if name and name not in self._failed:
+            self._failed.append(name)
+            self.failedChanged.emit()
+
     def _start_now(self) -> None:
+        if self._failed:                  # a new run: last run's failures are its own
+            self._failed = []
+            self.failedChanged.emit()
         runner = self._ensure_runner()
         self._runner_values.update(S.normalise(self._values()))
         if sage1.installed():   # Triton 3.2 (SageAttention 1, RTX 20) breaks Torch Compile: off, whatever was saved
             self._runner_values["use_compile"] = False
         # FP8 Math (user, 2026-10-31): under MMGP streaming only, not with Torch Compile (the page hides
         # each while the other is on; an older file with both ticked runs compiled, without FP8)
-        from studio.stages.inpainting_v2 import fp8_matmul
+        from studio.stages.inpainting_v2 import fp8_matmul, int8_matmul
         v = self._runner_values
-        fp8_matmul.set_enabled(bool(v.get("use_fp8_matmul")) and not v.get("use_compile")
-                               and str(v.get("offload_mode", "")).lower().startswith("mmgp"))
+        eight_bit_ok = not v.get("use_compile") and str(v.get("offload_mode", "")).lower().startswith("mmgp")
+        kind = _eight_bit_math()
+        fp8_matmul.set_enabled(bool(v.get("use_fp8_matmul")) and eight_bit_ok and kind != "int8")
+        # Int8 Math (user, 2026-11-23): its RTX 20/30 sibling, the same rules, only on those cards
+        int8_matmul.set_enabled(bool(v.get("use_int8_matmul")) and eight_bit_ok and kind == "int8")
+        # LightVAE (user, 2026-12-04): Pro decodes the chunks when it's in the models folder (Lite's box gone, 2026-12-15)
+        from studio.stages.inpainting_v2 import vae_decode
+        vae_decode.set_light("pro")
         if getattr(self, "_test", False):
             from studio import test_renders
             self._runner_values["output_folder"] = test_renders.folder(self._runner_values["output_folder"])
@@ -607,11 +828,15 @@ class InpaintingV2Controller(QObject):
             else:
                 self._stop_stats()
             return
+        from studio.stage_queue import note_clips, waiting_clips     # what a stage queued behind this job takes (2026-12-28)
+        note_clips(self, [p for p in self.queue.clipPaths if self.queue._key(p) in self._only] if self._only
+                   else waiting_clips(self.queue))
         stats = self.job_stats
         if stats is not None:              # the batch's ETA beside the clip's, as V1's
             try:
+                from studio import marker_run   # a colour's run: its later chapters' clips too (2026-12-10)
                 stats.batch_begin("inpainting", self.queue.frames_of(
-                    list(self._only) if self._only else self.queue.clipPaths, -1))
+                    (list(self._only) if self._only else self.queue.clipPaths) + marker_run.later_paths(self), -1))
             except Exception:
                 logger.debug("No batch ETA for this run", exc_info=True)
 
@@ -656,6 +881,8 @@ class InpaintingV2Controller(QObject):
 
     @Slot()
     def stop(self) -> None:
+        from studio import marker_run
+        marker_run.cancel(self)                 # a marker colour's chain ends here (2026-12-05)
         if self._phase == Phase.LOADING:
             # the Wan libraries still importing: nothing runs yet, so nothing will
             logger.info("Inpainting V2: stopped before the batch started (the engine was loading).")
@@ -670,11 +897,65 @@ class InpaintingV2Controller(QObject):
     chapters = Property("QVariantList", lambda self: self._chapters, notify=chapterChanged)
     chapterNum = Property(int, lambda self: self._chapter_num, notify=chapterChanged)
     hasProject = Property(bool, lambda self: bool(self._shell.projectFolder), notify=chapterChanged)
+
+    # ---- Import from Splatting (user, 2026-11-25), as Inpainting V1's: V2 reads the Lo-Res splats
+
+    importDescription = Property(str, lambda self: self._import_desc, notify=importChanged)
+
+    def _import_plan(self):
+        """With a project open: the chapter the Import fills the input (its lo-res splats) and output from.
+        The record Inpainting's Import reads (Splatting's): V2 isn't in the handoff's stage order."""
+        from core.ui.job_handoff import get_source_record
+        return project_memory.import_plan(self, self._shell, "inpainting_v2", get_source_record("inpainting"),
+                                          ("hires", "lowres", "splat_out"), ("splatting",))
+
+    @Slot()
+    def refreshImport(self) -> None:
+        self._import_desc = ""
+        try:
+            from core.ui.job_handoff import describe, get_source_record, in_project
+            record = get_source_record("inpainting")
+            plan = self._import_plan()
+            if plan:
+                self._import_desc = plan["description"]
+            elif record and record.get("lowres") and in_project(record, self._shell.projectFolder, ("lowres",)):
+                self._import_desc = describe(record) or "Splatting job"
+        except Exception:
+            logger.debug("Could not read the Splatting handoff", exc_info=True)
+        self.importChanged.emit()
+
+    @Slot()
+    def importFromSplatting(self) -> None:
+        try:
+            from core.ui.job_handoff import get_source_record, in_project
+            plan = self._import_plan()
+            if plan:                # the whole stage from one chapter of the project
+                filled = project_memory.apply_import(self, plan)
+                self._on_status(f"Imported {filled} from Splatting ({plan['name']}).")
+                return
+            record = get_source_record("inpainting") or {}
+            if not in_project(record, self._shell.projectFolder, ("lowres",)):
+                record = {}
+            if record.get("lowres"):
+                self._set("input_folder", str(record["lowres"]).replace("\\", "/"))   # as the Browse dialogs
+                self._maybe_leave_chapter()
+                self._save_timer.start()
+                unsure = project_memory.check_output(self)
+                self._on_status("Imported the Lo-Res splats from Splatting."
+                                + (" Pick its Output folder: the one set is a chapter's, or none." if unsure else ""))
+        except Exception:
+            logger.exception("Import from Splatting failed")
+
+    #: the Fewer-Steps LoRA is in the models folder (2026-11-22): its switch shows only then
+    #: ...re-read when the Models page downloads something (app.py) -- no restart needed
+    distillLoraChanged = Signal()
+    distillLoraAvailable = Property(bool, lambda self: _distill_lora_available(), notify=distillLoraChanged)
+    edgeLoraAvailable = Property(bool, lambda self: _edge_lora_available(), notify=distillLoraChanged)
     # on the project with no chapter and no folders yet: Start is refused (project_memory)
     needsChapter = Property(bool, lambda self: project_memory.needs_chapter(self), notify=chapterChanged)
 
-    #: (stage_paths role, settings key): the chapter's hi-res splats in, its Inpainted folder out
-    _CHAPTER_FIELDS = (("hires", "input_folder"), ("output", "output_folder"))
+    #: (stage_paths role, settings key): the chapter's lo-res splats in, its Inpainted folder out
+    _CHAPTER_FIELDS = (("lowres", "input_folder"), ("output", "output_folder"))
 
     @Slot()
     def useProjectFolders(self) -> None:
@@ -683,7 +964,8 @@ class InpaintingV2Controller(QObject):
 
     @Slot()
     def refreshChapters(self) -> None:
-        self._chapters = self._shell.listChapters()
+        from studio import marker_mode
+        self._chapters = marker_mode.stage_entries(self._shell)      # Resolve's marker colours first (2026-12-05)
         saved = self._shell.stageChapter("inpainting_v2")
         nums = {c["num"] for c in self._chapters}
         self._chapter_num = saved.get("num", -1) if saved.get("num") in nums else -1
@@ -693,6 +975,9 @@ class InpaintingV2Controller(QObject):
 
     @Slot(int)
     def pickChapter(self, num: int) -> None:
+        from studio import marker_mode
+        if marker_mode.pick(self, "inpainting_v2", num):      # a Resolve marker colour (2026-12-05)
+            return
         if num < 0:
             self._chapter_num = -1
             self._chapter_expected = {}
@@ -731,6 +1016,13 @@ class InpaintingV2Controller(QObject):
     # ---- File actions (v1's shell-mode buttons) --------------------------------------
 
     @Slot()
+    def openOutputFolder(self) -> None:
+        """The Output folder in Explorer, as V1's View Output Folder (user, 2026-11-22)."""
+        err = self._shell.openFolder(self._map.value("output_folder"))
+        if err:
+            self.toast.emit("warning", "Open Output Folder", err)
+
+    @Slot()
     def restoreFinished(self) -> None:
         """v1 restore_finished_files, after the page asked v1's question."""
         if self._busy:                      # not while the run moves clips there (bug sweep A7)
@@ -748,9 +1040,17 @@ class InpaintingV2Controller(QObject):
 
     @Slot()
     def releaseGpu(self) -> None:
-        """v1 release_gpu: drop the Wan engine (refused while it runs)."""
+        """v1 release_gpu: drop the Wan engine (refused while it runs), and the pinned RAM PyTorch keeps
+        cached after it (~13 GB under MMGP: release_pinned_memory)."""
         if self._runner is not None:
+            held = self._runner.holds_gpu() if hasattr(self._runner, "holds_gpu") else True
             self._runner.release_gpu()
+            if held and not self.is_busy():
+                from core.common.gpu_utils import release_pinned_memory
+                release_pinned_memory()
+        if not self.is_busy():           # LightVAE's decoder (vae_decode.py), loaded by a run
+            from studio.stages.inpainting_v2 import vae_decode
+            vae_decode.release_light()
 
     def release_gpu(self) -> None:
         """gpu_jobs: another stage is starting."""

@@ -71,6 +71,13 @@ def find(it, pred):
         r = find(c, pred)
         if r is not None: return r
 def click_in(item):
+    # scrolled into view first: in this small window Render sat a pixel under its panel's edge (2026-12-24)
+    p = item.parentItem()
+    while p is not None:
+        if p.property("contentHeight") is not None and p.property("contentY") is not None and p.property("contentHeight") > p.height():
+            y = item.mapToItem(p.property("contentItem"), QPointF(0, 0)).y()
+            p.setProperty("contentY", max(0.0, min(y - (p.height() - item.height()) / 2, p.property("contentHeight") - p.height()))); pump(0.2)
+        p = p.parentItem()
     QTest.mouseMove(win, QPoint(5, 5)); pump(0.1)
     c = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
     QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, QPoint(int(c.x()), int(c.y())))

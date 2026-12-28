@@ -72,19 +72,38 @@ HELP: Dict[str, str] = {
         "seven, the most on pans, in about 2.6x less time; it runs its own 6 steps and blanks the strip "
         "itself, so Steps and Pre-fill are ROSE's only. Needs MiniMax-Remover in Settings > Studio > Models "
         "(2.6 GB); its weights are for non-commercial use only (CC-BY-NC-4.0). ROSE: the inpainter Edge Fill "
-        "began with (set up in the Depth Map Editor's Erase)."),
+        "began with (set up in the Depth Map Editor's Erase). Inpainting V2: StereoCrafter2's own inpainter, "
+        "run as on its page (its own Steps, 4 by default, with the Fewer-Steps LoRA, else 15) and shown a wider piece of the frame "
+        "than the other two; the slowest of the three and the most RAM (about 13 GB while it runs). Needs "
+        "Inpainting V2's models, from its page."),
     "mmr_steps": (
         "MiniMax-Remover's denoising steps per window. 6 (the default) scored a little better than 12 on the "
         "eight test shots and takes about 60% of 12's time; 12 is the authors' own example."),
+    "mmr_light_lite": (
+        "MiniMax-Remover turns each window into frames with LightVAE Pro when it's in Settings > Studio > Models: "
+        "about 2.5x faster than Wan's own decoder, with the same picture. This box uses its Lite decoder instead: "
+        "faster still (a window's decode 2 s instead of 8), but LOWER QUALITY -- the fill comes out softer, its "
+        "texture and grain smeared. The decode is about a quarter of a window's time with Pro, so Lite saves "
+        "little; keep it off unless speed matters more than the look."),
+    "v2_steps": (
+        "Inpainting V2's denoising steps per window, 1 to 6. 4 (the default) is what Inpainting V2 runs on its own "
+        "page with the Fewer-Steps LoRA; fewer is quicker but may come out softer; more takes longer and may add a "
+        "little detail. Without the Fewer-Steps LoRA in the models folder V2 runs 15 "
+        "steps whatever is set here."),
     "steps": (
         "ROSE's denoising steps per window. 6 matched 50 when tested; fewer is faster but loses fine detail "
         "(3-4 softened a wall's ridges)."),
     "size": (
-        "The resolution ROSE works the edge at. 560: the fill keeps more texture (ridges, grain) and is quicker. "
-        "784: lines running into the edge (a roof, a railing) carry on straighter, but texture softens "
-        "and it takes about twice as long. Native: the clip's own size, in overlapping tiles near ROSE's own "
-        "size -- the sharpest and closest to the real picture (ridges, rivets, lines all kept), about 2.5x "
-        "560's time; its colour is matched to the picture beside the strip (784's too)."),
+        "The resolution the Inpainter works the edge at. 560 and 784 shrink the frame to that height; Native keeps "
+        "the clip's own size and works it in overlapping tiles 560 rows tall, one after another (two on a 1038-tall "
+        "clip). On a 1038-tall clip, each pass (width x height) for ROSE and MiniMax-Remover is 272x560 at 560, "
+        "384x784 at 784 and 512x560 a tile at Native; Inpainting V2, which sees a wider piece of the frame, works "
+        "560x560, 784x784 and 1040x560 a tile. "
+        "Tested with ROSE: 560 keeps more texture (ridges, grain) and is quickest; 784 carries lines running into "
+        "the edge (a roof, a railing) on straighter but softer, about twice 560's time; Native is the sharpest and "
+        "closest to the real picture, about 2.5x 560's time. 784 and Native have their colour matched to the picture "
+        "beside the strip. Memory: a smaller pass needs less graphics memory, and 560's is about half the others'. "
+        "Inpainting V2's model takes about 13 GB of RAM at every Resolution, so a lower one doesn't change that."),
     "prefill": (
         "What ROSE starts from in the strip -- it sees under its mask, so what is there steers its fill. "
         "Blur: a wide blur of the picture beside the strip, so ROSE invents what's there. Stretched: the "
@@ -98,25 +117,31 @@ HELP: Dict[str, str] = {
         "(and filled). Tick this to look at the right eye's right edge too, for a clip whose strip really "
         "is on that side. The strips are measured again when you change it."),
     "detail": (
-        "Sharpens the Inpainter's fill to the picture's own fine detail. It works the edge smaller than the frame, "
-        "so its fill comes back softer; the strength is measured per clip where it repainted real picture "
+        "Sharpens the Inpainter's fill to the picture's own fine detail. At 560 and 784 it works the edge smaller "
+        "than the frame, so its fill comes back softer; the strength is measured per clip where it repainted real picture "
         "(the band just past the strip) and is only used when the fill really is softer."),
     "copy_with": (
         "What finds the real picture in other frames. AllTracker (the default) follows every pixel of the "
         "frames that show the strip's picture into the strip: tested on eight pans with the edge hidden, it "
         "came out sharper on seven and flickered less, and is a little quicker -- but it needs about 6 GB of "
-        "graphics memory. SEA-RAFT borrows the motion beside the strip; 1 GB. Each downloads in Settings > "
-        "Studio > Models; when the one picked isn't there the other is used."),
+        "graphics memory. SEA-RAFT borrows the motion beside the strip; 1 GB. Both come with "
+        "Studio."),
     "depth_aware": (
         "Leaves what is nearer than the background alone: a person or object passing over the frame's edge is "
         "real picture there (Splatting moved it over the edge), so the fill, its fade and the copies from other "
         "frames stop at it instead of painting over it. Depth is measured from the merged left and right eyes "
         "beside the strip; it adds a few seconds a clip."),
+    "depth_soften": (
+        "Depth Aware's Edge Blur: how many px the fill fades in over beside what is near, so where a subject "
+        "crosses the strip the fill meets it softly instead of at a hard cut-out edge, and a cut-out that falls "
+        "a little short of the subject still keeps all of it. The fade is on the background's side: the subject "
+        "itself is never filled over. 0: a hard edge, as before; 4 (the default) a little; higher keeps more of "
+        "the picture around the subject. Right-click to type a value or reset it."),
     "copy_frames": (
-        "Before ROSE paints, copies the real picture into the strip from the frames where a pan or a move "
-        "shows it -- signs, text and edges come back as they were, not invented -- and ROSE fills only what "
-        "no frame shows. A still shot shows nothing new: Edge Fill sees that in a few seconds and leaves "
-        "the strip to ROSE. Needs AllTracker (66 MB) or SEA-RAFT (79 MB) from Settings > Studio > Models -- "
+        "Before the Inpainter paints, copies the real picture into the strip from the frames where a pan or a "
+        "move shows it -- signs, text and edges come back as they were, not invented -- and the Inpainter fills "
+        "only what no frame shows. A still shot shows nothing new: Edge Fill sees that in a few seconds and leaves "
+        "the strip to the Inpainter. AllTracker or SEA-RAFT finds it (both come with Studio) -- "
         "Copy With picks which; about 0.5 s a frame."),
     "fill": (
         "Refills the strip at the edge of each ticked clip with the Inpainter. Each clip's files are written again in "
@@ -133,7 +158,14 @@ def _positive_int(text: str) -> int:
     return n
 
 
-_NUMERIC = {"steps": _positive_int}
+def _v2_steps(text: str) -> int:
+    n = int(float(text))
+    if not S.V2_STEPS_RANGE[0] <= n <= S.V2_STEPS_RANGE[1]:
+        raise ValueError(f"{n} is outside {S.V2_STEPS_RANGE[0]}-{S.V2_STEPS_RANGE[1]}")
+    return n
+
+
+_NUMERIC = {"steps": _positive_int, "v2_steps": _v2_steps}
 
 
 class EdgeFillController(QObject):
@@ -145,7 +177,7 @@ class EdgeFillController(QObject):
     toast = Signal(str, str, str)
     message = Signal(str, str, str)
     fieldRejected = Signal(str)
-    #: the folder's clips: {"folder", "masks", "clips": [...], "rose", "minimax"} or {"error"}
+    #: the folder's clips: {"folder", "masks", "clips": [...], "rose", "minimax", "v2"} or {"error"}
     scanned = Signal("QVariantMap")
     #: one clip's strip, measured for the grid: {name, px, eyeWidth, frame, eye, edge, thumb, part}
     measured = Signal("QVariantMap")
@@ -174,7 +206,13 @@ class EdgeFillController(QObject):
         # the page's settings, and the clips' sidecars (user, 2026-11-07): a clip with one is filled with it
         self._global: Dict[str, Any] = dict(stored)
         self._own: Dict[str, Dict[str, Any]] = {}
+        self._lines: Dict[str, Dict[str, Any]] = {}     # Draw Fill Line's, by clip (edge_fill.LINES)
         self._own_folder = ""
+        # on a Resolve marker colour (marker_mode, 2026-12-05): each clip's merged folder, and each folder's clips
+        # in the grid -- their sidecars and lines are read from and written back to their own folder
+        self._clip_folder: Dict[str, str] = {}
+        self._folder_clips: Dict[str, set] = {}
+        self._marker_plan: Dict[str, Dict[str, str]] = {}   # merged folder -> {"masks", "depth", "chapter"}
         self._map.valueChanged.connect(self._on_value_changed)
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -220,6 +258,12 @@ class EdgeFillController(QObject):
             # project_memory restores the folders without a signal: the page looks again
             shell.projectChanged.connect(lambda: QTimer.singleShot(0, self.foldersChanged.emit))
             self.refreshChapters()
+        from studio import marker_mode
+        marker_mode.attach(self, "merging")      # Resolve marker colours (2026-12-05): Merging's chapter folders
+
+    def rescan(self) -> None:
+        """marker_mode: a colour picked, left or imported again -- the page looks again."""
+        self.foldersChanged.emit()
 
     # ---- settings ------------------------------------------------------------------
 
@@ -265,16 +309,119 @@ class EdgeFillController(QObject):
     # button that saves whatever settings are currently displayed") ---------------------------------------------
 
     sidecarClips = Property("QVariantList", lambda self: sorted(self._own), notify=ownChanged)
+    # Draw Fill Line (user, 2026-12-03; core/removal/edge_fill.LINES): the clips with a line drawn
+    linedClips = Property("QVariantList", lambda self: sorted(self._lines), notify=ownChanged)
+
+    @Slot(str, result="QVariant")
+    def lineOf(self, name: str):
+        """Clip `name`'s drawn line ({"eye", "edge", "points"}), or {} when it has none."""
+        return dict(self._lines.get(str(name or ""), {}))
+
+    @Slot(str, str, result=int)
+    def eyeWidthOf(self, path: str, part: str) -> int:
+        """The width in pixels of the eye `path` shows (`part` "left" / "right": half of an SBS), from its
+        header -- Draw Fill Line's cut in pixels (user, 2026-12-12: "add a pixel amount too so i know how
+        many pixels wide i'm cutting it"). 0 when it can't tell."""
+        import subprocess
+        try:
+            out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                  "stream=width", "-of", "csv=p=0", str(path or "")],
+                                 capture_output=True, text=True, timeout=10,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            w = int(out.strip().splitlines()[0])
+        except Exception:
+            return 0
+        return w // 2 if part in ("left", "right") else w
+
+    @Slot(str, str, str, "QVariantList")
+    def setLine(self, name: str, eye: str, edge: str, points) -> None:
+        """Keep the line drawn on clip `name`'s `eye` (`points`: [x, y] fractions of the eye): its fill reaches
+        from `edge` to it, in place of the splat mask's strip."""
+        from core.removal import edge_fill
+        name = str(name or "")
+        line = edge_fill.clean_line({"eye": eye, "edge": edge,
+                                     "points": [list(p) for p in (points or [])]})
+        if not name or line is None or self._busy:
+            if line is None:
+                self.toast.emit("warning", "Line not saved", "Put at least one point.")
+            return
+        if not self._keep_lines({**self._lines, name: line}):
+            return
+        self.toast.emit("success", "Fill line saved",
+                        f"{name}: the fill reaches from the {eye} eye's {edge} edge to the line "
+                        f"({len(line['points'])} points), not the splat mask's strip.")
+        self.scan()                          # a clip without a splat can be ticked now
+
+    @Slot(str)
+    def clearLine(self, name: str) -> None:
+        """Clip `name` back on its splat mask's strip: its line forgotten."""
+        name = str(name or "")
+        if name in self._lines and not self._busy:
+            lines = dict(self._lines)
+            lines.pop(name)
+            if self._keep_lines(lines):
+                self.scan()
+
+    def _keep_lines(self, lines) -> bool:
+        from core.removal import edge_fill
+        if self._clip_folder:                  # a marker colour: each folder its own clips' lines
+            try:
+                for folder, names in self._folder_clips.items():
+                    kept = {n: v for n, v in edge_fill.load_lines(folder).items() if n not in names}
+                    kept.update({n: v for n, v in lines.items() if n in names})
+                    edge_fill.save_lines(folder, kept)
+            except OSError as e:
+                self.toast.emit("warning", "Line not saved", f"Couldn't write to {folder}: {e}")
+                return False
+            self._lines = dict(lines)
+            self.ownChanged.emit()
+            return True
+        folder = self._own_folder
+        if not folder or not os.path.isdir(folder):
+            self.toast.emit("warning", "Line not saved", "Look at a folder of merged clips first.")
+            return False
+        try:
+            edge_fill.save_lines(folder, lines)
+        except OSError as e:
+            self.toast.emit("warning", "Line not saved", f"Couldn't write to {folder}: {e}")
+            return False
+        self._lines = lines
+        self.ownChanged.emit()
+        return True
+
+    def _load_own_many(self, pairs) -> None:
+        """A marker colour's grid (2026-12-05): each clip's sidecar and line from its own merged folder."""
+        from core.removal import edge_fill
+        self._own_folder = ""
+        self._clip_folder = {str(n): os.path.abspath(f) for f, n in pairs or []}
+        self._folder_clips = {}
+        for n, f in self._clip_folder.items():
+            self._folder_clips.setdefault(f, set()).add(n)
+        self._own, self._lines = {}, {}
+        for f, names in self._folder_clips.items():
+            self._own.update({n: v for n, v in S.load_clip_settings(f).items() if n in names})
+            self._lines.update({n: v for n, v in edge_fill.load_lines(f).items() if n in names})
+        self.ownChanged.emit()
 
     def _load_own(self, folder: str) -> None:
         folder = os.path.abspath(folder) if folder else ""
-        if os.path.normcase(folder) == os.path.normcase(self._own_folder):
+        if not self._clip_folder and os.path.normcase(folder) == os.path.normcase(self._own_folder):
             return
+        self._clip_folder, self._folder_clips = {}, {}
         self._own_folder = folder
         self._own = S.load_clip_settings(folder) if folder else {}
+        from core.removal import edge_fill
+        self._lines = edge_fill.load_lines(folder) if folder else {}
         self.ownChanged.emit()
 
     def _save_sidecars(self) -> bool:
+        if self._clip_folder:                  # a marker colour: each folder its own clips' sidecars
+            ok = True
+            for folder, names in self._folder_clips.items():
+                kept = {n: v for n, v in S.load_clip_settings(folder).items() if n not in names}
+                kept.update({n: v for n, v in self._own.items() if n in names})
+                ok = S.save_clip_settings(folder, kept) and ok
+            return ok
         if not self._own_folder or not os.path.isdir(self._own_folder):
             return False
         return S.save_clip_settings(self._own_folder, self._own)
@@ -400,12 +547,16 @@ class EdgeFillController(QObject):
     @Slot()
     def refreshChapters(self) -> None:
         """The project's chapters (a project switch too: its folders may have been restored)."""
-        self._chapters = self._shell.listChapters()
+        from studio import marker_mode
+        self._chapters = marker_mode.stage_entries(self._shell)      # Resolve's marker colours first (2026-12-05)
         saved = self._shell.stageChapter("edgefill")
         nums = {c["num"] for c in self._chapters}
         self._chapter_num = saved.get("num", -1) if saved.get("num") in nums else -1
         self._chapter_expected = self._chapter_paths(self._chapter_num) if self._chapter_num >= 0 else {}
         self.chapterChanged.emit()
+
+    #: the folders a chapter fills (marker_mode reads Merging's chapter folders through it)
+    _CHAPTER_FIELDS = (("output", "merged_folder"), ("mask", "mask_folder"))
 
     @Slot(int)
     def pickChapter(self, num: int) -> None:
@@ -418,6 +569,9 @@ class EdgeFillController(QObject):
             if not self._restoring:
                 self.toast.emit("info", "Edge Fill is busy", "The chapter is picked once its fill ends.")
             self.chapterChanged.emit()          # the dropdown back on the chapter in use
+            return
+        from studio import marker_mode
+        if marker_mode.pick(self, "edgefill", num):      # a Resolve marker colour (2026-12-05)
             return
         if num < 0:
             self._chapter_num = -1
@@ -500,6 +654,27 @@ class EdgeFillController(QObject):
 
     # ---- the grid: the folder's clips and their strips ---------------------------------------
 
+    def _marker_folders(self):
+        """On a Resolve marker colour: [(merged, masks, depth, chapter name, stems)], one per chapter with marked
+        clips (Merging's chapter folders; Depth Aware's maps: Splatting's chapter Depth folder); a colour found by
+        name (no project chapters): the page's own folders. None off a colour. `stems`: {stem: Resolve's clip record}
+        -- its "path" is where Resolve has the clip, the fallback when the chapter's Merged folder hasn't it."""
+        from studio import marker_mode
+        if marker_mode.marker_of(self) is None:
+            return None
+        out = []
+        for g in marker_mode.groups(self, "merging") or []:
+            v = g.get("values") or {}
+            merged = str(v.get("merged_folder") or self._map.value("merged_folder") or "").strip()
+            masks = str(v.get("mask_folder") or self._map.value("mask_folder") or "").strip()
+            depth = ""
+            if g.get("key", -1) >= 0:
+                depth = (self._shell.stagePaths("splatting", g["key"], g.get("name", "")) or {}).get("depth") or ""
+            out.append((os.path.abspath(merged) if merged else "", os.path.abspath(masks) if masks else "",
+                        os.path.abspath(depth) if depth else self.depth_folder(), str(g.get("name") or ""),
+                        dict(g.get("stems") or {})))
+        return out
+
     @Slot()
     def scan(self) -> None:
         """The merged folder's clips, each with its splat mask looked up -> scanned; then each
@@ -520,37 +695,90 @@ class EdgeFillController(QObject):
         self._scanning = True
         self.stateChanged.emit()
         both = bool(self._values().get("both_edges", False))     # the right eye's right edge too
+        marked = self._marker_folders()
+        from studio import marker_mode
+        num = marker_mode.marker_of(self)
+
+        def look_marked():
+            """A marker colour's look: the marked clips of every chapter, each tile with its chapter and folder."""
+            from core.removal import edge_fill, minimax_env, rose_env, v2_env
+            from core.resolve.markers import clip_stem
+            from studio.marker_sets import color_of
+            clips, measure, seen, plan = [], [], set(), {}
+
+            def look_in(merged_, masks_, depth_, chapter, stems) -> set:
+                """The marked clips in `merged_` as tiles; the stems found there."""
+                found = set()
+                if not merged_ or not os.path.isdir(merged_):
+                    return found
+                edge_fill.sweep(merged_)
+                lines = edge_fill.load_lines(merged_)
+                key = os.path.abspath(merged_)
+                plan.setdefault(key, {"masks": masks_, "depth": depth_, "chapter": chapter})
+                for g in edge_fill.find_groups(merged_):
+                    st = clip_stem(g.stem)
+                    if st not in stems:
+                        continue
+                    found.add(st)
+                    if g.name in seen:
+                        continue
+                    seen.add(g.name)
+                    c, m = self._tile(g, masks_, lines)
+                    clips.append({**c, "chapter": chapter, "folder": key.replace("\\", "/"),
+                                  "masksFolder": masks_.replace("\\", "/")})
+                    if m is not None:
+                        measure.append(m)
+                return found
+
+            for merged_, masks_, depth_, chapter, stems in marked:
+                missing = set(stems) - look_in(merged_, masks_, depth_, chapter, stems)
+                # a marked clip not in its chapter's Merged folder: the folder Resolve has it in (user, 2026-12-09:
+                # Yellow's two Chapter 7 clips sat in Merged/New folder, and Edge Fill listed none)
+                where: Dict[str, set] = {}
+                for st in missing:
+                    rec = stems.get(st) if isinstance(stems, dict) else None
+                    path = str((rec or {}).get("path") or "") if isinstance(rec, dict) else ""
+                    folder = os.path.abspath(os.path.dirname(path)) if path else ""
+                    if folder and os.path.isdir(folder) and (not merged_ or os.path.normcase(folder)
+                                                             != os.path.normcase(os.path.abspath(merged_))):
+                        where.setdefault(folder, set()).add(st)
+                for folder, sub in sorted(where.items()):
+                    look_in(folder, masks_, depth_, chapter, sub)
+            self._marker_plan = plan
+            color = color_of(num)
+            info = {"folder": f"markers:{num}", "masks": "", "marker": color, "clips": clips,
+                    "chapters": len({c["folder"] for c in clips}),
+                    "rose": rose_env.ready(), "minimax": minimax_env.available(), "v2": v2_env.available()}
+            if not clips:
+                info = {"error": f"None of the {color} markers' clips are merged clips in their chapters' Merged "
+                                 "folders yet (Edge Fill works on merged clips: merge them first)."}
+            return info, measure
 
         def run():
-            from core.removal import edge_fill, minimax_env, rose_env
+            from core.removal import edge_fill, minimax_env, rose_env, v2_env
             measure = []
             try:
-                if merged and os.path.isdir(merged):
+                if marked is not None:
+                    info, measure = look_marked()
+                elif merged and os.path.isdir(merged):
                     edge_fill.sweep(merged)          # a quit mid-fill's work folder
-                if not merged:
+                if marked is not None:
+                    pass
+                elif not merged:
                     info = {"error": "Pick the folder of merged clips (Merged Folder)."}
                 elif not os.path.isdir(merged):
                     info = {"error": f"The merged folder isn't there:\n{merged}"}
                 else:
                     clips = []
+                    lines = edge_fill.load_lines(merged)
                     for g in edge_fill.find_groups(merged):
-                        mask = edge_fill.find_mask(g, masks) if masks else None
-                        if g.kind == "half_sbs" and not ({"L", "R"} & set(g.files)):
-                            state, note = "no", "Half SBS: fill its _L / _R files instead"
-                        elif mask is None:
-                            state, note = "no", "no splat mask in the Mask folder"
-                        elif edge_fill.done(g):
-                            state, note = "done", "already filled"
-                        else:
-                            state, note = "ready", os.path.basename(mask)
-                        if mask is not None and state != "no":
-                            measure.append((g, mask))
-                        clips.append({"name": g.name, "files": sorted(os.path.basename(p) for p in g.files.values()),
-                                      "state": state, "note": note, **self._thumb(g, "R"),
-                                      # its hi-res splat, for "Open Hi-Res Splat in Explorer" (user, 2026-10-18)
-                                      "mask": mask.replace("\\", "/") if mask else ""})
+                        c, m = self._tile(g, masks, lines)
+                        clips.append(c)
+                        if m is not None:
+                            measure.append(m)
                     info = {"folder": merged.replace("\\", "/"), "masks": masks.replace("\\", "/"), "clips": clips,
-                            "rose": rose_env.ready(), "minimax": minimax_env.available()}
+                            "rose": rose_env.ready(), "minimax": minimax_env.available(),
+                            "v2": v2_env.available()}
                     if not clips:
                         info = {"error": f"No merged clips (Full SBS or _L / _R) in:\n{merged}"}
             except Exception as e:
@@ -589,6 +817,26 @@ class EdgeFillController(QObject):
                     self._sigMeasured.emit({"gen": gen, "name": g.name, "px": -1, "frames": self._frames(g)})
         threading.Thread(target=run, name="fill-edges-scan", daemon=True).start()
 
+    def _tile(self, g, masks, lines):
+        """One merged clip's grid entry, and (g, mask) when its strip is to be measured (else None)."""
+        from core.removal import edge_fill
+        mask = edge_fill.find_mask(g, masks) if masks else None
+        if g.kind == "half_sbs" and not ({"L", "R"} & set(g.files)):
+            state, note = "no", "Half SBS: fill its _L / _R files instead"
+        elif mask is None and g.name not in lines:
+            state, note = "no", "no splat mask in the Mask folder (draw a fill line to fill it)"
+        elif edge_fill.done(g):
+            state, note = "done", "already filled"
+        else:
+            state, note = "ready", os.path.basename(mask) if mask else "drawn line, no splat"
+        clip = {"name": g.name, "files": sorted(os.path.basename(p) for p in g.files.values()),
+                "state": state, "note": note, **self._thumb(g, "R"),
+                # a clip without a splat isn't measured: its frame count for Draw Fill Line
+                **({"frames": self._frames(g)} if mask is None else {}),
+                # its hi-res splat, for "Open Hi-Res Splat in Explorer" (user, 2026-10-18)
+                "mask": mask.replace("\\", "/") if mask else ""}
+        return clip, ((g, mask) if mask is not None and state != "no" else None)
+
     @staticmethod
     def _frames(g) -> int:
         """The clip's frame count, from its file's header (no decode), for the tile's line (user,
@@ -624,7 +872,10 @@ class EdgeFillController(QObject):
             return                           # an older look's, finished after a newer one began
         self._scan = info if "error" not in info and "waiting" not in info else None
         if self._scan is not None:
-            self._load_own(str(info.get("folder") or ""))
+            if info.get("marker"):
+                self._load_own_many([(c["folder"], c["name"]) for c in info.get("clips") or []])
+            else:
+                self._load_own(str(info.get("folder") or ""))
         self._scanning = False
         self.stateChanged.emit()
         self.scanned.emit(info)
@@ -653,6 +904,24 @@ class EdgeFillController(QObject):
         """Fill the edges of the last scan's clips called `names`, one after another."""
         if self._scan is None or project_memory.refuse_start(self):
             return
+        if self._scan.get("marker"):
+            # a marker colour: each clip in its own chapter's folders, chapter by chapter in the grid's order
+            where = {c["name"]: c for c in self._scan.get("clips") or []}
+            plan = []
+            for n in [str(n) for n in (names or [])]:
+                c = where.get(n)
+                if c is None:
+                    continue
+                folder = os.path.abspath(c["folder"])
+                p = self._marker_plan.get(folder) or {}
+                entry = next((e for e in plan if e[0] == folder), None)
+                if entry is None:
+                    entry = (folder, os.path.abspath(c["masksFolder"]) if c.get("masksFolder") else "",
+                             p.get("depth") or self.depth_folder(), [], p.get("chapter", ""))
+                    plan.append(entry)
+                entry[3].append(n)
+            self._run([n for e in plan for n in e[3]], "", "", plan=plan)
+            return
         # the folders the grid was looked at in, not the fields as typed since (sweep 2026-10-14)
         merged = os.path.abspath(self._scan["folder"])
         masks = os.path.abspath(self._scan["masks"]) if self._scan.get("masks") else ""
@@ -662,7 +931,7 @@ class EdgeFillController(QObject):
     def fillClip(self, path, merged, masks) -> None:
         """Merging's Upcoming Jobs right-click (user, 2026-10-14): fill the edges of the merged
         clip made from inpainted clip `path`, in `merged` with its splat in `masks`, now."""
-        from core.removal import edge_fill, minimax_env, rose_env
+        from core.removal import edge_fill, minimax_env, rose_env, v2_env
         if self._busy:
             self.toast.emit("warning", "Edge Fill is busy", "Wait for its job to finish, then try again.")
             return
@@ -690,6 +959,10 @@ class EdgeFillController(QObject):
             if not minimax_env.available():
                 self.toast.emit("warning", "MiniMax-Remover isn't downloaded", minimax_env.missing_message())
                 return
+        elif o["inpainter"] == v2_env.LABEL:
+            if not v2_env.available():
+                self.toast.emit("warning", "Inpainting V2 isn't downloaded", v2_env.missing_message())
+                return
         elif not rose_env.ready():
             self.toast.emit("warning", "ROSE isn't set up", "Depth Map Editor > Erase > Set Up ROSE first.")
             return
@@ -699,8 +972,9 @@ class EdgeFillController(QObject):
             return
         self._run([g.name], merged, masks)
 
-    def _run(self, names, merged, masks) -> None:
-        """Fill the edges of `merged`'s clips called `names`, one after another."""
+    def _run(self, names, merged, masks, plan=None) -> None:
+        """Fill the edges of `merged`'s clips called `names`, one after another. `plan` (a marker colour):
+        [(merged, masks, depth folder, names, chapter)] in place of the one folder, run in that order."""
         if not names or self._busy:
             return
         jobs = getattr(self, "jobs", None)
@@ -708,10 +982,18 @@ class EdgeFillController(QObject):
             return                               # refused: the grid's measuring goes on
         self._look.set()
         depth_folder = self.depth_folder()
+        if plan is None:
+            plan = [(merged, masks, depth_folder, list(names), "")]
         # each clip's settings: its sidecar, else the page's (user, 2026-11-07), taken now
         shared = S.fill_options(self._global)
         per_clip = {n: self._clip_options(n) for n in names}
         owned = {n for n in names if n in self._own}
+        odd = S.sidecar_method_warning(shared, per_clip, owned)    # sidecars win; say so (user, 2026-12-09)
+        if odd:
+            logger.info(f"Edge Fill: {odd}")
+            self.toast.emit("warning", "A sidecar's method, not the page's", odd)
+        # a drawn line stands in for the splat with any method (Fill, Black Bar, Zoom)
+        lines = {n: self._lines[n] for n in names if n in self._lines}
         # an H.264 / H.265 clip is written again with Merging's encoder settings (app.py sets .merging)
         merging = getattr(self, "merging", None)
         enc = merging._values() if merging is not None else {}
@@ -758,7 +1040,7 @@ class EdgeFillController(QObject):
                     bar["open"] = False
 
             def phase_of(frac, text):
-                if text.startswith(("ROSE", "MiniMax")):
+                if text.startswith(("ROSE", "MiniMax", "Inpainting V2")):
                     return "rose"
                 if text.startswith("Copy From Other Frames"):
                     return "copy"
@@ -793,19 +1075,32 @@ class EdgeFillController(QObject):
             try:
                 from studio.gpu_jobs import wait_for_gpu
                 wait_for_gpu(self)
-                groups = {g.name: g for g in edge_fill.find_groups(merged)}
+                groups, where = {}, {}
+                for merged_, masks_, depth_, names_, chapter_ in plan:
+                    found = {g.name: g for g in edge_fill.find_groups(merged_)}
+                    for n in names_:
+                        if n in found:
+                            groups[n] = found[n]
+                        where[n] = (masks_, depth_, chapter_)
+                chapter_now = None
                 for k, name in enumerate(names):
                     if self._stop.is_set():
                         break
                     g = groups.get(name)
-                    mask = edge_fill.find_mask(g, masks) if g is not None else None
-                    if g is None or mask is None:
+                    masks_n, depth_n, chapter = where.get(name, (masks, depth_folder, ""))
+                    if chapter and chapter != chapter_now:
+                        chapter_now = chapter
+                        logger.info(f"--- {chapter} ---")
+                    mask = edge_fill.find_mask(g, masks_n) if g is not None else None
+                    line = lines.get(name)
+                    if g is None or (mask is None and not line):
                         result["skipped"].append(f"{name}: its files or splat mask are gone")
                         continue
                     self._count = f"{k + 1} / {len(names)}"
                     o = per_clip[name]
                     logger.info(f"[{k + 1}/{len(names)}] {name}"
-                                + (f" -- its sidecar: {S.describe(o)}" if name in owned else ""))
+                                + (f" -- its sidecar: {S.describe(o)}" if name in owned else "")
+                                + (" -- its drawn line" if line else ""))
                     started = time.monotonic()
                     bar["phase"] = None
 
@@ -823,14 +1118,16 @@ class EdgeFillController(QObject):
                     try:
                         if o["method"] != "Fill":
                             r = edge_fill.cover(g, mask, progress, self._stop, method=o["method"], settings=enc,
-                                                both_edges=o["both_edges"], zoom_mode=o["zoom_mode"])
+                                                both_edges=o["both_edges"], zoom_mode=o["zoom_mode"], line=line)
                         else:
                             r = edge_fill.fill(g, mask, progress, self._stop, steps=o["steps"], grain=o["grain"],
                                                settings=enc, rose_height=o["height"], detail=o["detail"],
                                                both_edges=o["both_edges"], prefill=o["prefill"],
                                                copy_frames=o["copy_frames"], copier=o["copier"],
-                                               depth_aware=o["depth_aware"], depth_folder=depth_folder,
-                                               inpainter=o["inpainter"])
+                                               depth_aware=o["depth_aware"], depth_folder=depth_n,
+                                               depth_soften=o["depth_soften"],
+                                               inpainter=o["inpainter"], line=line,
+                                               light_lite=o.get("light_lite", False))
                     except Stopped:
                         end_bar()
                         logger.info(f"  Stopped: {name} is as it was.")

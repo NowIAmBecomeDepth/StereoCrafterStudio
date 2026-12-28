@@ -25,6 +25,13 @@ Item {
     property string note: dc && dc.presetNote !== undefined ? dc.presetNote : ""
     // no columns at all: where to make some (user, 2026-10-11: nothing is built in)
     property string emptyText: "No sizes yet. Tick some in Settings > DepthCrafter > Custom Resolution Presets."
+    // the button's words with no size picked (Auto Convert: "DepthCrafter's own", 2026-11-16)
+    property string idleText: "Select preset…"
+    // the set value in words when it isn't one of the presets ("" = idleText)
+    property string valueText: ""
+    // a first row in the menu that sets no size ("" = none): Auto Convert's "the page's own setting"
+    property string clearText: ""
+    property var clear: null
     // Splatting keeps its sizes as text: compare as numbers
     readonly property int curW: st ? Number(st[widthKey]) : 0
     readonly property int curH: st ? Number(st[heightKey]) : 0
@@ -43,47 +50,72 @@ Item {
     AccentButton {
         id: button
         kind: "outline"
-        text: root.current.length ? root.current : "Select preset…"
+        text: root.current.length ? root.current : root.valueText.length ? root.valueText : root.idleText
         onClicked: pop.opened ? pop.close() : pop.open()
     }
 
     Popup {
         id: pop
         y: button.height + 4
+        // clear glass at 95% frost under Liquid Glass (user, 2026-12-03); the window's picture only while open
+        // counted while shown, and let go if destroyed while shown (user, 2026-12-06): a tip whose owner went
+        // while it showed (a row rebuilt on a clip load) kept the count up for good -- the window's glass picture
+        // stayed on, and its layer cut the whole Glasses-Free 3D picture out until a restart
+        property bool tipCounted: false
+        onVisibleChanged: if (visible !== tipCounted) { tipCounted = visible; Theme.tipsShowing = Math.max(0, Theme.tipsShowing + (visible ? 1 : -1))
+                                                        Theme.menusOpen = Math.max(0, Theme.menusOpen + (visible ? 1 : -1)) }
+        Component.onDestruction: if (tipCounted) { Theme.tipsShowing = Math.max(0, Theme.tipsShowing - 1); Theme.menusOpen = Math.max(0, Theme.menusOpen - 1) }
         padding: 12
         margins: 8              // kept inside the window (2026-10-11)
         transformOrigin: Popup.Top
-        enter: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(140) }
-                NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: Theme.dur(240); easing.type: Easing.OutCubic }
-            }
-        }
-        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(100) } }
+        enter: PopIn {}
+        exit: PopOut {}
         background: Rectangle {
-            PopupGrain { radius: 10 }   // the window's film grain
-            radius: 10
-            color: Theme.field
-            border.width: 1
+            PopupGrain { radius: 10; visible: !presetGlass.visible }   // the window's film grain
+            radius: presetGlass.visible ? 18 : 10
+            color: presetGlass.visible ? "transparent" : Theme.field
+            border.width: presetGlass.visible ? 0 : 1
             border.color: Theme.borderStrong
-            layer.enabled: true
+            LiquidGlass { id: presetGlass; objectName: "presetGlass"; z: -1; variant: "clear"; useWindow: true
+                          frostSet: 0.95; radius: parent.radius; margin: 10; hoverable: false; inkGuard: 0 }
+            layer.enabled: !presetGlass.visible
             layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.9; shadowOpacity: Theme.isDark ? 0.55 : 0.2; shadowVerticalOffset: 6 }
         }
         contentItem: Column {
           spacing: 8
+          Rectangle {
+            id: clearRow
+            objectName: "presetClear"
+            visible: root.clearText.length > 0
+            readonly property bool isCurrent: root.current.length === 0 && root.valueText.length === 0
+            width: clearLabel.implicitWidth + 16; height: 28; radius: 6
+            color: isCurrent ? Theme.alpha(Theme.accent, 0.2) : (clearHover.hovered ? Theme.hover : "transparent")
+            Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
+            Text {
+                id: clearLabel
+                x: 8
+                anchors.verticalCenter: parent.verticalCenter
+                text: Tr.t(root.clearText)
+                color: clearRow.isCurrent ? Theme.accentInk : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                font.family: Theme.bodyFont
+                font.pixelSize: Theme.bodySize
+            }
+            HoverHandler { id: clearHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: { if (root.clear) root.clear(); pop.close() } }
+          }
           Text {
             objectName: "presetEmpty"
             visible: root.presets.length === 0
-            text: root.emptyText
-            color: Theme.fgMuted
+            text: Tr.t(root.emptyText)
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize + 1
           }
           Text {
             objectName: "presetNote"
             visible: root.note.length > 0
-            text: root.note
-            color: Theme.fgMuted
+            text: Tr.t(root.note)
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize + 1
           }
@@ -101,11 +133,11 @@ Item {
                         id: widest
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.bodySize
-                        text: catCol.labels.reduce((a, b) => b.length > a.length ? b : a, "")
+                        text: Tr.t(catCol.labels.reduce((a, b) => b.length > a.length ? b : a, ""))
                     }
                     Text {
-                        text: Theme.headingText(modelData.category)
-                        color: Theme.fgMuted
+                        text: Tr.t(Theme.headingText(modelData.category))
+                        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.headingFont
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
@@ -123,6 +155,7 @@ Item {
                         interactive: catCol.scrolls
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.vertical: SlimScrollBar { policy: catCol.scrolls ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                        FastWheel { view: sizes }
                         // opened: the current size in view, else the top
                         Connections {
                             target: pop
@@ -143,8 +176,8 @@ Item {
                                 id: cellText
                                 x: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: cell.modelData.w + "×" + cell.modelData.h + (cell.modelData.ratio ? "  (" + cell.modelData.ratio + ")" : "")
-                                color: cell.isCurrent ? Theme.accentInk : Theme.fg
+                                text: Tr.t(cell.modelData.w + "×" + cell.modelData.h + (cell.modelData.ratio ? "  (" + cell.modelData.ratio + ")" : ""))
+                                color: cell.isCurrent ? Theme.accentInk : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                 font.family: Theme.bodyFont
                                 font.pixelSize: Theme.bodySize
                             }

@@ -11,6 +11,9 @@ import Studio
 //
 // ask({title, message, buttons: [{text, code, kind}], onDone: fn(code)}).
 // Esc gives the last button's code, which callers make the safe choice.
+// Also (H3's licence, user 2026-12-28): links: [{text, url}], buttons that open a page and leave the question up;
+// thanks: {text, button, url}, who made the thing and where to support them, in a panel of its own at the top;
+// tick: a sentence with a box, which a button with needsTick: true waits for.
 Popup {
     id: dlg
     parent: Overlay.overlay
@@ -21,7 +24,7 @@ Popup {
         if (visible && !counted) { counted = true; Theme.modals = Theme.modals + 1 }
         else if (!visible && counted) { counted = false; Theme.modals = Math.max(0, Theme.modals - 1) }
     }
-    // Its window hidden while it asks (Hole Shift, Subtitle Mask, Grain Match closed
+    // Its window hidden while it asks (Fill Reach, Subtitle Mask, Grain Match closed
     // with their X): un-counted at once -- a hidden window may never finish the
     // closing animation, and the main window's controls stayed dead (bug sweep
     // A10) -- and answered as Esc answers.
@@ -46,6 +49,10 @@ Popup {
     property var buttons: []
     property var onDone: null
     property int focusIndex: 0      // the button Enter presses
+    property var links: []
+    property var thanks: null
+    property string tick: ""
+    property bool ticked: false
     property bool answered: false
     // Questions asked while one is open wait their turn (audit 2026-09-28:
     // a second ask replaced the first's onDone, and its asker -- a worker
@@ -61,6 +68,10 @@ Popup {
         asking = true
         title = opts.title || ""
         message = opts.message || ""
+        links = opts.links || []
+        thanks = opts.thanks || null
+        tick = opts.tick || ""
+        ticked = false
         focusIndex = opts.focusIndex || 0   // before the buttons: their delegates read it
         buttons = opts.buttons || [{ text: "OK", code: 1, kind: "filled" }]
         onDone = opts.onDone || null
@@ -110,8 +121,9 @@ Popup {
         }
     }
 
+    // no dimming under the glass: the glass shows the window as drawn and would sit in it like a hole
     Overlay.modal: Rectangle {
-        color: Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3)
+        color: Theme.liquid && !Theme.calm ? "transparent" : Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3)
         Behavior on opacity { NumberAnimation { duration: Theme.dur(160) } }
     }
 
@@ -128,32 +140,46 @@ Popup {
         }
     }
 
-    background: Rectangle {
-        PopupGrain { radius: 14 }   // the window's film grain
-        radius: 14
-        color: Theme.field
-        border.width: 1
-        border.color: Theme.borderStrong
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: "#000000"
-            shadowBlur: 1.0
-            shadowOpacity: Theme.isDark ? 0.6 : 0.25
-            shadowVerticalOffset: 10
-        }
-    }
+    background: GlassPopupBack { shown: dlg.visible; glassName: "promptGlass" }
 
     contentItem: ColumnLayout {
         spacing: 14
         Text {
-            text: Theme.headingText(dlg.title)
-            color: Theme.fg
+            text: Tr.t(Theme.headingText(dlg.title))
+            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.headingFont
             font.pixelSize: Theme.headingSize
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
+        }
+        Rectangle {
+            visible: !!dlg.thanks
+            Layout.fillWidth: true
+            implicitHeight: thanksCol.implicitHeight + 24
+            radius: 12
+            color: Theme.alpha(Theme.accent, 0.14)
+            border.width: 1
+            border.color: Theme.alpha(Theme.accent, 0.45)
+            ColumnLayout {
+                id: thanksCol
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                spacing: 10
+                Text {
+                    objectName: "promptThanks"
+                    text: Tr.t(dlg.thanks ? dlg.thanks.text : "")
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                    font.family: Theme.bodyFont
+                    font.pixelSize: Theme.bodySize
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                AccentButton {
+                    text: dlg.thanks ? dlg.thanks.button : ""
+                    kind: "tonal"
+                    onClicked: Qt.openUrlExternally(dlg.thanks.url)
+                }
+            }
         }
         Flickable {
             Layout.fillWidth: true
@@ -165,14 +191,51 @@ Popup {
             TextEdit {
                 id: msg
                 width: parent.width
-                text: dlg.message
+                text: Tr.t(dlg.message)
                 readOnly: true
                 selectByMouse: true
                 wrapMode: TextEdit.Wrap
-                color: Theme.fg
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 selectionColor: Theme.alpha(Theme.accent, 0.45)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
+            }
+        }
+        Flow {
+            visible: dlg.links.length > 0
+            Layout.fillWidth: true
+            spacing: 10
+            Repeater {
+                model: dlg.links
+                AccentButton {
+                    required property var modelData
+                    text: modelData.text
+                    kind: "tonal"
+                    onClicked: Qt.openUrlExternally(modelData.url)
+                }
+            }
+        }
+        RowLayout {
+            visible: dlg.tick !== ""
+            Layout.fillWidth: true
+            spacing: 10
+            AnimCheck {
+                objectName: "promptTick"
+                Layout.alignment: Qt.AlignTop
+                checked: dlg.ticked
+                onToggled: dlg.ticked = checked
+                Accessible.name: Tr.t(dlg.tick)
+            }
+            Text {
+                text: Tr.t(dlg.tick)
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                font.family: Theme.bodyFont
+                font.pixelSize: Theme.bodySize
+                font.weight: Font.Medium
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                TapHandler { onTapped: dlg.ticked = !dlg.ticked }
             }
         }
         RowLayout {
@@ -186,6 +249,7 @@ Popup {
                     required property int index
                     text: modelData.text
                     kind: modelData.kind || "outline"
+                    enabled: !modelData.needsTick || dlg.ticked
                     onClicked: dlg.finish(modelData.code)
                     Component.onCompleted: if (index === dlg.focusIndex) forceActiveFocus()
                 }

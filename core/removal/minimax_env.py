@@ -60,6 +60,17 @@ def command(job_path: str):
     return [python(), "-u", str(WORKER), str(job_path)]
 
 
+def light_vae_job(lite: bool = False):
+    """The job's "light_vae" entry (user, 2026-12-04): LightVAE Pro -- Lite with `lite` -- decodes instead of the
+    Wan VAE's own decoder when its file is in the models folder; None without it (the worker keeps Wan's)."""
+    from core.common import light_vae
+    variant = light_vae.variant_for(lite)
+    path = light_vae.find(variant)
+    if path is None:
+        return None
+    return {"module": str(Path(light_vae.__file__).resolve()), "path": str(path), "variant": variant}
+
+
 def missing_message() -> str:
     return ("MiniMax-Remover isn't downloaded: Settings > Studio > Models > MiniMax-Remover "
             f"({os.path.join(str(weights_paths.root()), FOLDER)}).")

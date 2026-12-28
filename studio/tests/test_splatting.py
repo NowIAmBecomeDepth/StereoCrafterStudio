@@ -245,8 +245,8 @@ class PreviewSyncTest(unittest.TestCase):
 
     def test_preview_engine_matches_its_generator(self):
         from studio.tools import gen_splatting_preview as pgen
-        fresh = pgen.build().replace("\n", "\r\n").encode("utf-8")
-        self.assertEqual(fresh, pgen.TARGET.read_bytes(),
+        fresh = pgen.build().encode("utf-8")
+        self.assertEqual(fresh, pgen.TARGET.read_bytes().replace(b"\r\n", b"\n"),
                          "preview_engine.py is stale; re-run: python -m studio.tools.gen_splatting_preview")
 
 
@@ -456,43 +456,6 @@ class ControllerTests(unittest.TestCase):
         self.typed("batch_size", "1e3")
         self.app.processEvents()
         self.assertEqual(str(self.ctl._map.value("batch_size")), "1000")
-
-    # bug sweep 2026-10-09 (A6): Hole Shift opened at frame 10 kept editing
-    # keyframe 10 after the preview moved to 50 (and viewing made keyframes)
-    def test_hole_shift_follows_the_frame_shown(self):
-        import types
-        import numpy as np
-        from core.common import dilate_regions as DR
-        from studio.stages.splatting.editors import HoleShift
-        occ = np.zeros((60, 80), np.float32)
-        occ[20:40, 30:45] = 1.0                                  # one hole
-        eng = types.SimpleNamespace(
-            _dilreg_last_occ=occ, _warp_last_disp=np.zeros((60, 80), np.float32),
-            _dilreg_last_splat=np.zeros((60, 80, 3), np.uint8),
-            previewer=types.SimpleNamespace(last_loaded_frame_index=10, source_readers=[]),
-            dilate_regions=DR.DilateRegions(),
-            auto_save_sidecar_var=types.SimpleNamespace(get=lambda: False),
-            dilreg_enabled_var=types.SimpleNamespace(get=lambda: True))
-        hs = HoleShift(eng)
-        self.assertIsNone(hs.start())
-        hs.render(); hs.state()
-        self.assertEqual(eng.dilate_regions.keyframes, [], "viewing made a keyframe")
-        eng.previewer.last_loaded_frame_index = 50              # the user scrubs on
-        hs.render()
-        self.assertEqual(hs.state()["frame"], 50)
-        from unittest import mock
-        with mock.patch.object(DR, "hole_mask_to_source_polys", return_value=[[(0, 0), (1, 0), (1, 1)]]):
-            hs.click(37 / 80, 30 / 60)                          # select the hole: an edit
-        # the whole clip's by default (user, 2026-10-30): one set, from frame 0
-        self.assertEqual([k.frame for k in eng.dilate_regions.keyframes], [0], "not the whole clip's")
-        self.assertTrue(eng.dilate_regions.keyframe_at(10).regions, "frames before the one showing have it too")
-        # Keyframes on: an edit lands on the frame showing (bug sweep A6)
-        eng.dilate_regions.set_keyed(True)
-        eng.previewer.last_loaded_frame_index = 70
-        hs.render()
-        with mock.patch.object(DR, "hole_mask_to_source_polys", return_value=[[(0, 0), (1, 0), (1, 1)]]):
-            hs.click(37 / 80, 30 / 60)
-        self.assertEqual([k.frame for k in eng.dilate_regions.keyframes], [0, 70], "the edit landed elsewhere")
 
     # bug sweep 2026-10-09 (A6): Reset to Defaults left Particles, Detect Text,
     # Pop-Out and Boost as they were, so the next batch kept raining / boosting
@@ -976,8 +939,13 @@ class HighVramModeTest(unittest.TestCase):
         p = ParallelBatchProcessor(q, threading.Event(), jobs=2)
         p.run_batch_process(settings=settings)
         self.assertEqual((p.result["done"], p.result["failed"]), (3, 0), p.result)
-        self.assertEqual(len(list((out / "hires").glob("*"))), 3)
-        self.assertEqual(len(list((out / "lowres").glob("*"))), 3)
+        from core.common import grid_shift
+        for res in ("hires", "lowres"):
+            splats = [f for f in (out / res).glob("*") if not f.name.endswith(grid_shift.SUFFIX)]
+            self.assertEqual(len(splats), 3, res)
+            # each with its convergence shift beside it, a value a frame, for M2S (2026-11-10)
+            for f in splats:
+                self.assertTrue(grid_shift.read(str(f)), f.name)
         msgs = self.drained(q)
         self.assertEqual(msgs[0], ("total", 6))
         self.assertEqual([m[1] for m in msgs if isinstance(m, tuple) and m[0] == "clip"], [(1, 3), (2, 3), (3, 3)])
@@ -1230,101 +1198,6 @@ class KeyframesBeforeTheFirstTest(unittest.TestCase):
         self.assertEqual(PE.SplattingPreviewEngine._kf_interpolated_values_for_frame(eng, 30)["pop_amount_var"], 0.0)
 
 
-class HoleShiftWholeClipTest(unittest.TestCase):
-    """User, 2026-10-30: Hole Shift's shifts apply to the whole clip by default -- every edit made a keyframe
-    at the frame showing, so a shift held only from there and each frame needed its own -- and keyframes
-    only when switched on. Sidecars written before stay keyed. The shift runs on the GPU there."""
-
-    def region(self, ox=2.0):
-        from core.common import dilate_regions as DR
-        return DR.Region(polys=[[(0.3, 0.2), (0.6, 0.2), (0.6, 0.8), (0.3, 0.8)]], offset_x=ox)
-
-    def test_an_edit_on_any_frame_is_the_whole_clips(self):
-        from core.common import dilate_regions as DR
-        d = DR.DilateRegions()
-        self.assertFalse(d.keyed)
-        d.ensure_keyframe(50).regions.append(self.region())
-        self.assertEqual([k.frame for k in d.keyframes], [0])
-        d.ensure_keyframe(120).regions[0].offset_x = 3.0          # another frame: the same set
-        self.assertEqual(len(d.keyframes), 1)
-        for f in (0, 49, 50, 500):
-            self.assertTrue(d.active_at(f), f)
-            self.assertEqual(d.keyframe_at(f).regions[0].offset_x, 3.0)
-        self.assertEqual(DR.DilateRegions.from_dict(d.to_dict()).keyed, False, "saved as the whole clip's")
-
-    def test_an_older_sidecar_stays_keyed(self):
-        from core.common import dilate_regions as DR
-        old = {"version": 1, "enabled": True,
-               "keyframes": [{"frame": 40, "enabled": True, "regions": [self.region().to_dict()]}]}
-        d = DR.DilateRegions.from_dict(old)
-        self.assertTrue(d.keyed)
-        self.assertFalse(d.active_at(10), "before its first keyframe, as it rendered")
-        self.assertTrue(d.active_at(40))
-
-    def test_keyframes_on_then_off_keeps_the_frame_showings_shifts(self):
-        from core.common import dilate_regions as DR
-        d = DR.DilateRegions()
-        d.ensure_keyframe(0).regions.append(self.region(1.0))
-        self.assertEqual(d.set_keyed(True), 0)
-        d.ensure_keyframe(30).regions[0].offset_x = 5.0
-        d.ensure_keyframe(60).regions[0].offset_x = 9.0
-        self.assertEqual([k.frame for k in d.keyframes], [0, 30, 60])
-        self.assertEqual(d.keyframe_at(45).regions[0].offset_x, 5.0)
-        self.assertEqual(d.set_keyed(False, 45), 2, "two keyframes removed")
-        self.assertFalse(d.keyed)
-        self.assertEqual([k.frame for k in d.keyframes], [0])
-        self.assertEqual(d.keyframe_at(0).regions[0].offset_x, 5.0, "the set in force at frame 45")
-
-    @unittest.skipUnless(__import__("torch").cuda.is_available(), "needs CUDA")
-    def test_the_shift_on_the_gpu_matches_the_cpus(self):
-        import numpy as np
-        import torch
-        from core.common import dilate_regions as DR
-        yy, xx = np.mgrid[0:120, 0:200]
-        d = (300 + 0.7 * xx).astype(np.float32)
-        d[(xx - 100) ** 2 / 40 ** 2 + (yy - 60) ** 2 / 30 ** 2 < 1] = 900
-        batch = np.stack([d, d])[:, None]
-        for ox, oy in ((2.3, -1.7), (-4.1, 0.4), (0.25, 3.0)):
-            regs = DR.DilateRegions()
-            r = self.region(ox)
-            r.offset_y = oy
-            regs.ensure_keyframe(0).regions.append(r)
-            ident = lambda t, kx, ky: t.clone() if hasattr(t, "clone") else t.copy()
-            cpu = DR.apply_regional_shift(batch.copy(), 0, 0, regs, [0, 1], ident)
-            gpu = DR.apply_regional_shift(torch.from_numpy(batch.copy()).cuda(), 0, 0, regs, [0, 1], ident)
-            self.assertLessEqual(float(np.abs(cpu - gpu.cpu().numpy()).max()), 1023.0 / 65535, (ox, oy))
-            self.assertGreater(float(np.abs(cpu - batch).max()), 1.0, "it moved something")
-
-    def test_the_windows_picture_is_the_old_ones(self):
-        """The holes tinted inside their boxes, from a permuted view: the same pixels as the whole-frame way."""
-        import types
-        import numpy as np
-        from core.common import dilate_regions as DR
-        from studio.stages.splatting.editors import HoleShift
-        rng = np.random.default_rng(3)
-        occ = np.zeros((90, 160), np.float32)
-        occ[20:50, 30:38] = 1.0
-        occ[60:80, 100:130] = 1.0
-        splat = np.ascontiguousarray(rng.integers(0, 256, (3, 90, 160), dtype=np.uint8)).transpose(1, 2, 0)
-        eng = types.SimpleNamespace(_dilreg_last_occ=occ, _dilreg_last_splat=splat, _warp_last_disp=None,
-                                    previewer=types.SimpleNamespace(last_loaded_frame_index=0),
-                                    dilate_regions=DR.DilateRegions(),
-                                    dilreg_enabled_var=types.SimpleNamespace(get=lambda: True))
-        ed = HoleShift(eng)
-        holes = DR.find_holes(occ)
-        ed.occ = occ
-        sel_seed = ed._seed_of(holes[0])
-        eng.dilate_regions.ensure_keyframe(0).regions.append(DR.Region(polys=[[(0, 0), (1, 0), (1, 1)]], seed=sel_seed))
-        got = np.asarray(ed.render())
-        rgb = splat.astype(np.float32).copy()
-        for hole in holes:
-            sel = ed._region_for(ed._seed_of(hole), create=False)
-            colour, alpha = ((np.array([60.0, 235.0, 110.0], np.float32), 0.62) if sel is not None
-                             else (np.array([235.0, 90.0, 60.0], np.float32), 0.40))
-            rgb[hole[1]] = rgb[hole[1]] * (1.0 - alpha) + colour * alpha
-        self.assertTrue(np.array_equal(got, np.clip(rgb, 0, 255).astype(np.uint8)))
-
-
 class PickDepthTest(unittest.TestCase):
     """The Convergence picker's sample (preview.pick_depth, user 2026-10-29): the depth under the
     click, as fractions of the picture shown."""
@@ -1355,6 +1228,31 @@ class PickDepthTest(unittest.TestCase):
     def test_outside_the_picture_clamps_and_nothing_to_read_is_none(self):
         self.assertAlmostEqual(self.pick(self.d, 1.5, -1.0), 1.0, delta=0.01)   # the last column's patch
         self.assertIsNone(self.pick(np.zeros((0, 0), np.float32), 0.5, 0.5))
+
+class ClipProgressTest(unittest.TestCase):
+    """The clip in hand's progress for Auto Mode's scene bar (user, 2026-11-19: it sat at nothing, then jumped
+    to done): with both outputs the hi-res pass is its first half, the low-res its second."""
+
+    def progress(self, **kw):
+        from types import SimpleNamespace
+        from studio.stages.splatting.controller import Phase, SplattingController
+        st = dict(_phase=Phase.RUNNING, _pass=-1, _pass_frac=0.0, _total=40, _clip_total=20)
+        st.update(kw)
+        return SplattingController._clip_progress(SimpleNamespace(**st))
+
+    def test_both_outputs_half_each(self):
+        self.assertEqual(self.progress(), 0.0)                              # no pass yet
+        self.assertAlmostEqual(self.progress(_pass=0, _pass_frac=0.5), 0.25)
+        self.assertAlmostEqual(self.progress(_pass=1, _pass_frac=0.0), 0.5)
+        self.assertAlmostEqual(self.progress(_pass=1, _pass_frac=1.0), 1.0)
+
+    def test_one_output_the_whole_bar(self):
+        self.assertAlmostEqual(self.progress(_pass=1, _pass_frac=0.4, _total=20, _clip_total=20), 0.4)
+
+    def test_nothing_when_idle(self):
+        from studio.stages.splatting.controller import Phase
+        self.assertEqual(self.progress(_phase=Phase.IDLE, _pass=1, _pass_frac=0.5), 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

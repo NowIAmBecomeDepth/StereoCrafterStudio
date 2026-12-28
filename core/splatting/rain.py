@@ -90,6 +90,20 @@ streaks opened away (21 px), uses 4 neighbours a side and the 10th percentile --
 ~2.8x the rain on that close-up (prototypes/rain/). Use it with Moving camera:
 Static took a moving face's edges for rain, and that clip's camera drifts.
 
+Wide drops (user, 2026-12-11 -- ch.28 Super Hero Stalker 00116158 / 00116261 / 00116554: "none
+of my options can account for large blurred ones along with thin streaks so the big ones get broken
+up"): out-of-focus drops near the lens fall as soft streaks 25-60 px wide at 1920, past every
+scenario's sizes -- Soft's 21 px top-hat cut their middle away and only grain specks along them
+passed, so they went to their depth in blocks. With Wide drops on (Downpour and Soft; off by
+default, so clips done before don't change) a second pass looks for them at quarter size: the same
+test -- top-hat WIDE_THIN, along WIDE_LINE / across WIDE_SHORT at the frame's rain direction (each
+pixel's best of every 15 degrees with Any Direction), WIDE_K x its own noise, relative to the light
+as the scenario is -- opened by WIDE_MIN so a thin streak (the first pass's) doesn't come along with
+the grain round it, feathered and scaled back up. A wide drop is taken whole, its edge soft (alpha),
+through the same Keep Strands / Lights / texture tests; its pixels join the thin streaks' when they
+are cut into pieces (lengths: layers). On the three clips the big streaks came out whole, the
+background's bokeh and the face stayed (prototype: scratchpad rainwide/scripts/wide.py).
+
 "mist" (user, 2026-10-07: another test clip -- a dense sheet of fine rain in a backlit
 haze, barely picked up; Any Direction took the clothing's reflections): the rain is most of
 the residual there, so a threshold set from the residual's own spread sits above the rain.
@@ -294,6 +308,7 @@ class RainSettings:
     spacing: float = 1.0        # how they share it out: 1 even (SPACING_RANGE)
     conv: float = 0.0           # their own Convergence, from the scene's (MAX_CONV)
     flow: str = "dis"           # Moving mode's optical flow: dis | raft | raft_plain (FLOWS)
+    wide: bool = False          # Wide drops: also take blurred streaks too wide for the scenario (WIDE_*)
 
     @property
     def on(self) -> bool:
@@ -303,7 +318,7 @@ class RainSettings:
     def from_values(cls, mode=None, any_direction=None, depth=None, amount=None, layers=None,
                     strands=None, pop=None, preset=None, guard=None, particle=None,
                     placement=None, grow=None, reflections=None, spread=None, spacing=None,
-                    conv=None, lights=None, flow=None) -> "RainSettings":
+                    conv=None, lights=None, flow=None, wide=None) -> "RainSettings":
         m = str(mode or "off").lower()
         try:
             n = int(round(float(layers if layers is not None else 3)))
@@ -332,7 +347,8 @@ class RainSettings:
                    spread=float(np.clip(_num(spread, 1.0), 0.0, MAX_SPREAD)),
                    spacing=float(np.clip(_num(spacing, 1.0), *SPACING_RANGE)),
                    conv=float(np.clip(_num(conv, 0.0), -MAX_CONV, MAX_CONV)),
-                   flow=str(flow).lower() if str(flow or "").lower() in FLOWS else "dis")
+                   flow=str(flow).lower() if str(flow or "").lower() in FLOWS else "dis",
+                   wide=False if wide is None else _truthy(wide))
 
 
 def _num(v, default: float) -> float:
@@ -394,6 +410,10 @@ RELIGHT_BLUR, RELIGHT_FLOOR, RELIGHT_FROM, RELIGHT_FULL, RELIGHT_MAX = 20, 0.03,
 TEXTURE_FINE, TEXTURE_COARSE, TEXTURE_WIN, TEXTURE_FROM, TEXTURE_FLOOR = 1.5, 6.0, 15, 0.5, 0.004
 #: both on (False: the detector as before them -- prototypes/rain/downpour_golden.py)
 RELIGHT = TEXTURE = True
+#: Wide drops (see the top): worked at 1 / WIDE_DOWN size; top-hat, along, across and the narrowest
+#: kept (px at 1920); x its noise; the mask's feather (px at the small size) and gain
+WIDE_DOWN, WIDE_THIN, WIDE_LINE, WIDE_SHORT, WIDE_MIN = 4, 81, 181, 81, 13
+WIDE_K, WIDE_FEATHER, WIDE_GAIN = 3.0, 1.0, 1.5
 
 
 def _band(grey_half: np.ndarray, scale: float) -> np.ndarray:
@@ -689,19 +709,60 @@ class RainExtractor:
             aniso = aniso * (ref / np.maximum(light, 0.25 * ref + 1e-6))
         noise = 1.4826 * float(np.median(np.abs(aniso - np.median(aniso))))
         mask = (aniso > max(self.floor, self.k * noise)) & (th > 0)
+        keep = np.ones(mask.shape, bool)                # what the kept-out tests leave (Wide drops too)
         if self.s.strands:
-            mask &= ~strands(frame, self.scale)
+            keep &= ~strands(frame, self.scale)
         if getattr(self.s, "lights", True):
-            mask &= ~lights(frame, self.scale)
+            keep &= ~lights(frame, self.scale)
         tex = getattr(self, "last_texture", None)
         if TEXTURE and tex is not None:
             tex = cv2.resize(tex, (mask.shape[1], mask.shape[0]), interpolation=cv2.INTER_LINEAR)
-            mask &= tex < TEXTURE_FROM
+            keep &= tex < TEXTURE_FROM
+        mask &= keep
         mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN,
                                 cv2.getStructuringElement(cv2.MORPH_RECT, (1, 3))).astype(bool)
+        if getattr(self.s, "wide", False):
+            a = self.wide_alpha(res.mean(-1), bg.mean(-1)) * keep
+            return self._with_wide(res, mask, a)
         rain = res * mask[..., None]
         length = _streak_lengths(mask)
         length[~mask] = 0
+        self.last_src = res
+        return rain.astype(np.float32), length
+
+    def wide_alpha(self, g: np.ndarray, bgg: np.ndarray) -> np.ndarray:
+        """Wide drops (see the top): float32 [H, W] in 0..1 from the residual's grey `g` and the
+        background's grey `bgg` (the CPU's; rain_gpu has its own)."""
+        H, W = g.shape
+        q = cv2.resize(g, (max(1, round(W / WIDE_DOWN)), max(1, round(H / WIDE_DOWN))),
+                       interpolation=cv2.INTER_AREA)
+        bq = cv2.resize(bgg, (q.shape[1], q.shape[0]), interpolation=cv2.INTER_AREA)
+        sc = self.scale / WIDE_DOWN
+        th = cv2.morphologyEx(q, cv2.MORPH_TOPHAT,
+                              cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_odd(WIDE_THIN * sc),) * 2))
+        line, short = _odd(WIDE_LINE * sc), _odd(WIDE_SHORT * sc)
+        if self.s.any_direction:
+            aniso = np.max([along(th, a, line) - along(th, a + 90, short) for a in range(0, 180, 15)], axis=0)
+        else:
+            aniso = along(th, self.angle, line) - along(th, self.angle + 90, short)
+        if self.relative:
+            light = cv2.GaussianBlur(bq, (0, 0), 40 * sc)
+            ref = float(np.median(light))
+            aniso = aniso * (ref / np.maximum(light, 0.25 * ref + 1e-6))
+        noise = 1.4826 * float(np.median(np.abs(aniso - np.median(aniso))))
+        m = ((aniso > max(self.floor, WIDE_K * noise)) & (th > 0)).astype(np.uint8)
+        k = _odd(WIDE_MIN * sc)
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        a = cv2.GaussianBlur(m.astype(np.float32), (0, 0), WIDE_FEATHER)
+        return np.clip(cv2.resize(a, (W, H), interpolation=cv2.INTER_LINEAR) * WIDE_GAIN, 0, 1).astype(np.float32)
+
+    def _with_wide(self, res: np.ndarray, mask: np.ndarray, a: np.ndarray):
+        """_rain's (rain, length) with the wide drops' alpha `a` (kept-out tests applied) added."""
+        a = np.where(a > 0.05, a, 0.0).astype(np.float32)
+        on = mask | (a > 0)
+        rain = res * np.maximum(mask.astype(np.float32), a)[..., None]
+        length = _streak_lengths(on)
+        length[~on] = 0
         self.last_src = res
         return rain.astype(np.float32), length
 
@@ -1066,7 +1127,8 @@ def preview_rain(engine, left_tensor, depth_tensor, params: dict):
         placement=_var(engine, "rain_placement_var", "front"), grow=_var(engine, "rain_grow_var", 0),
         reflections=_var(engine, "rain_reflections_var", False),
         spread=_var(engine, "rain_spread_var", 1.0), spacing=_var(engine, "rain_spacing_var", 1.0),
-        conv=_var(engine, "rain_conv_var", 0.0), flow=_var(engine, "rain_flow_var", "dis"))
+        conv=_var(engine, "rain_conv_var", 0.0), flow=_var(engine, "rain_flow_var", "dis"),
+        wide=_var(engine, "rain_wide_var", False))
     if not rs.on:
         _WEB_SCENE.clear()
         return None, None

@@ -311,8 +311,8 @@ class GrainMatch:
         core = self.src.get("core_name")
         if not core:
             base = os.path.basename(self.inpainted_path)
-            m = re.search(r"_inpainted_(dual_)?sbsF?\.(mp4|mov|mkv)$", base) or re.search(
-                r"_inpainted_right_eyeF?\.(mp4|mov|mkv)$", base)
+            m = re.search(r"_inpainted_(dual_)?sbsF?(?:\.v2)?\.(mp4|mov|mkv)$", base) or re.search(
+                r"_inpainted_right_eyeF?(?:\.v2)?\.(mp4|mov|mkv)$", base)
             core_w = base[: -len(m.group(0))] if m else os.path.splitext(base)[0]
             core = core_w[: core_w.rfind("_")] if "_" in core_w else core_w
         try:

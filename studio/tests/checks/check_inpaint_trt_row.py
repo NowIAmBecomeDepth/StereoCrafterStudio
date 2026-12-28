@@ -73,13 +73,18 @@ def boxes():
 def field(key):
     # the V1 page's: only V1 has use_tensorrt; its Torch Compile is beside it (V2 has its own use_compile)
     boxes = globals()["boxes"]()
-    trt = next(c for c in boxes if c.property("key") == "use_tensorrt")
+    # not DVD's TensorRT box (dvdTensorRT, 2026-11-07): it has the same key and comes first
+    trt = next(c for c in boxes if c.property("key") == "use_tensorrt" and c.objectName() != "dvdTensorRT")
     return trt if key == "use_tensorrt" else next(c for c in boxes if c.property("key") == key
                                                    and c.parentItem() == trt.parentItem())
 
 
 def click(item):
-    p = item.mapToScene(QPointF(12, item.height() / 2))
+    # V1's card (2026-12-14): a name and a glass switch (CheckFieldSwitch) -- the switch takes the click; a
+    # checkbox (DVD's) its box at the left
+    sw = [c for c in walk(item, []) if c.metaObject().className().startswith("GlassSwitch")]
+    t = sw[0] if sw else item
+    p = t.mapToScene(QPointF(t.width() / 2, t.height() / 2)) if sw else item.mapToScene(QPointF(12, item.height() / 2))
     QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, QPoint(int(p.x()), int(p.y()))); pump(0.6)
 
 

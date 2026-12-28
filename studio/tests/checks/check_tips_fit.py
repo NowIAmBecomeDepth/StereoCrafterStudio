@@ -50,6 +50,13 @@ for i, name in enumerate(["DepthCrafter", "Splatting", "Inpainting", "Merging", 
             if body.property("truncated"):
                 cut.append(tip[:60])
     check(f"{name} ({win.width()} px): all {count} tips fit their line", count > 0 and not cut, str(cut))
+    # above the Progress pane, on every stage alike (user, 2026-12-22: Splatting's "like the other stages")
+    for bar in [c for c in walk(page, []) if c.objectName() in ("actionBar", "v2ActionBar") and c.isVisible()
+                and not c.property("title")]:
+        tk = [c for c in walk(bar, []) if c.objectName() == "tipTicker" and c.isVisible()]
+        low = [t.mapToItem(bar, 0.0, 0.0).y() + t.height() for t in tk]
+        check(f"{name}: its one tip row is above the Progress pane", len(tk) == 1 and bar.property("slabTop") > 0
+              and low[0] <= bar.property("slabTop"), f"{low} {bar.property('slabTop')}")
 
 _lj = h0 == (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None); print("last_jobs unchanged:", _lj)
 print("FAILS", len(fails), fails, flush=True)

@@ -15,7 +15,7 @@ if not exist "%CSC%" (
 )
 
 "%CSC%" /nologo /target:winexe /optimize+ /win32icon:"assets\StereoCrafter.ico" ^
-    /reference:System.Windows.Forms.dll ^
+    /reference:System.Windows.Forms.dll /reference:System.Drawing.dll ^
     /out:"StereoCrafter Studio.exe" "tools\launcher\StudioLauncher.cs"
 if errorlevel 1 (
     echo  Build failed.

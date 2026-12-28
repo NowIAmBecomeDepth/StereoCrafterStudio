@@ -53,9 +53,9 @@ Popup {
             rightPadding: 8
             horizontalAlignment: TextInput.AlignHCenter
             verticalAlignment: TextInput.AlignVCenter
-            color: Theme.fg
+            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             selectionColor: Theme.alpha(Theme.accent, 0.45)
-            selectedTextColor: Theme.fg
+            selectedTextColor: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
             font.features: { "tnum": 1 }
@@ -74,8 +74,8 @@ Popup {
         Text {
             width: field.width
             horizontalAlignment: Text.AlignHCenter
-            text: pop.from.toFixed(pop.decimals) + " – " + pop.to.toFixed(pop.decimals)
-            color: Theme.fgMuted
+            text: Tr.t(pop.from.toFixed(pop.decimals) + " – " + pop.to.toFixed(pop.decimals))
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize
             font.features: { "tnum": 1 }
@@ -86,8 +86,8 @@ Popup {
             visible: !isNaN(pop.defaultValue)
             width: field.width
             horizontalAlignment: Text.AlignHCenter
-            text: "Reset to " + pop.defaultValue.toFixed(pop.decimals)
-            color: resetHover.hovered ? Theme.accent : Theme.fgMuted
+            text: Tr.t("Reset to " + pop.defaultValue.toFixed(pop.decimals))
+            color: resetHover.hovered ? Theme.accent : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize
             font.underline: resetHover.hovered

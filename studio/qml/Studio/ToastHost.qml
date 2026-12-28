@@ -18,7 +18,9 @@ Item {
     property string lastMessage: ""
     // how far down the stack reaches (GlassesFreeView: a hole in the woven preview)
     readonly property real stackHeight: toasts.count > 0 ? Math.min(height, list.contentHeight) : 0
-    Component.onCompleted: Theme.toastHost = host
+    // false: a second stack in a window of its own (Stereo Controls), not the one over the preview
+    property bool main: true
+    Component.onCompleted: if (main) Theme.toastHost = host
 
     function push(kind, title, message) {
         lastTitle = title; lastMessage = message
@@ -99,11 +101,15 @@ Item {
             Rectangle {
                 id: card
                 anchors.fill: parent
-                radius: 12
-                color: Theme.field
-                border.width: 1
+                // Liquid Glass (user, 2026-12-04): frosted glass over the backdrop, like the cards; the host
+                // is in the window's content, so it bends the backdrop, not the window as drawn
+                radius: toastGlass.visible ? 18 : 12
+                color: toastGlass.visible ? "transparent" : Theme.field
+                border.width: toastGlass.visible ? 0 : 1
                 border.color: Theme.borderStrong
-                layer.enabled: true
+                LiquidGlass { id: toastGlass; objectName: "toastGlass"; z: -1; variant: "clear"; frostSet: 0.95
+                              radius: card.radius; hoverable: false; inkGuard: 0 }
+                layer.enabled: !toastGlass.visible
                 layer.effect: MultiEffect {
                     shadowEnabled: true
                     shadowColor: "#000000"
@@ -138,14 +144,14 @@ Item {
                     width: host.width - 100
                     spacing: 3
                     Text {
-                        text: toast.title
-                        color: Theme.fg
+                        text: Tr.t(toast.title)
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont; font.pixelSize: 14; font.weight: Font.DemiBold
                         elide: Text.ElideRight; width: parent.width
                     }
                     Text {
-                        text: toast.message
-                        color: Theme.fgMuted
+                        text: Tr.t(toast.message)
+                        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont; font.pixelSize: 13
                         wrapMode: Text.Wrap; width: parent.width
                         maximumLineCount: 6; elide: Text.ElideRight
@@ -155,7 +161,7 @@ Item {
                     x: parent.width - 36; y: 8
                     size: 28
                     iconGlyph: Theme.icon.close
-                    tint: Theme.fgMuted
+                    tint: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     onClicked: host.removeUid(toast.uid)
                 }
             }

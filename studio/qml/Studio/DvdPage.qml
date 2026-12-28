@@ -7,41 +7,33 @@ import "tips.js" as Tips
 
 // DVD: Depth Map's DVD tab (user, 2026-11-07), VDA's page (VdaPage.qml) for DVD:
 //
-//   Input Source (its own folders)
-//   DVD          | Frames & Output   | Upcoming
-//   Depth Range  | Current Clip Info | Jobs
-//   [ action bar: progress, status, Start / Stop, View Output Folder ]
+//   Input Source: one row, shared with DepthCrafter
+//   the settings, one card | Upcoming Jobs
+//   Progress: the VRAM estimate, or the job (ActionBar.compact; user, 2026-12-21)
 //
 // The work is stages/dvd (controller, runner) over core/dvd. Its maps land where DepthCrafter's do, under
 // the same name; a map of another kind already there moves into its kind's folder (DepthCrafter/, VDA/).
 Item {
     id: page
     property var prompt: null
+    property real sharedPathsHeight: 0     // DepthCrafterPage's shared Input Source (2026-12-03)
     property var consoleRef: null
 
     readonly property var dvd: DVD
     readonly property var st: dvd.settings
-    property bool foldersOpen: false
-    // (no chapter yet in the project, 2026-11-12: folded too -- the picker says "Pick a chapter")
-    readonly property bool chapterMode: dvd.hasProject && (dvd.chapterNum >= 0 || dvd.needsChapter)
-    readonly property bool manualHidden: !!Shell.foldersHidden["dvd"]
-    readonly property bool pathsFolded: chapterMode ? !foldersOpen : manualHidden
-    function toggleFolders() {
-        if (chapterMode) foldersOpen = !foldersOpen
-        else Shell.setFoldersHidden("dvd", !manualHidden)
-    }
     readonly property bool idle: !dvd.busy
 
-    readonly property real colMin: 370
+    readonly property real cardWidth: 750        // the settings card, on every engine
     readonly property real listMin: 330
-    readonly property int requiredWidth: 36 + 2 * (colMin + Theme.gap) + listMin
+    readonly property int requiredWidth: 36 + cardWidth + Theme.gap + listMin
     readonly property real requiredHeight: content.y + content.implicitHeight + Theme.gap + actionBar.implicitHeight + 12
 
     component VBox: TextBox { store: page.st; owner: page.dvd }
     component VDrop: Dropdown { store: page.st }
-    component VCheck: CheckField { store: page.st }
+    component VSwitch: CheckFieldSwitch { store: page.st; gapAfter: 20 }
+    component Hint: RowHint { color: Theme.fgMutedIn(params) }
     component Caption: Text {
-        color: Theme.fgMuted
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         wrapMode: Text.WordWrap
@@ -93,13 +85,13 @@ Item {
     }
     FileDialog {
         id: loadSettingsDlg
-        title: "Load Settings File"
+        title: Tr.t("Load Settings File")
         nameFilters: ["JSON files (*.json)", "All files (*)"]
         onAccepted: page.dvd.loadSettingsFrom(Shell.urlToPath(selectedFile))
     }
     FileDialog {
         id: saveSettingsDlg
-        title: "Save Settings As"
+        title: Tr.t("Save Settings As")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "json"
         nameFilters: ["JSON files (*.json)", "All files (*)"]
@@ -114,135 +106,98 @@ Item {
         width: page.width - 36
         spacing: Theme.gap
 
-        Section {
+        // the paths: DepthCrafterPage's shared Input Source (user, 2026-12-03: one set of boxes for DC, VDA and
+        // DVD that stays put when the engine changes); this keeps its room
+        Item {
             id: inputSourceSection
-            title: "Input Source"
-            bodyShown: !page.pathsFolded
-            enabled: page.idle
-            headerRight: [
-                AccentButton {
-                    visible: page.dvd.sceneCutDescription.length > 0
-                    text: "Import from Scene Cut"
-                    kind: "tonal"
-                    iconGlyph: Theme.icon.importIcon
-                    onClicked: page.dvd.importFromSceneCut()
-                    HoverTip {
-                        tip: "Fill this stage's folders from the most recent Scene Cut split: in a project, "
-                             + "its chapter's folders, Output too.\n"
-                             + "Clicking replaces whatever those fields currently hold.\n\n"
-                             + (page.dvd.hasProject ? "Fills:\n" : "Most recent job:\n") + page.dvd.sceneCutDescription
-                    }
-                },
-                ChangeFoldersButton {
-                    open: !page.pathsFolded
-                    manual: !page.chapterMode
-                    onClicked: page.toggleFolders()
-                    paths: [{ label: "Input Folder/File", value: page.st.input_dir_or_file_var },
-                            { label: "Output Folder", value: page.st.output_dir }]
-                },
-                ChapterPicker { visible: page.dvd.hasProject; dc: page.dvd; onPicked: page.foldersOpen = false }
-            ]
-            FieldRow {
-                visible: !page.pathsFolded
-                label: "Input Folder/File"
-                help: page.help("input_dir_or_file")
-                labelWidth: 130
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    VBox { objectName: "dvdInput"; key: "input_dir_or_file_var"; numeric: false; Layout.fillWidth: true }
-                    AccentButton { text: "Browse"; kind: "outline"; onClicked: inputFolderDlg.open()
-                                   HoverTip { tip: "Pick a folder to process every video in it, or a single video to process just that one." } }
-                }
-            }
-            FieldRow {
-                visible: !page.pathsFolded
-                label: "Output Folder"
-                help: page.help("output_dir")
-                labelWidth: 130
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    VBox { objectName: "dvdOutput"; key: "output_dir"; numeric: false; Layout.fillWidth: true }
-                    AccentButton { text: "Browse Folder"; kind: "outline"; onClicked: outputFolderDlg.open() }
-                }
-            }
+            objectName: "sharedPathsRoom"
+            Layout.fillWidth: true
+            implicitHeight: page.sharedPathsHeight
         }
 
+        // the settings, one card (user, 2026-12-21: compact, as DepthCrafter's), and Upcoming Jobs beside it
         Item {
             id: grid
             Layout.fillWidth: true
-            implicitHeight: Math.max(col0.implicitHeight, col1.implicitHeight)
-            readonly property real colW: page.colMin
-            readonly property real listX: 2 * (colW + Theme.gap)
+            implicitHeight: Math.max(params.implicitHeight, 370)
+            readonly property real listX: page.cardWidth + Theme.gap
 
-            ColumnLayout {
-                id: col0
-                x: 0
-                width: grid.colW
-                spacing: Theme.gap
+            Section {
+                id: params
+                objectName: "dvdParameters"
+                title: "DVD"
+                width: page.cardWidth
+                height: Math.max(implicitHeight, dvdQueue.height)
+                enabled: page.idle
+                spacing: 5
 
-                Section {
-                    title: "DVD"
-                    enabled: page.idle
-                    FieldRow {
-                        label: "Model"
-                        help: page.help("model")
-                        Text {
-                            objectName: "dvdModel"
-                            text: "DVD v1.1  ·  Wan 2.1 1.3B"
-                            color: Theme.fg
-                            font.family: Theme.bodyFont
-                            font.pixelSize: Theme.bodySize
-                        }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: 36
+                    spacing: 12
+                    RowName { text: Tr.t("Model"); HoverTip { tip: page.help("model") } }
+                    Text {
+                        objectName: "dvdModel"
+                        text: Tr.t("DVD v1.1  ·  Wan 2.1 1.3B")
+                        color: Theme.fgIn(params)
+                        font.family: Theme.bodyFont
+                        font.pixelSize: Theme.bodySize
                     }
-                    // the picked size not downloaded yet: its download, here
-                    ColumnLayout {
-                        objectName: "dvdWeightsMissing"
-                        visible: !page.dvd.weightsInstalled
+                    Item { Layout.fillWidth: true }
+                    VSwitch { objectName: "dvdEarlyDownsample"; key: "early_downsample"; text: "Early Downsample"; help: page.help("early_downsample") }
+                }
+                ColumnLayout {
+                    objectName: "dvdWeightsMissing"
+                    visible: !page.dvd.weightsInstalled
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Caption {
+                        text: Tr.t(page.dl.error !== "" ? page.dl.error
+                              : page.dl.running ? page.dl.text
+                              : page.dl.on ? "Waiting for the download running in Settings > Studio > Models."
+                              : "DVD isn't in the models folder yet.")
+                    }
+                    RowLayout {
+                        spacing: 8
                         Layout.fillWidth: true
-                        spacing: 6
-                        Caption {
-                            text: page.dl.error !== "" ? page.dl.error
-                                  : page.dl.running ? page.dl.text
-                                  : page.dl.on ? "Waiting for the download running in Settings > Studio > Models."
-                                  : "DVD isn't in the models folder yet."
+                        AccentButton {
+                            objectName: "dvdDownload"
+                            visible: !page.dl.on
+                            text: "Download Weights"
+                            kind: "tonal"
+                            onClicked: {
+                                const why = Models.start(page.dvd.weightsKey)
+                                if (why) Theme.toast("warning", "Download Weights", why)
+                            }
+                            HoverTip { tip: "Downloads DVD's checkpoint from Hugging Face into the models folder (4.5 GB; "
+                                            + "CC-BY-NC-4.0, non-commercial use only). Settings > Studio > Models lists them all." }
                         }
-                        RowLayout {
-                            spacing: 8
+                        ProgressBar {
+                            visible: page.dl.running
                             Layout.fillWidth: true
-                            AccentButton {
-                                objectName: "dvdDownload"
-                                visible: !page.dl.on
-                                text: "Download Weights"
-                                kind: "tonal"
-                                onClicked: {
-                                    const why = Models.start(page.dvd.weightsKey)
-                                    if (why) Theme.toast("warning", "Download Weights", why)
-                                }
-                                HoverTip { tip: "Downloads DVD's checkpoint from Hugging Face into the models folder (4.5 GB; "
-                                                + "CC-BY-NC-4.0, non-commercial use only). Settings > Studio > Models lists them all." }
-                            }
-                            ProgressBar {
-                                visible: page.dl.running
-                                Layout.fillWidth: true
-                                from: 0; to: 1; value: page.dl.running ? page.dl.progress : 0
-                                background: Rectangle { implicitHeight: 6; radius: 3; color: Theme.trough }
-                                contentItem: Item { Rectangle { width: parent.parent.visualPosition * parent.width; height: 6; radius: 3; color: Theme.accent } }
-                            }
-                            AccentButton {
-                                visible: page.dl.on
-                                text: "Stop"; kind: "ghost"
-                                onClicked: page.dl.running ? Models.stop() : Models.unqueue(page.dvd.weightsKey)
-                            }
+                            from: 0; to: 1; value: page.dl.running ? page.dl.progress : 0
+                            background: Rectangle { implicitHeight: 6; radius: 3; color: Theme.trough }
+                            contentItem: Item { Rectangle { width: parent.parent.visualPosition * parent.width; height: 6; radius: 3; color: Theme.accent } }
+                        }
+                        AccentButton {
+                            visible: page.dl.on
+                            text: "Stop"; kind: "ghost"
+                            onClicked: page.dl.running ? Models.stop() : Models.unqueue(page.dvd.weightsKey)
                         }
                     }
-                    // typed, or picked from the menu, as VDA's; a typed size snaps up to a multiple of 16
-                    FieldRow {
-                        label: "Input Size"
-                        help: page.help("input_size")
-                        RowLayout {
-                            spacing: 6
+                }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.fgMutedIn(params); opacity: 0.18 }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 30
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.alignment: Qt.AlignTop
+                        spacing: Theme.rowGap
+                        SettingLine {
+                            title: "Input Size"; help: page.help("input_size")
                             VBox { objectName: "dvdInputSize"; key: "input_size"; boxWidth: 80 }
                             AccentButton {
                                 id: sizesBtn
@@ -268,20 +223,14 @@ Item {
                                     onObjectRemoved: (i, item) => sizesMenu.removeItem(item)
                                 }
                             }
+                        
                         }
-                    }
-                    // Billy's GUI's Width and Early Downsample (user, 2026-11-07)
-                    FieldRow {
-                        label: "Width"
-                        help: page.help("width")
-                        VBox { objectName: "dvdWidth"; key: "width"; boxWidth: 80 }
-                    }
-                    VCheck { objectName: "dvdEarlyDownsample"; key: "early_downsample"; text: "Early Downsample"; help: page.help("early_downsample") }
-                    FieldRow {
-                        label: "Window"
-                        help: page.help("window")
-                        RowLayout {
-                            spacing: 6
+                        SettingLine {
+                            title: "Width"; help: page.help("width")
+                            VBox { objectName: "dvdWidth"; key: "width"; boxWidth: 80 }
+                        }
+                        SettingLine {
+                            title: "Window"; help: page.help("window")
                             VBox { objectName: "dvdWindow"; key: "window"; boxWidth: 80 }
                             AccentButton {
                                 id: windowsBtn
@@ -307,79 +256,71 @@ Item {
                                     onObjectRemoved: (i, item) => windowsMenu.removeItem(item)
                                 }
                             }
+                        
+                        }
+                        SettingLine {
+                            title: "Overlap"; help: page.help("overlap")
+                            VBox { objectName: "dvdOverlap"; key: "overlap"; boxWidth: 80 }
                         }
                     }
-                    FieldRow {
-                        label: "Overlap"
-                        help: page.help("overlap")
-                        VBox { objectName: "dvdOverlap"; key: "overlap"; boxWidth: 80 }
-                    }
-                    // the VAE on TensorRT (user, 2026-11-07); not installed: to Settings > Studio > Models, as DepthCrafter's
-                    VCheck {
-                        objectName: "dvdTensorRT"; key: "use_tensorrt"; text: "TensorRT"
-                        guard: () => Theme.needModel("tensorrt", "TensorRT isn't installed yet",
-                                                     "Install NVIDIA TensorRT here, then tick TensorRT again.")
-                        help: page.help("use_tensorrt")
-                    }
-                }
-
-                Section {
-                    title: "Depth Range"
-                    enabled: page.idle
-                    FieldRow {
-                        label: "Normalise"
-                        help: page.help("normalise_mode")
-                        VDrop { objectName: "dvdNormalise"; key: "normalise_mode"; model: page.dvd.choices.normalise_mode }
-                    }
-                    FieldRow {
-                        label: "   ↳ Decay / Buffer"
-                        help: page.help("ema")
-                        shown: page.st.normalise_mode === "EMA"
-                        RowLayout {
-                            spacing: 8
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.alignment: Qt.AlignTop
+                        spacing: Theme.rowGap
+                        SettingLine {
+                            title: "Normalise"; help: page.help("normalise_mode")
+                            VDrop { objectName: "dvdNormalise"; key: "normalise_mode"; model: page.dvd.choices.normalise_mode; boxWidth: 150 }
+                        }
+                        SettingLine {
+                            title: "Decay / Buffer"; help: page.help("ema"); shown: page.st.normalise_mode === "EMA"
                             VBox { key: "ema_decay"; boxWidth: 72 }
                             VBox { key: "ema_buffer"; boxWidth: 72 }
+                        
+                        }
+                        SettingLine {
+                            title: "Output Format"; help: page.help("output_format")
+                            VDrop { objectName: "dvdOutputFormat"; key: "output_format"; model: page.dvd.choices.output_format; boxWidth: 150 }
+                        }
+                        SettingLine {
+                            title: "Output Suffix"; help: page.help("output_suffix")
+                            VBox { key: "output_suffix"; numeric: false; boxWidth: 150 }
+                        }
+                        SettingLine {
+                            title: "Max Frames"; help: page.help("process_length")
+                            VBox { key: "process_length"; boxWidth: 80 }
+                            Hint { text: Tr.t("-1 = all") }
+                        }
+                        // the switches lined up under the boxes, each right beside its name (user, 2026-12-21)
+                        ColumnLayout {
+                            Layout.topMargin: 4
+                            spacing: 4
+                            VSwitch { nameWidth: 112; gapAfter: 0
+                                objectName: "dvdTensorRT"; key: "use_tensorrt"; text: "TensorRT"
+                                guard: () => Theme.needModel("tensorrt", "TensorRT isn't installed yet",
+                                                             "Install NVIDIA TensorRT here, then tick TensorRT again.")
+                                help: page.help("use_tensorrt")
+                            }
+                            VSwitch { nameWidth: 112; gapAfter: 0
+                                objectName: "dvdLightVae"; key: "use_lightvae"; text: "LightVAE Pro"
+                                guard: () => Theme.needModel("lightvae", "LightVAE isn't downloaded yet",
+                                                             "Download LightVAE here, then tick LightVAE Pro again.")
+                                help: page.help("use_lightvae")
+                            }
+                            VSwitch { nameWidth: 112; gapAfter: 0; objectName: "dvdResume"; key: "move_to_finished"; text: "Resume"; help: page.help("move_to_finished") }
                         }
                     }
-                }
-            }
-
-            ColumnLayout {
-                id: col1
-                x: grid.colW + Theme.gap
-                width: grid.colW
-                spacing: Theme.gap
-
-                Section {
-                    title: "Frames & Output"
-                    enabled: page.idle
-                    FieldRow { label: "Process Max Frames (-1 All)"; labelWidth: 176; help: page.help("process_length"); VBox { key: "process_length" } }
-                    FieldRow { label: "Output Suffix"; labelWidth: 176; help: page.help("output_suffix"); VBox { key: "output_suffix"; numeric: false; boxWidth: 150 } }
-                    FieldRow {
-                        label: "Output Format"; labelWidth: 176
-                        help: page.help("output_format")
-                        VDrop { objectName: "dvdOutputFormat"; key: "output_format"; model: page.dvd.choices.output_format }
-                    }
-                    VCheck { objectName: "dvdResume"; key: "move_to_finished"; text: "Resume"; help: page.help("move_to_finished") }
-                }
-
-                ClipInfo {
-                    consoleRef: page.consoleRef
-                    rows: [
-                        { label: "Batch Progress", value: page.dvd.progressCount || " ", help: "Which clip of the batch is running, and how many there are." },
-                        { label: "Filename", value: page.dvd.clipName, help: "" },
-                        { label: "Resolution", value: page.dvd.clipResolution, help: "" },
-                        { label: "Frames", value: page.dvd.clipFrames, help: "" }
-                    ]
                 }
             }
 
             JobQueue {
+                id: dvdQueue
                 objectName: "dvdJobQueue"
+                compactHead: true
+                pickRows: true               // a click on a clip prices it in the VRAM estimate
                 x: grid.listX
                 width: Math.max(0, grid.width - x)
                 height: Math.max(grid.height, actionBar.y - Theme.gap - content.y - grid.y)
-                clip: true
                 source: page.dvd.jobClips
                 ctl: page.dvd
                 busy: page.dvd.busy
@@ -389,6 +330,15 @@ Item {
                           ? (page.dvd.framesPhase === "encode" ? 0.85 + 0.15 * page.dvd.framesDone / page.dvd.framesTotal
                                                                : 0.85 * page.dvd.framesDone / page.dvd.framesTotal) : 0
                 countText: page.dvd.progressCount || ""
+                // the same, as icon buttons on each row while the window is enlarged (user, 2026-11-25)
+                // the still plays its source clip before the job, its depth map after (user, 2026-11-30)
+                thumbPlays: true
+                thumbPlayLabel: "Play the source clip"
+                thumbPlayDoneLabel: "Play the depth map"
+                rowButtons: [{ id: "play", glyph: Theme.icon.play, tip: "Play the source clip" },
+                             { id: "explore", glyph: Theme.icon.openFolder, tip: "Open the source clip in Explorer" },
+                             { id: "finished", glyph: Theme.icon.toFolder, tip: "Move to Finished" },
+                             { id: "run", glyph: Theme.icon.bolt, tip: "Process This Clip Now" }]
                 rowActions: [{ id: "run", text: "Process This Clip Now" }, { id: "test", text: "Test Render" },
                              { id: "finished", text: "Move to Finished" },
                              { id: "send", text: "Send to Splatting", whenDone: true }]
@@ -403,14 +353,27 @@ Item {
     }
 
     ActionBar {
+        consoleRef: page.consoleRef     // Open Console in the slab's corner (user, 2026-12-05)
         id: actionBar
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 12
+        anchors.leftMargin: 18; anchors.rightMargin: 18     // in line with the cards
         tips: Tips.forStage("dvd")
+        // one row, the VRAM estimate in it while no job runs (user, 2026-12-21)
+        compact: true
+        estimate: est
+        pickedPath: dvdQueue.pickedPath
+        estimateClip: est.picked ? dvdQueue.shortName(dvdQueue.clipNames[est.pickedIndex] || "") : ""
+        estimateSettings: JSON.stringify(est.opts)
+        passName: page.dvd.framesPhase === "encode" ? "encode" : "depth"
+        clipFacts: [page.dvd.clipName, page.dvd.clipResolution,
+                    page.dvd.clipFrames && page.dvd.clipFrames !== "N/A" ? page.dvd.clipFrames + " frames" : ""]
+        onOpenOutput: page.dvd.openOutputFolder()
+        moreActions: runAll.actions
         busy: page.dvd.busy
-        // the clip's frames, depth then encode (the batch's count is in Current Clip Info)
+        // the clip's frames, depth then encode (the batch's count is in the status)
         done: page.dvd.busy ? page.dvd.framesDone : page.dvd.progressDone
         total: page.dvd.busy ? page.dvd.framesTotal : page.dvd.progressTotal
         // ...with the pass's speed and its time left (user, 2026-11-01), as the console's progress line
@@ -437,14 +400,16 @@ Item {
             onClicked: (page.prompt ? page.prompt.askStop({ stage: "DVD", safeText: "Stop after this clip", safeDetail: "the clip being processed finishes and its map is kept; the rest of the folder is left for the next Start.", onSafe: () => page.dvd.stopAfterClip(), onYes: () => page.dvd.stop() })
                          : page.dvd.stop())
         }
-
-        trailing: [
-            AccentButton {
-                text: "View Output Folder"
-                kind: "outline"
-                onClicked: page.dvd.openOutputFolder()
-            }
-        ]
+    }
+    RunThrough { id: runAll; stage: "depthcrafter_dvd"; idle: page.idle; count: dvdQueue.clipNames.length - dvdQueue.archivedCount }
+    DepthEstimate {
+        id: est
+        objectName: "dvdEstimate"
+        engine: "dvd"
+        st: page.st
+        queue: dvdQueue
+        busy: page.dvd.busy
+        keys: ["input_size", "width", "early_downsample", "window", "overlap", "use_tensorrt", "use_lightvae", "process_length"]
     }
 
     readonly property var stageMenus: [fileMenu]
@@ -478,11 +443,4 @@ Item {
         }
     }
 
-    DropZones {
-        over: inputSourceSection
-        store: page.st
-        targets: [{ key: "input_dir_or_file_var", label: "Input", folder: true, slash: false,
-                    files: ["mp4", "avi", "mov", "mkv", "webm", "flv", "gif"] },
-                  { key: "output_dir", label: "Output Folder", folder: true, slash: false }]
-    }
 }

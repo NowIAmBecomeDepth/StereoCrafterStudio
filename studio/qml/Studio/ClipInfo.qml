@@ -4,8 +4,8 @@ import QtQuick.Layouts
 import Studio
 
 // v1's "Current Clip Info" section: label / value rows, the value easing to
-// each new clip. Open Console sits on the heading line (v1 put it on a row of
-// its own under the values, which cost a row the page no longer has).
+// each new clip. Open Console moved to the progress slab's corner (ActionBar; user, 2026-12-05);
+// consoleRef stays for the pages that still pass it.
 //
 //   rows: [{ label, value, help }]  -- or a pair on one line, as v1 Splatting
 //         lays out its last rows: { label, value, label2, value2 }
@@ -17,18 +17,6 @@ Section {
     property int labelWidth: 110
     property int labelWidth2: 80
 
-    headerRight: [
-        AccentButton {
-            objectName: "openConsole"
-            visible: info.consoleRef !== null
-            text: "Open Console"
-            kind: "ghost"
-            iconGlyph: Theme.icon.console
-            implicitHeight: 26
-            onClicked: info.consoleRef.bringUp()
-        }
-    ]
-
     Repeater {
         model: info.rows
         RowLayout {
@@ -38,8 +26,8 @@ Section {
             Layout.preferredHeight: 20
             spacing: 10
             Text {
-                text: row.modelData.label
-                color: Theme.fgMuted
+                text: Tr.t(row.modelData.label)
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
                 Layout.preferredWidth: info.labelWidth
@@ -49,8 +37,8 @@ Section {
             }
             Text {
                 id: value
-                text: row.modelData.value || "N/A"
-                color: Theme.fg
+                text: Tr.t(row.modelData.value || "N/A")
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
                 elide: Text.ElideMiddle
@@ -70,8 +58,8 @@ Section {
             }
             Text {
                 visible: !!row.modelData.label2
-                text: row.modelData.label2 || ""
-                color: Theme.fgMuted
+                text: Tr.t(row.modelData.label2 || "")
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
                 horizontalAlignment: Text.AlignRight
@@ -80,8 +68,8 @@ Section {
             }
             Text {
                 visible: !!row.modelData.label2
-                text: row.modelData.value2 || "N/A"
-                color: Theme.fg
+                text: Tr.t(row.modelData.value2 || "N/A")
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
                 elide: Text.ElideMiddle

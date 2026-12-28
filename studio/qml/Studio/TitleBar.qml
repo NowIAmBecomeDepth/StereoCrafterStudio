@@ -20,6 +20,7 @@ Item {
     readonly property alias minButton: minBtn
     readonly property alias maxButton: maxBtn
     readonly property alias closeButton: closeBtn
+    readonly property real buttonsWidth: buttons.width      // the window's three buttons (Main's VRAM pill sits left of them)
     // The WindowFrame that owns this caption: Main's, or the console window's own.
     property var frame: typeof WinFrame !== "undefined" ? WinFrame : null
     readonly property bool nativeFrame: frame !== null && frame.active
@@ -42,8 +43,16 @@ Item {
     property string chipText: ""
     signal chipClicked()
     readonly property alias chipButton: chip
+    // A button just right of the name (user, 2026-11-16: Auto Convert); "" hides it. `actionActive`
+    // tints it (a still colour: a run is going).
+    property string actionText: ""
+    property string actionTip: ""
+    property bool actionActive: false
+    signal actionClicked()
+    readonly property alias actionButton: action
 
-    implicitHeight: 32
+    implicitHeight: 32 + roomAbove
+    property real roomAbove: 0          // the main window's: more over its VRAM pill (user, 2026-12-21)
 
     function toggleMaximized() {
         if (!window) return
@@ -59,48 +68,78 @@ Item {
         width: leftRow.width + 10
         height: bar.height - 6
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: leftRow.anchors.verticalCenterOffset
         Rectangle {
             anchors.fill: parent
             radius: 7
             visible: bar.nameClickable
-            color: nameTap.pressed ? Theme.alpha(Theme.fg, 0.12) : nameHover.hovered ? Theme.hover : "transparent"
+            color: nameTap.pressed ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.12) : nameHover.hovered ? Theme.hover : "transparent"
             Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
         }
         HoverHandler { id: nameHover; enabled: bar.nameClickable; cursorShape: Qt.PointingHandCursor }
         TapHandler { id: nameTap; enabled: bar.nameClickable; onTapped: bar.nameClicked() }
         HoverTip { tip: bar.nameClickable ? "Open the manual" : "" }
     }
+    // Auto Convert's Cinema mode (user, 2026-11-16): the name alone, letter-spaced, over the movie
+    property bool cinema: false
+    // ...set lower there, so the gap above its capitals matches the one to their left (user, 2026-11-16)
+    // ...in the ink the frame behind it asks for: white, or black over a bright top (AutoConvert.headerDark)
+    property color cinemaInk: "#ffffff"            // the name
+    property color cinemaCaptionInk: "#ffffff"     // the action pill and the window's buttons, on the right
+    Behavior on cinemaInk { ColorAnimation { duration: Theme.dur(400) } }
+    Behavior on cinemaCaptionInk { ColorAnimation { duration: Theme.dur(400) } }
+    property real cinemaDrop: 24                // capitals 33 px down, 33 px in (measured)
+
+    // the caption's frosted band under Liquid Glass, as the stage strip's (user, 2026-12-04: "add the frosted blur
+    // background to the very top project area"): across the whole bar, under the name, the project and the buttons
+    FrostBand {
+        objectName: "titleFrost"
+        z: -1
+        // the whole bar, up to the window's top edge (user, 2026-12-04: "the frost can go all the way to the top for
+        // the title bar"): its fade above and at the sides falls outside the window, only the one below shows
+        x: 0
+        width: bar.width
+        y: 0
+        height: bar.height
+        radius: 0
+        fade: 18
+        visible: Theme.liquid && !!Theme.liquidSoft && !!Theme.liquidBackdrop && !bar.cinema
+    }
+
     Row {
         id: leftRow
-        x: 12
+        visible: !bar.cinema          // Cinema mode draws the name in its own glass bar (user, 2026-11-16)
+        // no app icon before the name, and the name further in and lower (user, 2026-12-02: "a larger
+        // diagonal gap like auto mode")
+        x: bar.cinema ? 32 : 24
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: bar.cinema ? bar.cinemaDrop : 4
         spacing: 8
-        Image {
-            anchors.verticalCenter: parent.verticalCenter
-            source: typeof Shell !== "undefined" && Shell.appIconUrl ? Shell.appIconUrl
-                                                                     : Qt.resolvedUrl("../../../assets/StereoCrafter.ico")
-            sourceSize: Qt.size(16, 16)
-            width: 16
-            height: 16
-            smooth: true
-        }
+        // the name letter-spaced in capitals, as Cinema mode's (user, 2026-11-16: "lets add that to regular
+        // studio mode too"); a size smaller in the 32 px caption
         Text {
+            objectName: "titleName"
             anchors.verticalCenter: parent.verticalCenter
-            text: bar.window ? bar.window.title : ""
-            color: bar.windowActive ? Theme.fg : Theme.fgFaint
-            font.family: Theme.bodyFont
-            font.pixelSize: 12
+            // Studio's own name with a 2 after it (user, 2026-12-14: "add a 2 to the sc studio title in the splash screen
+            // and the top left corner of the window"); the window's title (taskbar, single-instance lookup) stays as it is
+            text: Tr.t(!bar.window ? "" : bar.window.title.replace(/^StereoCrafter Studio/, "StereoCrafter Studio 2").toUpperCase())
+            color: bar.cinema ? bar.cinemaInk : bar.windowActive ? Theme.groundInk : Theme.groundInkFaint
+            font.family: Theme.headingFont
+            font.pixelSize: bar.cinema ? 15 : 13
+            font.letterSpacing: bar.cinema ? 3 : 2.5
+            font.weight: Font.DemiBold
             Behavior on color { ColorAnimation { duration: Theme.dur(160) } }
         }
         // 3D glasses beside the name (user, 2026-09-28), in the caption's colour
         GlassesIcon {
             objectName: "titleGlasses"
+            visible: !bar.cinema
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: -1
             width: 26
             height: implicitHeight
             implicitWidth: 26
-            color: bar.windowActive ? Theme.fg : Theme.fgFaint
+            color: bar.windowActive ? Theme.groundInk : Theme.groundInkFaint
             Behavior on color { ColorAnimation { duration: Theme.dur(160) } }
         }
     }
@@ -121,7 +160,7 @@ Item {
             anchors.fill: parent
             color: btn.danger && (btn.hovered || btn.pressed)
                    ? (btn.pressed ? "#b3251a" : "#c42b1c")
-                   : (btn.pressed ? Theme.alpha(Theme.fg, 0.12) : (btn.hovered ? Theme.alpha(Theme.fg, 0.08) : "transparent"))
+                   : (btn.pressed ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.12) : (btn.hovered ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.08) : "transparent"))
             Behavior on color { ColorAnimation { duration: Theme.dur(100) } }
         }
         Icon {
@@ -129,7 +168,8 @@ Item {
             glyph: btn.glyph
             size: 10
             color: btn.danger && (btn.hovered || btn.pressed) ? "#ffffff"
-                   : (bar.windowActive ? Theme.fg : Theme.fgFaint)
+                   : bar.cinema ? Theme.alpha(bar.cinemaCaptionInk, bar.windowActive ? 1 : 0.6)
+                   : (bar.windowActive ? Theme.groundInk : Theme.groundInkFaint)
         }
         HoverHandler { id: hover }
         TapHandler { id: tap; onTapped: btn.clicked() }
@@ -144,7 +184,8 @@ Item {
         readonly property string shown: empty ? "Select project folder…" : bar.centerText
         visible: !empty || bar.centerClickable
         readonly property real room: Math.max(0, Math.min(bar.width / 2 - leftRow.width - leftRow.x - 24,
-                                                          bar.width / 2 - buttons.width - 24))
+                                                          bar.width / 2 - buttons.width - 24
+                                                          - (action.visible ? action.width + 14 : 0)))
         readonly property real pad: bar.centerClickable ? 10 : 0
         readonly property real iconW: bar.centerClickable ? 13 + 7 : 0
         width: Math.min(centreText.implicitWidth + iconW + 2 * pad, 2 * room)
@@ -156,7 +197,7 @@ Item {
             anchors.fill: parent
             radius: 7
             visible: bar.centerClickable
-            color: centreTap.pressed ? Theme.alpha(Theme.fg, 0.12) : centreHover.hovered ? Theme.hover : "transparent"
+            color: centreTap.pressed ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.12) : centreHover.hovered ? Theme.hover : "transparent"
             Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
         }
         Icon {
@@ -173,9 +214,10 @@ Item {
             x: centre.pad + centre.iconW
             width: centre.width - x - centre.pad
             anchors.verticalCenter: parent.verticalCenter
-            text: centre.shown
+            text: Tr.t(centre.shown)
             elide: Text.ElideRight
-            color: !bar.windowActive ? Theme.fgFaint : centre.empty ? Theme.fgMuted : Theme.fg
+            color: !bar.windowActive ? Theme.groundInkFaint : centre.empty ? Theme.alpha(Theme.groundInk, 0.7)
+                                                                           : Theme.groundInk
             font.family: Theme.headingFont
             font.pixelSize: 13
             font.weight: Font.DemiBold
@@ -190,6 +232,42 @@ Item {
         }
     }
 
+    // The action button, beside the window's buttons (user, 2026-11-16: "move that button next to the windows
+    // -OX buttons")
+    Item {
+        id: action
+        objectName: "titleAction"
+        readonly property real gap: 10
+        visible: bar.actionText !== ""
+        width: actionLabel.implicitWidth + 22
+        height: 22
+        x: buttons.x - width - gap
+        anchors.verticalCenter: parent.verticalCenter
+
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            readonly property color ink: bar.actionActive ? Theme.accent : bar.cinema ? bar.cinemaCaptionInk : Theme.groundInk
+            color: actionTap.pressed ? Theme.alpha(ink, 0.22)
+                   : actionHover.hovered ? Theme.alpha(ink, 0.14) : Theme.alpha(ink, bar.actionActive ? 0.1 : 0.05)
+            border.width: 1
+            border.color: Theme.alpha(ink, actionHover.hovered ? 0.6 : 0.3)
+            Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
+        }
+        Text {
+            id: actionLabel
+            anchors.centerIn: parent
+            text: Tr.t(bar.actionText)
+            color: bar.cinema ? Theme.alpha(bar.cinemaCaptionInk, bar.windowActive ? 1 : 0.6)
+                   : !bar.windowActive ? Theme.groundInkFaint : bar.actionActive ? Theme.accentInk : Theme.groundInk
+            font.family: Theme.bodyFont
+            font.pixelSize: 12
+        }
+        HoverHandler { id: actionHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { id: actionTap; onTapped: bar.actionClicked() }
+        HoverTip { tip: bar.actionTip }
+    }
+
     // The chapter chip, just right of the project name
     Item {
         id: chip
@@ -201,7 +279,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         // shown only while it clears the caption buttons
         visible: bar.chipText !== "" && centre.visible && !centre.empty
-                 && x + width <= bar.width - buttons.width - 16
+                 && x + width <= bar.width - buttons.width - 16 - (action.visible ? action.width + action.gap : 0)
 
         Rectangle {
             anchors.fill: parent
@@ -216,9 +294,9 @@ Item {
             id: chipLabel
             anchors.centerIn: parent
             width: Math.min(implicitWidth, chip.width - 18)
-            text: bar.chipText
+            text: Tr.t(bar.chipText)
             elide: Text.ElideRight
-            color: bar.windowActive ? Theme.accentInk : Theme.fgFaint
+            color: bar.windowActive ? Theme.accentInk : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: 12
             font.italic: bar.chipText === "Mixed"

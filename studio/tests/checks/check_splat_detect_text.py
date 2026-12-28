@@ -97,15 +97,16 @@ ed = pv._editors["submask"]
 
 # Core slider (SliderRow.write), then the debounce
 core = find(sm.contentItem(), lambda c: c.metaObject().className().startswith("SliderRow") and c.property("key") == "core")
-QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 120)); pump(0.2); settle()
+QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 120), Q_ARG("QVariant", None)); pump(0.2); settle()
 check("Core reaches the editor", ed.settings["core"] == 120, str(ed.settings["core"]))
 m120 = int((ed.mask > 0).sum())
-QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 250)); pump(0.2); settle()
+QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 250), Q_ARG("QVariant", None)); pump(0.2); settle()
 check("a higher Core keys less", int((ed.mask > 0).sum()) <= m120, f"{m120} -> {int((ed.mask > 0).sum())}")
-QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 100)); pump(0.2); settle()
+QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 100), Q_ARG("QVariant", None)); pump(0.2); settle()
 
 # drag the detection rectangle
-pic = find(sm.contentItem(), lambda c: c.metaObject().className().startswith("QQuickImage"))
+# by name: the window's glass backdrop (GlassBackdrop, 2026-12-04) has an Image of its own ahead of it
+pic = find(sm.contentItem(), lambda c: c.objectName() == "submaskPicture")
 pw, ph = pic.property("paintedWidth"), pic.property("paintedHeight")
 ox, oy = (pic.width() - pw) / 2, (pic.height() - ph) / 2
 a = pic.mapToScene(QPointF(ox + 0.1 * pw, oy + 0.7 * ph)); b = pic.mapToScene(QPointF(ox + 0.9 * pw, oy + 0.95 * ph))
@@ -250,16 +251,17 @@ check("v1's status line", status and status[-1] == f"Subtitle mask saved: {out.n
 _TK = ("submask_grow", "submask_soften", "submask_clean", "submask_conv", "pop_out",
        "rain_mode", "rain_any_direction", "rain_depth", "rain_amount", "rain_layers", "rain_strands",
        "rain_lights", "rain_pop", "rain_preset", "rain_guard", "rain_particle", "rain_placement",
-       "rain_grow", "rain_reflections", "rain_spread", "rain_spacing", "rain_conv")
+       "rain_grow", "rain_reflections", "rain_spread", "rain_spacing", "rain_conv", "rain_wide")
 sp._set("submask_grow", 5); sp._set("submask_soften", 2.5); sp._set("submask_conv", -0.3)
-sp._set("pop_amount", 6.0); sp._set("rain_mode", "moving"); sp._set("rain_depth", 0.3); settle()
+sp._set("pop_amount", 6.0); sp._set("rain_mode", "moving"); sp._set("rain_depth", 0.3)
+sp._set("rain_wide", True); settle()      # Wide drops (user, 2026-12-11)
 _d2 = json.loads(sc[0].read_text()) if sc else {}
 check("Text dials turned after Save go into the clip's sidecar",
       (_d2.get("submask_grow"), _d2.get("submask_soften"), _d2.get("submask_conv")) == (5.0, 2.5, -0.3),
       str({k: _d2.get(k) for k in _TK[:4]}))
 check("...and Pop-Out and Rain too",
-      (_d2.get("pop_out"), _d2.get("rain_mode"), _d2.get("rain_depth")) == (6.0, "moving", 0.3),
-      str({k: _d2.get(k) for k in ("pop_out", "rain_mode", "rain_depth")}))
+      (_d2.get("pop_out"), _d2.get("rain_mode"), _d2.get("rain_depth"), _d2.get("rain_wide")) == (6.0, "moving", 0.3, True),
+      str({k: _d2.get(k) for k in ("pop_out", "rain_mode", "rain_depth", "rain_wide")}))
 check("...the rest of the sidecar as it was",
       {k: v for k, v in _d2.items() if k not in _TK} == {k: v for k, v in data.items() if k not in _TK})
 _vs = sp._ensure_processor()._get_video_specific_settings(str(clip), sp.build_settings(), False)
@@ -267,11 +269,13 @@ check("...and the render's per-clip settings carry them",
       (_vs.get("submask_grow"), _vs.get("submask_soften"), _vs.get("submask_conv")) == (5.0, 2.5, -0.3),
       str({k: _vs.get(k) for k in _TK[:4]}))
 check("...Pop-Out and Rain as well (a batch reads Pop-Out from the sidecar only)",
-      (_vs.get("pop_amount"), _vs["rain"]["mode"], _vs["rain"]["depth"]) == (6.0, "moving", 0.3),
-      str((_vs.get("pop_amount"), _vs["rain"]["mode"], _vs["rain"]["depth"])))
+      (_vs.get("pop_amount"), _vs["rain"]["mode"], _vs["rain"]["depth"], _vs["rain"]["wide"]) == (6.0, "moving", 0.3, True),
+      str((_vs.get("pop_amount"), _vs["rain"]["mode"], _vs["rain"]["depth"], _vs["rain"].get("wide"))))
+_rw = [o for o in page.findChildren(QObject) if o.objectName() == "rainWide"]
+check("Wide drops' switch on the page", len(_rw) == 1 and _rw[0].property("key") == "rain_wide", str(len(_rw)))
 for _k in ("submask_grow", "submask_soften", "submask_conv", "pop_amount"):
     sp._set(_k, 0)
-sp._set("rain_mode", "off"); sp._set("rain_depth", 0.5)
+sp._set("rain_mode", "off"); sp._set("rain_depth", 0.5); sp._set("rain_wide", False)
 settle()
 
 # reopen: settings from the sidecar
@@ -305,7 +309,7 @@ check("Set From / O mark the frame showing", (sget()["from"], sget()["to"]) == (
       and (fromBox.property("text"), toBox.property("text")) == ("32", "40"), (sget().get("from"), sget().get("to")))
 fromBox.setProperty("text", "30"); toBox.setProperty("text", "40")
 pv.editorOp("submask", "set_range", ["30", "40"]); settle()
-QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 180)); pump(0.2); settle()
+QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 180), Q_ARG("QVariant", None)); pump(0.2); settle()
 check("its own Core and range", (ed.segments[0]["core"], ed.segments[1]["core"]) == (100, 180)
       and (ed.segments[1]["from"], ed.segments[1]["to"]) == (30, 40), [(sg["core"], sg["from"], sg["to"]) for sg in ed.segments])
 marks = [c for c in walk(sm.contentItem(), []) if c.objectName() == "submaskRangeMarks"]
@@ -368,7 +372,7 @@ check("+ Add brings one back", len(chips()) == 1 and fromBox.isVisible())
 # the sidecar's Detect Text settings erased
 pv.editorOp("submask", "seek", [10]); settle()
 click_item(sm, byname("submaskFreeze")); settle()
-QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 140)); pump(0.2); settle()
+QMetaObject.invokeMethod(core, "write", Q_ARG("QVariant", 140), Q_ARG("QVariant", None)); pump(0.2); settle()
 click_item(sm, byname("submaskResetAll")); pump(0.4)
 alerts = [o for o in sm.findChildren(QObject) if o.metaObject().className().startswith("PromptDialog")]
 check("Reset All asks first", alerts and alerts[0].property("opened") and alerts[0].property("title") == "Reset All")

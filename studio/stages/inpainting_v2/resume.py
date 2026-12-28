@@ -66,6 +66,9 @@ def signature(input_path: str, *, frames_chunk: int, frames_overlap: int, tile_n
     # FP8 Math changes the latents a little: only when on, so earlier checkpoints still match without it
     if fp8_matmul.enabled():
         sig["fp8_matmul"] = True
+    from studio.stages.inpainting_v2 import int8_matmul   # Int8 Math (2026-11-23): the same, its own mark
+    if int8_matmul.enabled():
+        sig["int8_matmul"] = True
     return sig
 
 

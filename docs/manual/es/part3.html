@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor de profundidad · Manual de StereoCrafter Studio</title>
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+
+<div class="caption">
+  <img src="../../../assets/StereoCrafter.ico" alt="">
+  <span>StereoCrafter Studio · Manual</span> <span class="where">Parte 3 de 5</span>
+</div>
+
+<nav class="tabs">
+  <a href="index.html">Contenido</a> <a href="part1.html"><span class="n">1.</span>Primeros pasos</a> <a href="part2.html"><span class="n">2.</span>El proceso</a> <a href="part3.html" class="current"><span class="n">3.</span>Editor de profundidad</a> <a href="part4.html"><span class="n">4.</span>Ejecutar trabajos</a> <a href="part5.html"><span class="n">5.</span>Personalizar</a> <a href="appendices.html">Apéndices</a>
+</nav>
+
+<main class="page">
+
+<header class="hero">
+  <div class="kicker">Parte 3</div>
+  <h1>El Editor de profundidad</h1>
+  <p>Corrige a mano un mapa de profundidad, objeto por objeto, antes de que lo use Splatting. Una IA llamada SAM 3 selecciona el objeto por ti y lo sigue por el clip; tú decides cómo debe cambiar su profundidad.</p>
+</header>
+
+<!-- ======================================================================== -->
+<section class="section" id="when">
+  <h2><span class="num">11</span> Cuándo corregir un mapa de profundidad <a class="anchor" href="#when">#</a></h2>
+
+  <p>DepthCrafter acierta en la mayoría de los planos, pero a veces un objeto sale mal: un letrero que debería ser plano se abomba, una persona se funde con la pared de detrás, una carretera que debería alejarse queda plana, o algo falta por completo en la profundidad. En 3D ese objeto queda entonces a la profundidad equivocada, o se dobla.</p>
+  <p>Lo normal es notarlo en la vista previa de Splatting. Desde ahí, el recorrido es:</p>
+  <ol>
+    <li>En Splatting, con el clip en la vista previa, pulsa <span class="btn">Editar mapa</span>. El editor se abre en la pestaña <span class="btn">Extra</span> con ese clip y su mapa ya cargados.</li>
+    <li>Selecciona el objeto, síguelo por el clip y cambia su profundidad (secciones 13 y 14).</li>
+    <li>Pulsa <span class="btn">Renderizar profundidad editada</span>. Studio pregunta si usarlo en Splatting: elige <span class="btn">Usar en Splatting</span>.</li>
+    <li>Estás de vuelta en Splatting, en el mismo clip, que ahora lee el mapa editado. En Próximos trabajos el clip recibe el distintivo del lápiz.</li>
+  </ol>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/20_de_page.webp" alt="El Editor de profundidad con un clip cargado">
+      <span class="marker" style="left:1.2%;top:16.4%">1</span>
+      <span class="marker" style="left:1.2%;top:32%">2</span>
+      <span class="marker" style="left:2.4%;top:46%">3</span>
+      <span class="marker" style="left:1.4%;top:92.4%">4</span>
+      <span class="marker" style="left:72.6%;top:32%">5</span>
+      <span class="marker" style="left:72%;top:59.6%">6</span>
+    </div></div>
+    <figcaption><b>1</b> Clip · <b>2</b> Vista y Herramienta · <b>3</b> la imagen · <b>4</b> los fotogramas · <b>5</b> Capas y seguimiento · <b>6</b> las páginas: Segmentar, Capa, Degradado, Global, Salida.</figcaption>
+  </figure>
+
+  <h3>Abrir tú un clip</h3>
+  <p>En el panel <b>Clip</b>, elige el <span class="set">Vídeo de origen</span> (el clip en color) y el <span class="set">Mapa de profundidad</span> (relleno por ti cuando se encuentra <code>&lt;clip&gt;_depth.mp4</code> al lado), y pulsa <span class="btn">Cargar clip</span>. <span class="btn">Tomar del último trabajo DepthCrafter</span> lista los últimos clips que hizo DepthCrafter; con un proyecto abierto solo cuenta un trabajo de ese proyecto. Si ya editaste un clip, tu edición se vuelve a abrir con él.</p>
+  <p>Con un proyecto abierto, <span class="btn">Examinar...</span> empieza en las carpetas de ese proyecto, en el capítulo en el que está Splatting (si no, DepthCrafter): los clips Source para el clip, los mapas para el mapa y la salida. Una casilla con el archivo de otro proyecto muestra una etiqueta ámbar <b>Desde</b> (<a href="part1.html#foreign-folder">Parte 1</a>).</p>
+
+  <h3>Mirar el clip</h3>
+  <ul>
+    <li><span class="set">Vista</span>: <b>RGB</b> (el clip en color), <b>Profundidad</b> (el mapa original), <b>Editado</b> (el mapa con tus cambios) y <b>3D</b> (sección 15).</li>
+    <li><span class="set">Máscaras</span> tiñe cada objeto seleccionado con el color de su capa; <span class="set">Solo contorno</span> dibuja solo su borde. <span class="set">Profundidad en color</span> muestra la profundidad en color en vez de gris, donde los escalones pequeños se ven mucho mejor; usa los 10 bits completos del mapa, así que hasta un nivel de diferencia cambia el color. <span class="set">Dither</span> (activado por defecto) muestra el gris con el mismo detalle: el mapa tiene unos 900 tonos pero la pantalla solo 256, así que una pendiente suave como una pared o un suelo se vería en bandas planas; un tenue patrón fijo recupera los tonos intermedios. Solo cambia la imagen: el mapa renderizado es siempre de 10 bits completos. <span class="set">RGB/D</span> (RGB sobre profundidad) superpone el clip en color a la profundidad, para comprobar que los bordes coinciden. <span class="set">Motas</span> tiñe las motas claras que DepthCrafter deja en los bordes izquierdos de las cosas: ver <a href="#despeck">Quitar motas de los bordes izquierdos</a>, abajo.</li>
+    <li>Recorre los fotogramas con el deslizador, los botones <span class="btn">&lt;</span> <span class="btn">&gt;</span> o las teclas de flecha.</li>
+    <li>Amplía con la rueda del ratón o pellizcando en el panel táctil, alrededor del punto bajo el puntero, como en Splatting y Unión (aquí también dos dedos de lado recorren los fotogramas); arrastra con el botón central para moverte. La casilla <span class="set">Zoom</span> tras el contador de fotogramas elige un tamaño, o <span class="set">Ajustar</span> para ver otra vez el fotograma entero. En la vista 3D <b>Ojo derecho + huecos</b>, que no admite clics, el botón izquierdo también arrastra, y un doble clic amplía o vuelve al fotograma entero.</li>
+  </ul>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/21_de_depth.webp" alt="El mapa de profundidad en color"></div></div>
+    <figcaption>El mismo fotograma en <b>Profundidad</b>, con <span class="set">Profundidad en color</span> activado.</figcaption>
+  </figure>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="sam3">
+  <h2><span class="num">12</span> Preparar SAM 3 <a class="anchor" href="#sam3">#</a></h2>
+
+  <p>SAM 3 es la IA que encuentra y sigue objetos. No se instala con Studio, porque su archivo de modelo es grande y sus autores piden solicitar acceso antes. Prepáralo una vez, desde la página <b>Segmentar</b>:</p>
+  <ol>
+    <li><b>Paquetes.</b> Pulsa <span class="btn">Instalar paquetes</span>. Antes de hacer nada muestra lo que añadirá, y nunca quita nada.</li>
+    <li><b>Acceso.</b> El modelo de SAM 3 es de <i>acceso restringido</i>: solicítalo en su página de Hugging Face, <code>huggingface.co/facebook/sam3</code>, y luego inicia sesión en Hugging Face en <b>Ajustes → Studio → <a href="part1.html#models">Modelos</a></b> (o ejecuta <code>hf auth login</code> en una terminal).</li>
+    <li><b>El modelo.</b> Pulsa <span class="btn">Descargar pesos</span>. Unos 3,4 GB van a <code>weights/SAM3</code>, con una barra que muestra cuánto lleva. <span class="btn">Detener</span> lo corta en el acto; lo descargado se conserva, y el siguiente <span class="btn">Descargar pesos</span> sigue desde ahí. Es la misma descarga que la fila de SAM 3 en Ajustes → Studio → Modelos.</li>
+  </ol>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/24_de_sam_panel.webp" alt="La página Segmentar antes de preparar SAM 3"></div></div>
+    <figcaption>Antes de preparar SAM 3, la página Segmentar se abre con su panel <b>SAM 3</b>: lo que falta todavía, y <span class="btn">Instalar paquetes</span> / <span class="btn">Descargar pesos</span>. Aquí los paquetes ya están y solo faltan los pesos. Cuando están ambos, el panel desaparece.</figcaption>
+  </figure>
+
+  <h3>Memoria gráfica</h3>
+  <ul>
+    <li>SAM 3 necesita unos <b>4 GB</b> de memoria gráfica. Se carga con tu primer clic y se queda cargado; <span class="btn">Liberar modelo</span> la libera en el acto, y Studio la libera solo cuando otra etapa empieza un trabajo.</li>
+    <li><span class="set">Guardar fotogramas en la RAM</span> ahorra memoria gráfica en clips largos (si no, cada fotograma ocupa unos 6 MB en la tarjeta), a costa de algo de velocidad.</li>
+  </ul>
+  <p>Las mismas tres cosas están en los <b>Ajustes</b> (con el Editor de profundidad a la vista, en <b>Extra → SAM 3</b>), junto con <b>Desinstalar SAM 3...</b>. Lleva el archivo del modelo (varios GB) a la Papelera de reciclaje, de donde puedes restaurarlo; los paquetes pequeños siguen instalados. Para volver a usar SAM 3, pulsa <span class="btn">Descargar pesos</span>.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="masking">
+  <h2><span class="num">13</span> Enmascarar objetos <a class="anchor" href="#masking">#</a></h2>
+
+  <p>Cada cambio que haces vive en una <b>capa</b>. Una capa es una selección (uno o más objetos, su <b>máscara</b>) más el cambio de profundidad aplicado dentro. Las capas se aplican de abajo arriba en la lista, así que una capa ve los cambios de las que tiene debajo.</p>
+
+  <h3>Seleccionar un objeto</h3>
+  <p>En la página <b>Segmentar</b>, elige una <span class="set">Herramienta</span> sobre la imagen:</p>
+  <ul>
+    <li><b>Añadir</b>: haz clic en el objeto. Haz clic en otra parte de él para añadir a la selección; <kbd>Ctrl</kbd>+clic empieza un segundo objeto en la misma capa.</li>
+    <li><b>Quitar</b>: haz clic en una zona para recortarla de la máscara. El clic derecho quita con cualquier herramienta.</li>
+    <li><b>Recuadro</b>: arrastra un recuadro alrededor del objeto.</li>
+    <li><b>Buscar</b>: escribe qué es, en inglés, como <i>person</i>, <i>car</i> o <i>road</i>, y pulsa <span class="btn">Buscar</span>. SAM 3 selecciona todos los que hay en el fotograma, y al seguir recoge también los nuevos que entran en el plano.</li>
+    <li><b>Forma</b>: dibuja tú la máscara, para un <b>plano de cámara fija</b>: vale en todos los fotogramas y no se sigue nada. Ver <a href="#shapes">Dibujar una máscara con una forma</a>, abajo.</li>
+  </ul>
+  <p>Hacer clic sin una capa seleccionada empieza una nueva; también <span class="btn">Nueva</span>. <span class="set">Segmentar en</span> elige qué imagen mira SAM 3: <b>RGB</b> (lo habitual, y la única manera de atrapar un objeto que el mapa no captó) o <b>Profundidad</b> (para formas claras en la profundidad pero confusas en color).</p>
+  <p>Un clic equivocado se puede quitar: haz clic en su punto en la imagen para elegirlo (lo muestra un anillo amarillo), <kbd>Shift</kbd>+clic para elegir más, y pulsa <kbd>Delete</kbd>. SAM 3 vuelve a calcular la máscara con los clics que quedan; si borras los últimos clics de un fotograma, su máscara se va con ellos. Deshacer los devuelve, y <kbd>Esc</kbd> suelta la elección. Un clic en un punto solo lo elige, no añade otro.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/25_de_click.webp" alt="Un hombre seleccionado con tres clics"></div></div>
+    <figcaption>Tres clics con <b>Añadir</b> (los puntos verdes: cara, camisa, chaqueta) y SAM 3 tiene a la persona entera: la máscara tiñe la imagen, y la <b>Capa 1</b> está en la lista de capas, aún sin seguimiento.</figcaption>
+  </figure>
+
+  <h3 id="shapes">Dibujar una máscara con una forma</h3>
+  <p>Usa <b>Forma</b> en <b>planos de cámara fija</b>: una cámara quieta en un trípode, o que viaja con lo que filma (el interior de un coche visto desde el salpicadero). Todo lo que está quieto en pantalla está en el mismo sitio en todos los fotogramas, así que no hay nada que seguir: dibujas su contorno una vez y la capa lo usa en <i>todos</i>. SAM 3 no se ejecuta, así que es instantáneo y nunca se desvía ni parpadea como puede hacer una máscara seguida en algo difícil: una ventana, una pared, un letrero, una puerta, una pantalla de TV. Si la cámara se mueve (barrido, acercamiento, sacudida), la forma se queda quieta mientras la imagen se mueve debajo; en ese caso sigue el objeto con SAM 3.</p>
+  <p>Elige <b>Forma</b> en la fila <span class="set">Herramienta</span>; una fila debajo elige el tipo:</p>
+  <ul>
+    <li><b>Puntos</b>: haz clic en cada esquina de un contorno cualquiera. Una línea desde el último punto sigue al puntero. Ciérralo haciendo clic otra vez en el primer punto, con doble clic o pulsando <kbd>Enter</kbd>; necesita al menos tres puntos. El clic derecho o <kbd>Backspace</kbd> quita el último punto, y <kbd>Esc</kbd> descarta la forma.</li>
+    <li><b>Rectángulo</b> y <b>Elipse</b>: arrastra para dibujar uno.</li>
+  </ul>
+  <p>Mantén pulsada <kbd>Ctrl</kbd> al empezar una forma para <b>recortar</b> su zona de la capa (se dibuja en rojo mientras la colocas, en amarillo cuando añade): el travesaño de una ventana, un agujero en un letrero. Las formas se aplican en el orden en que se dibujaron, así que un recorte quita lo dibujado antes. Una capa admite cualquier número de formas; <span class="btn">Borrar formas</span> las quita todas (Deshacer las devuelve, y cada forma es un paso propio). Cambiar de herramienta, tipo o capa descarta una forma empezada y sin cerrar.</p>
+  <p>Para alargar o acortar un lado de una forma, arrastra ese lado. Apunta a un borde de una forma de puntos o rectángulo en la capa seleccionada (el puntero pasa a ser una flecha doble) y arrástralo: un borde vertical va a izquierda o derecha, uno horizontal arriba o abajo, y el resto se queda donde está; arrastra hacia fuera el extremo de un contorno en L y ese brazo se alarga. Un borde inclinado se mueve en la dirección a la que esté más cerca. Cada arrastre es un paso de Deshacer.</p>
+  <p>Una forma va a la capa seleccionada si es una capa de formas o aún está vacía. Con una capa seguida seleccionada, la forma empieza una capa propia (<b>Forma 1</b>, <b>Forma 2</b>...), así que el seguimiento nunca borra una forma y una forma nunca se sigue. Dibuja en las vistas 2D (amplía con la rueda para un contorno preciso; el botón central mueve). Desde ahí una capa de formas funciona como cualquier otra: modificar, añadir o borrar en la página <b>Capa</b>, sus ajustes de borde y profundidad, fotogramas clave, y su rango de fotogramas si el cambio es solo para parte del clip. Las formas se guardan con el proyecto como contornos, no imágenes, así que siguen nítidas a cualquier tamaño, tras <span class="btn">Ampliar mapa</span> y en un render a la resolución del original. Para polvo o reflejos en un cristal, dibuja las ventanas con formas y usa el borrado del clip con <b>Polvo</b> o <b>Estático</b> (abajo).</p>
+
+  <h3>Seguirlo por el clip</h3>
+  <p>Una selección empieza en un fotograma. Pulsa <span class="btn">Iniciar seguimiento</span> y SAM 3 sigue los objetos de la capa por todos los fotogramas, hacia delante y hacia atrás desde donde los seleccionaste. La edición solo vale para todo el clip cuando la capa está seguida.</p>
+  <p><span class="btn">Iniciar aquí</span>, al lado, sigue desde el fotograma en el que estás en una sola dirección, y deja como está la máscara de todos los demás. La flecha contigua elige la dirección: adelante por los <b>siguientes</b> (incluido este), o atrás por los <b>anteriores</b>. Úsalo cuando el principio de un plano ya está bien y solo hay que volver a seguir el resto, o al revés. La línea fina bajo los botones muestra hasta dónde ha llegado.</p>
+  <p><b>TensorRT.</b> Cuando Studio tiene NVIDIA TensorRT (Ajustes &gt; Studio &gt; Modelos), SAM 3 sigue a través de él: una quinta parte más rápido con clics y recuadros, y un tercio con una búsqueda de texto, con cualquier número de objetos. El primer seguimiento en una tarjeta nueva crea sus motores: alrededor de un minuto, una vez, mientras la línea espera, y otro minuto en la primera búsqueda de texto. Las máscaras pueden diferir en un píxel en los bordes, lo mismo que las cambia el propio SAM 3 por el menor redondeo. Ocupa unos 2 GB más de la tarjeta mientras SAM 3 está cargado.</p>
+  <div class="tip"><b>Si la máscara se desvía</b><span>Ve a un fotograma donde esté mal, corrígela allí añadiendo o quitando con clics, y vuelve a seguir; con el seguimiento desde aquí, solo a partir de ese fotograma. SAM 3 usa todos los fotogramas que has corregido, no solo el primero.</span></div>
+  <p><b>Parches.</b> En una capa ya seguida, un clic de <b>Añadir</b> o un <b>Recuadro</b> fuera de su máscara — un trozo que el seguimiento perdió — se sigue por separado y se añade a las máscaras de la capa. El seguimiento propio de la capa, incluido el de una búsqueda de texto, no se repite.</p>
+  <figure class="shot pair">
+    <div class="frame"><div class="canvas"><img src="../shots/26_de_track_a.webp" alt="La máscara seguida en el fotograma 9"></div>
+      <span class="label">Fotograma 9</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/26_de_track_b.webp" alt="La máscara seguida en el fotograma 91"></div>
+      <span class="label">Fotograma 91</span></div>
+    <figcaption>Tras <span class="btn">Iniciar seguimiento</span>, la máscara marcada en el fotograma 50 lo sigue por el clip mientras cruza el puente y la cámara gira con él.</figcaption>
+  </figure>
+
+  <h3>Gestionar las capas</h3>
+  <ul>
+    <li><span class="btn">Subir</span> y <span class="btn">Bajar</span> cambian el orden en que se aplican las capas; <span class="btn">Eliminar</span> quita una.</li>
+    <li>En la página <b>Capa</b>, <b>On</b> desactiva la edición de una capa sin perderla, y <b>Nombre</b> le pone nombre.</li>
+    <li><span class="btn">Borrar indicaciones</span> olvida los clics, recuadros y texto de una capa y su máscara, pero conserva sus ajustes de profundidad.</li>
+    <li><b>Deshacer</b> y <b>Rehacer</b>, las dos flechas tras el contador de fotogramas (o <kbd>Ctrl</kbd>+<kbd>Z</kbd> y <kbd>Ctrl</kbd>+<kbd>Y</kbd>), van atrás y adelante por tus ediciones: clics y recuadros, seguimiento, capas nuevas y borradas, todos los diales, fotogramas clave, degradados y los ajustes de todo el fotograma. Pasa el ratón por una flecha para ver qué edición deshará o rehará. Un arrastre entero de un dial cuenta como un paso, y escribir el nombre de una capa también. Esperan mientras hay un trabajo como el seguimiento, y <span class="btn">Cargar clip</span> o <span class="btn">Ampliar mapa</span> empiezan el historial de nuevo. Mientras escribes en una casilla, <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshace lo escrito.</li>
+  </ul>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="changing">
+  <h2><span class="num">14</span> Cambiar la profundidad dentro de una máscara <a class="anchor" href="#changing">#</a></h2>
+
+  <p>Con una capa seleccionada, la página <b>Capa</b> fija lo que ocurre con la profundidad dentro de su máscara. Mira la vista <b>Editado</b> (o <b>3D</b>) mientras tanto.</p>
+  <div class="note"><b>Diales y píxeles</b><span>Cada ajuste es un dial: arrástralo, usa la rueda o las flechas; clic derecho para escribir un valor, doble clic para restablecerlo. <b>Arriba</b>, <b>Abajo</b>, <b>Izquierda</b> y <b>Borde derecho</b>, <b>Ampliar</b>, <b>Difuminar</b> y <b>Suavizar</b> cuentan píxeles de tu <b>vídeo</b>, los mismos que usan los ajustes de dilatación de Splatting, y van en pasos de <b>medio píxel</b>. (El mapa suele ser más pequeño que el vídeo; Studio calcula la diferencia por ti.)</span></div>
+
+  <h3>Borde de la máscara</h3>
+  <ul>
+    <li><span class="set">Ajuste al borde</span>: lleva el borde de la máscara a los bordes del propio mapa, para que el cambio caiga justo donde cambia la profundidad.</li>
+    <li><span class="set">Ampliar</span>: ensancha (+) o estrecha (−) la zona del cambio, para cubrir un halo de profundidad equivocada o no tocar el fondo. <span class="set">Difuminar</span> suaviza la entrada del cambio en el borde; <span class="set">Rellenar agujeros de la máscara</span> rellena los vacíos que dejó SAM 3, por ejemplo entre un brazo y el cuerpo.</li>
+    <li><span class="set">Cerrar huecos</span>: sella rasgones y muescas de hasta el doble de este ancho más o menos donde llegan al borde de la máscara: huecos que el relleno de agujeros no puede cerrar, porque solo rellena los que la máscara rodea. En lo demás el contorno se queda donde está.</li>
+    <li><span class="set">Estabilizar</span>: iguala una máscara seguida a lo largo de ese número de fotogramas por cada lado. Un píxel se queda en la máscara cuando lo tiene al menos la mitad de los fotogramas de alrededor, así que un contorno que SAM 3 dibuja algo distinto cada vez — el pie de un poste sin un borde claro — deja de temblar en 3D. Va mejor con cámara fija o un objeto lento; con movimiento rápido mantenlo bajo, o la máscara se queda algo atrás.</li>
+  </ul>
+
+  <h3>Profundidad dentro de la máscara</h3>
+  <p>Primero elige para qué es la máscara, con el interruptor <b>Máscara</b> de arriba:</p>
+  <ul>
+    <li><b>Modificar</b> (lo habitual): la máscara señala un objeto, y los ajustes de abajo cambian la profundidad que ya hay.</li>
+    <li><b>Añadir</b>: la máscara <i>es</i> el objeto. Úsalo cuando el mapa pasó algo por alto, o lo dejó en una mancha, como un maniquí que salió en unos pocos polígonos. Dentro de la máscara la profundidad se sustituye por <span class="set">Profundidad</span>; <span class="btn">Muestrear</span> la toma del propio objeto, de la parte más cercana de lo que el mapa tiene ahí. <span class="set">Acercar / alejar</span> y el degradado siguen actuando encima, para dar algo de volumen a la forma. Aquí el ajuste al borde está desactivado, porque lo que importa es el contorno de la máscara; segmenta sobre <b>RGB</b> para que el contorno sea el real. Los demás ajustes de modificar también funcionan: <span class="set">Borde superior</span>, <span class="set">Borde inferior</span>, <span class="set">Borde izquierdo</span> y <span class="set">Borde derecho</span> mueven ese borde de la forma, y <span class="set">Suavizar</span>, <span class="set">Contraste</span> y <span class="set">Aplanar</span> dan forma a la profundidad de un degradado (una forma sin él es plana, así que no tienen nada que cambiar).</li>
+    <li><b>Borrar</b>: el objeto se quita. Su profundidad se rellena con la de alrededor, y <span class="btn">Borrar del clip</span> lo quita del propio vídeo: ver <a href="#erasing">Borrar un objeto</a>, abajo.</li>
+  </ul>
+  <p>Al modificar, los ajustes son:</p>
+  <ul>
+    <li><span class="set">Quitar motas</span> (con su <span class="set">Fuerza</span>): las motas claras que DepthCrafter deja justo dentro de los bordes izquierdos de la máscara bajan a la profundidad del objeto: ver <a href="#despeck">Quitar motas de los bordes izquierdos</a>, abajo. Desactivado hasta que lo actives.</li>
+    <li><span class="set">Brillo</span>: acerca el objeto (+) o lo aleja (−).</li>
+    <li><span class="set">Contraste</span>: amplía o comprime las diferencias de profundidad dentro del objeto. 0× lo deja perfectamente plano.</li>
+    <li><span class="set">Aplanar</span>: lleva el objeto hacia una sola profundidad sin moverlo. Bueno para pantallas, letreros y paredes.</li>
+    <li><span class="set">Suavizar</span>: desenfoca la profundidad solo dentro del objeto, quitando ruido sin ablandar su borde.</li>
+    <li><span class="set">Opacidad</span>: con cuánta fuerza se aplica todo el cambio.</li>
+    <li><span class="set">Borde superior</span>, <span class="set">Borde inferior</span>, <span class="set">Borde izquierdo</span> y <span class="set">Borde derecho</span> mueven solo ese borde de la profundidad del objeto; el opuesto se queda quieto. Un valor negativo mete el borde hacia dentro (ahí se ve la profundidad de detrás), uno positivo lo empuja hacia fuera. Un borde superior negativo arregla, por ejemplo, una viga que la dilatación vertical de Splatting dobló hacia arriba; izquierda y derecha hacen lo mismo de lado, para una profundidad que se desborda de un objeto por una parte.</li>
+  </ul>
+
+  <h3>Ejemplo: deformación vertical</h3>
+  <p>Splatting solo desplaza los píxeles de lado, pero su <span class="set">Dilatar Y</span> extiende la profundidad de un objeto cercano hacia arriba y abajo sobre lo que tiene detrás. Aquí la profundidad de la barandilla se ha extendido a la pared, así que las lamas de la pared se desplazan con la barandilla y <b>se doblan a su alrededor</b>. El arreglo está en el mapa: selecciona la barandilla, síguela y recoge los bordes de su profundidad con <span class="set">Borde superior</span> y <span class="set">Borde inferior</span> negativos, para que la pared conserve la suya. Las lamas salen entonces rectas. En un plano fijo, donde la cámara y la barandilla no se mueven, dibuja la barandilla con la herramienta <b>Forma</b> (<a href="#shapes">Dibujar una máscara con una forma</a>): una máscara cubre todo el clip, sin SAM 3 y sin nada que seguir.</p>
+  <figure class="shot pair">
+    <div class="frame"><div class="canvas"><img src="../shots/22_warp_before.webp" alt="Antes: las lamas de la pared se doblan alrededor de la barandilla"></div>
+      <span class="label">Antes</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/22_warp_after.webp" alt="Después: las lamas están rectas"></div>
+      <span class="label">Después</span></div>
+    <figcaption>El mismo fotograma del ojo derecho, antes y después de corregir la profundidad de la barandilla.</figcaption>
+  </figure>
+
+  <h3>Fotogramas</h3>
+  <p>Limita una capa a parte del clip: <span class="btn">Desde</span> la empieza en el fotograma actual, <span class="btn">Hasta</span> la termina ahí, <span class="btn">Todos</span> usa todos.</p>
+  <h3>Fotogramas clave</h3>
+  <p>Los ajustes de una capa pueden cambiar a lo largo del clip, como en Splatting. En un fotograma, pon los deslizadores de la capa y pulsa <kbd>S</kbd> para una clave <b>estática</b> (los valores se mantienen desde aquí hasta la siguiente) o <kbd>D</kbd> para una <b>dinámica</b> (los valores se deslizan hasta estos desde la anterior), por ejemplo la profundidad de un maniquí que se acerca al pasar la cámara. Las claves se ven en el deslizador de fotogramas, azules las estáticas y naranjas las dinámicas, y los ajustes las siguen al recorrerlo. En una clave, mover un ajuste cambia esa clave; entre claves, añade ahí una dinámica, así que el cambio se ve al momento (como en Splatting). Lo mismo hace <span class="btn">Muestrear del objeto</span> de un degradado. <span class="btn">‹</span> y <span class="btn">›</span> saltan entre claves, <span class="btn">Eliminar</span> quita la de este fotograma y <span class="btn">Limpiar</span> las quita todas. Llevan claves los ajustes numéricos (profundidad, acercar / alejar, contraste, aplanar, suavizar, los movimientos de bordes, ampliar, ajuste al borde, difuminar, opacidad y los extremos, la curva y el detalle del degradado); las elecciones — modificar / añadir / borrar, rellenar agujeros, la forma del degradado — y el rango de fotogramas siguen siendo de la capa. Las claves se guardan con el proyecto.</p>
+  <p>El botón <span class="btn">∿</span> junto a los de las claves abre el <b>modelador</b> para la clave dinámica hacia la que va el cursor: cómo llegan a ella los valores, con una rampa constante, una aceleración, un LFO que oscila entre los aspectos de las dos claves, o tus propios puntos y curvas. Funciona como en Splatting (<a href="part2.html#splat-fx">Parte 2, 8d</a>).</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/27_de_layer.webp" alt="La página Capa con el desplazamiento en +30%"></div></div>
+    <figcaption>La página Capa con <span class="set">Acercar / alejar</span> en +30%, máscaras ocultas: en la vista <b>Editado</b> el hombre es más claro que el mapa de alrededor, así que está más cerca.</figcaption>
+  </figure>
+
+  <h3>Degradados, para lo que se aleja</h3>
+  <p>Una carretera, un suelo, una pared larga o una mesa vista en ángulo deberían ir de cerca a lejos, pero los modelos de profundidad suelen aplanarlos. En la página <b>Degradado</b>, marca <span class="set">Pintar un degradado de profundidad en la máscara</span>, elige la herramienta <b>Degradado</b> y arrastra en la imagen desde el extremo <b>cercano</b> del objeto hasta el <b>lejano</b>.</p>
+  <ul>
+    <li><span class="set">Forma</span>: <b>Lineal</b> a lo largo de tu línea, o <b>Radial</b> hacia fuera desde su extremo cercano, para objetos redondos.</li>
+    <li><span class="set">Fusión</span>: <b>Sustituir</b> hace de la rampa la nueva profundidad; <b>Solo más cerca</b> y <b>Solo más lejos</b> solo pueden mover los píxeles en un sentido; <b>Añadir</b> inclina la profundidad existente.</li>
+    <li><span class="set">Extremo cercano</span>, <span class="set">Extremo lejano</span> y <span class="set">Curva</span> fijan la rampa; <span class="set">Detalle</span> conserva encima algo de la superficie propia del objeto. <span class="btn">Muestrear del objeto</span> toma cerca y lejos del propio objeto, un buen comienzo.</li>
+    <li><span class="set">Seguir al objeto cuando se mueve</span> sujeta la rampa al objeto, para que se mueva y cambie de tamaño con él.</li>
+  </ul>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/28_de_gradient.webp" alt="Un degradado dibujado a lo largo de una calle adoquinada"></div></div>
+    <figcaption>Una calle adoquinada marcada como capa propia, y luego un degradado arrastrado con la herramienta <b>Degradado</b> desde <b>N</b> (cerca, abajo) hasta <b>F</b> (lejos, donde la calle llega a la barandilla). La vista <b>Editado</b> va de claro a oscuro a lo largo de ella; <span class="set">Solo contorno</span> muestra el borde de la máscara.</figcaption>
+  </figure>
+
+  <h3 id="despeck">Quitar motas de los bordes izquierdos</h3>
+  <p>De vez en cuando DepthCrafter deja una mota clara, o un brillo suave, justo dentro del borde <b>izquierdo</b> de un objeto — la punta de un cuerno, un hombro, la esquina de una silla —, sobre todo cuando no hay nada más cerca delante. En 3D asoma del objeto hacia el fondo como una púa. Para quitarlas:</p>
+  <ul>
+    <li>Activa <span class="set">Motas</span> junto a la Vista. Cada mota del fotograma se tiñe según cuánto bajaría: <b>cian</b> donde aún no la cubre ninguna capa con la limpieza activada, <b>naranja</b> donde la cubre una.</li>
+    <li>Crea una capa para el objeto con la mota cian (o usa la que tengas), síguelo, y al modificar activa <span class="set">Quitar motas</span>. La mota pasa a naranja y, en la vista <b>Editado</b>, baja a la profundidad del objeto. Recorre el clip para comprobar que se mantiene. Actúa primero, así que el resto — brillo, contraste, etc. — trabaja sobre la profundidad limpia.</li>
+    <li>No hay que elegir ningún nivel: en cada fotograma, cada mota baja a la profundidad del objeto justo a su lado, así que para un brillo que aparece y desaparece, o un objeto que se mueve, basta la máscara seguida. Solo cambian los bordes izquierdos dentro de la máscara.</li>
+    <li><span class="set">Fuerza</span> es cuánto bajan (100% del todo). Algo cuyo lado izquierdo está de verdad más cerca, como una cara en tres cuartos, puede perder un poco ahí: baja la fuerza, o deja la capa solo en los fotogramas que la necesitan. Desactiva y activa <span class="set">Quitar motas</span> para comparar; desactivado, sus motas se ven en cian.</li>
+    <li>Una cosa pequeña con un punto blanco dentro de un cuerpo gris — una partícula flotante — no tiene nada al lado en lo que pueda basarse la limpieza. Enmascara la partícula bien ajustada y activa <span class="set">Nivelar al borde</span>: todo lo que en la máscara sea más claro que el gris de su borde exterior baja a ese gris, en todos los fotogramas. Una partícula que de verdad está cerca es blanca hasta el borde, así que se queda como está. La fuerza también actúa aquí.</li>
+  </ul>
+  <figure class="shot pair wide">
+    <div class="frame"><div class="canvas"><img src="../shots/33_despeck_before.webp" alt="Una mota clara en el borde izquierdo de una figura"></div>
+      <span class="label">Antes</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/33_despeck_after.webp" alt="La mota ya no está"></div>
+      <span class="label">Después</span></div>
+    <figcaption>Una mota que DepthCrafter dejó justo dentro del borde izquierdo de una figura (la flecha): una mancha clara, más cercana que la propia figura, que asomaría de ella en 3D. Tras la limpieza está a la profundidad de la figura, y el resto queda como estaba.</figcaption>
+  </figure>
+
+  <h3 id="erasing">Borrar un objeto</h3>
+  <p>Algunas cosas están mejor fuera del plano que a la profundidad equivocada: un cartel, un poste, un logotipo, una mancha en el objetivo, o reflejos en un cristal. Crea una capa para ellas, pon su interruptor <b>Máscara</b> en <b>Borrar</b> y síguela por el clip. En el mapa, la profundidad del objeto se rellena entonces con la de alrededor. Para quitarlo también del <b>vídeo</b>, usa el panel de borrado en la página <b>Capa</b>:</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/34_de_erase.webp" alt="El Editor de profundidad con una capa de borrado y su panel"></div></div>
+    <figcaption>Un hombre seguido en una capa, con el interruptor <b>Máscara</b> en <b>Borrar</b>. Debajo está el panel de borrado: <span class="btn">Borrar del clip</span>, el método (ROSE) y los ajustes de ROSE, con el prerrelleno en <b>Auto</b> y <span class="set">Refinar a tamaño completo</span> marcado.</figcaption>
+  </figure>
+  <ul>
+    <li><span class="set">Método</span>: <b>ROSE</b> quita un objeto junto con su sombra, reflejo o brillo, y rellena su sitio con un modelo de vídeo de IA. <b>Estático</b> quita reflejos que están quietos en un cristal en un plano fijo — una pantalla de TV o un escaparate, donde la cámara y las luces no se mueven pero lo que se ve a través sí. No necesita modelo ni tarjeta gráfica, y tarda segundos. <b>Polvo</b> quita polvo y motas de un cristal que viaja con la cámara — un parabrisas visto desde dentro —, donde están quietos en pantalla mientras el mundo se mueve detrás. Se quita el polvo de cada fotograma, cambie como cambie la luz, y Unión lo repone en el cristal (<b>Añadir</b>, <b>Plano de cristal</b>). Dibuja las ventanas con la herramienta <b>Forma</b>; <span class="set">Tamaño px</span> es la mota más ancha que se toma (9 para un clip de 1920 de ancho). Lee el clip dos veces y usa la tarjeta gráfica un momento. Con estos dos métodos las capas de borrado dejan el mapa como está: a través del cristal se ve, así que la profundidad de detrás se queda; solo ROSE rellena la profundidad donde estaba su objeto.</li>
+    <li><span class="btn">Borrar del clip</span> quita del clip el objeto de cada capa de borrado activada. Solo se procesan los fotogramas con algo que borrar, y solo cambia la zona dentro de la máscara; los demás píxeles siguen siendo los originales. El clip se sustituye donde está, así que Splatting y DepthCrafter usan el borrado; el original y la máscara se guardan en <code>edit_history</code> al lado. Con ROSE es lento, minutos por cada 81 fotogramas; <span class="btn">Detener</span> lo termina.</li>
+    <li>Los ajustes de ROSE: <span class="set">Pasos</span> (menos es más rápido y blando; 50 es el valor propio de ROSE, de 20 a 30 basta para juzgar una máscara), <span class="set">Seed</span> (otra semilla da otro relleno para comparar), <span class="set">Ampliar px</span> (cuánto más allá del objeto repinta: un poco toma su borde suave, más llega a una sombra que la máscara no cubrió), <span class="set">Difuminar px</span> (con cuánta suavidad se funde el resultado), <span class="set">Tamaño</span> (ROSE se entrenó a 480p; más grande es más nítido pero más lento y con más memoria) y <span class="set">Ventana</span> (fotogramas por pasada: 81 mantiene el relleno más estable, menos pide menos memoria; un clip más corto va a su propia duración). El método estático tiene uno, <span class="set">Tamaño px</span>: la forma de reflejo más ancha que toma.</li>
+    <li><span class="set">Prerrelleno</span>: normalmente ROSE ve el objeto bajo su máscara, y así es como se lleva también su sombra y su reflejo. Un objeto grande — una persona que llena un primer plano — puede volver <i>redibujado</i> en vez de quitado. El prerrelleno lo cubre antes con lo que tiene alrededor, así que ROSE inventa lo que hay detrás. <b>Auto</b> lo activa cuando el objeto ocupa el 10% del fotograma o más.</li>
+    <li><span class="set">Refinar a tamaño completo</span> ejecuta ROSE por segunda vez al tamaño propio del clip, en mosaicos (3&times;2 a 1080p, solo los que tienen algo que borrar), sobre la primera pasada: más nítido, con el color de la primera. Tarda otro tanto, o más.</li>
+  </ul>
+  <figure class="shot pair wide">
+    <div class="frame"><div class="canvas"><img src="../shots/34_erase_before.webp" alt="Un hombre en la calle"></div>
+      <span class="label">Antes</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/34_erase_after.webp" alt="La calle con el hombre borrado"></div>
+      <span class="label">Después</span></div>
+    <figcaption>El borrado del clip en esa capa: el hombre quitado de un plano de calle de 120 fotogramas con ROSE a 720p, 50 pasos, prerrelleno en <b>Auto</b> (se queda desactivado: solo ocupa el 9% del fotograma) y refinado a tamaño completo. ROSE rellena la calle de detrás con lo que ve a su alrededor y en los demás fotogramas; la farola ante la que pasaba también es una suposición suya, así que revisa en 3D un relleno así antes de usarlo.</figcaption>
+  </figure>
+  <p><b>Instalar ROSE.</b> ROSE se ejecuta en un entorno propio, en <code>weights/ROSE</code>, porque necesita bibliotecas más antiguas que Studio. Hasta que esté, el panel ofrece <span class="btn">Instalar ROSE</span>, que descarga ROSE y unos <b>3,7 GB</b> de archivos de modelo (necesita git y uv). El método estático no lo necesita.</p>
+  <p><b>ROSE y TensorRT.</b> Cuando Studio tiene NVIDIA TensorRT (Ajustes &gt; Studio &gt; Modelos), <span class="btn">Instalar ROSE</span> da TensorRT también a ROSE, y Borrar y Rellenar bordes lo ejecutan a través de él: un 15% más rápido, con el mismo relleno a la vista. La primera vez con un tipo nuevo de tamaño (480p o 720p, ancho, alto o cuadrado) crea antes un motor TensorRT: unos cinco minutos una vez, y 3 GB en <code>trt_engines/rose</code>; la línea de progreso lo dice. Un tamaño que no cubre, o una tarjeta sin sitio para el motor junto a ROSE, va como antes. Si ROSE se instaló antes de admitir TensorRT, el panel ofrece <span class="btn">Añadir TensorRT</span> (unos 2 GB de paquetes).</p>
+  <p><b>Reponerlo a su propia profundidad.</b> Una vez borrado un clip, <span class="set">Reponer</span> devuelve lo quitado al 3D terminado, a una profundidad propia, en <a href="part2.html#merging">Unión</a>:</p>
+  <ul>
+    <li><b>Añadir</b> vuelve a sumar lo que quitó el borrado: para cristal, reflejos, lluvia, humo, todo aquello a través de lo que se ve. <b>Encima</b> pone los píxeles del original dentro del contorno del objeto, para un objeto sólido.</li>
+    <li>El paralaje, en <b>%</b> del ancho de la imagen, fija dónde está: 0 es la pantalla, + delante, − detrás.</li>
+    <li><span class="btn">Muestrear</span> saca el paralaje de la profundidad bajo la máscara en <b>cada fotograma</b>, así que sigue la superficie cuando se mueve la cámara o el objeto. El factor de al lado escala esa profundidad: <b>×1.0</b> lo pone en la superficie (una marca, suciedad, lluvia en el cristal); <b>×0.5</b>, más o menos al doble de distancia, donde está una imagen reflejada (un reflejo en una pantalla o ventana). Púlsalo otra vez tras cambiarlo. Si escribes un paralaje, se usa ese en todos los fotogramas.</li>
+    <li>El borrado guarda el mapa de profundidad del clip como estaba, con el objeto, para que Unión pueda usar <b>Mapa de profundidad</b>: el objeto a su propia profundidad, píxel a píxel. Después procesa el clip borrado con DepthCrafter como siempre; la copia guardada está en la carpeta <b>edit_history</b> del clip.</li>
+  </ul>
+
+  <h3>El fotograma entero</h3>
+  <p>La página <b>Global</b> cambia todo el mapa antes que cualquier capa: <span class="set">Invertir</span> (para mapas donde lo oscuro es cercano), <span class="set">Niveles</span>, <span class="set">Gamma</span>, <span class="set">Contraste</span> y <span class="set">Brillo</span>. <span class="set">Quitar motas en todo el fotograma</span> (con su <span class="set">Fuerza</span>) es la misma <a href="#despeck">limpieza de motas</a> en todos los bordes izquierdos del fotograma, sin capa; actúa primero, antes de invertir y lo demás. Revisa todo el plano con <span class="set">Motas</span> activado: algo cuyo lado izquierdo esté de verdad más cerca puede perder un poco; baja la fuerza, o usa la limpieza en una capa solo para ese objeto. Sus diales: <span class="set">Umbral</span> (cuánto debe destacar un punto sobre su objeto para tomarlo, cada uno juzgado entero), <span class="set">Alcance</span> (hasta dónde trabaja desde un borde), <span class="set">Borde</span> (lo brusco que debe ser un salto para contar como borde; súbelo para no tocar los escalones dentro de un objeto), y <span class="set">Izquierda</span> / <span class="set">Derecha</span> / <span class="set">Arriba</span> / <span class="set">Abajo</span>, el recuadro en que trabaja (dibujado en la imagen mientras la página está abierta): mantenlo donde están las motas, lejos de lo que está bien. <span class="btn">Restablecer fotograma entero</span> los deshace.</p>
+  <p><span class="set">Ajuste local (planos fijos)</span> es para un plano donde la cámara no se mueve pero DepthCrafter cambió de idea a mitad sobre lo lejos que está una parte: un seto gris al principio y negro al final, que en 3D se acerca o aleja despacio. Ve a un fotograma que se vea como debería verse todo el plano, pulsa <span class="btn">Usar este fotograma</span>, y la profundidad de cada fotograma se ajusta a él zona por zona, conservando el detalle fino. Lo que se mueve se deja como está — los contornos que se desplazaron no reciben halo, y un fotograma donde algo llega hasta el objetivo se omite — y una <span class="set">Fuerza</span> por debajo del 100% solo reduce la deriva. Va antes que todo. No lo uses en barridos, travellings ni zooms: ahí cambia todo, y arrastraría la imagen hacia el fotograma elegido.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="rendering">
+  <h2><span class="num">15</span> Render e historial de ediciones <a class="anchor" href="#rendering">#</a></h2>
+
+  <h3>Primero, comprobarlo en 3D</h3>
+  <p>Antes de renderizar, cambia la <span class="set">Vista</span> a <b>3D</b>. Muestra el mapa editado en la vista previa de Splatting, con los ajustes, el sidecar y los efectos del clip, exactamente como lo hará Splatting. Elige <b>Anaglifo</b> para gafas rojo/cian, o <b>Ojo derecho + huecos</b> para ver los huecos que abre tu cambio. Con un monitor 3D sin gafas conectado (ver la vista previa de Splatting), <b>3D sin gafas</b> muestra en él la imagen en 3D. También se ve un clip que no está en las carpetas de Splatting — una edición suelta, o un mapa de otro programa —, con los ajustes de Splatting tal como están en su página (o el sidecar junto al mapa, si lo hay). Splatting vuelve a sus clips, donde estaba, cuando lo abres otra vez.</p>
+  <p>Puedes seguir editando en la vista 3D. En <b>Anaglifo</b> y <b>3D sin gafas</b> las herramientas funcionan como en las demás vistas — clics, recuadros, degradado, formas — y las máscaras y formas de las capas se dibujan <b>solo en el ojo izquierdo</b>, así que con las gafas las ves con un ojo mientras el 3D sigue limpio. El ojo izquierdo es donde está el fotograma, así que ahí las máscaras coinciden; el derecho está desplazado por la profundidad. Desmarca <span class="set">Máscaras</span> para juzgar el 3D sin ellas. <b>Ojo derecho + huecos</b> no muestra el ojo izquierdo, así que es solo para mirar. Cada cambio redibuja la vista 3D, que tarda un momento más que las planas.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/29_de_3d.webp" alt="La vista 3D, anaglifo"></div></div>
+    <figcaption>La vista <b>3D</b>, <b>Anaglifo</b>: el fotograma en la vista previa de Splatting con la edición puesta, antes de renderizar nada. Las gafas rojo/cian lo muestran más cerca que la barandilla y las casas de detrás.</figcaption>
+  </figure>
+
+  <h3>Renderizar</h3>
+  <p>En la página <b>Salida</b>, pulsa <span class="btn">Renderizar profundidad editada</span>. El mapa nuevo se guarda exactamente en el mismo formato que usa DepthCrafter, así que cada píxel que tus capas no tocaron queda idéntico. <span class="btn">Guardar proyecto</span> guarda tus capas sin renderizar; el render también las guarda, y la próxima vez se abren con el clip.</p>
+  <p><span class="set">Render a resolución de origen</span> (activado por defecto) escribe el mapa editado al tamaño del vídeo original, 1920 de ancho para un clip 1080p, en vez de al del mapa. Las capas RGB usan entonces las máscaras a tamaño completo de SAM 3, así que el contorno real de un objeto llega a Splatting con todo su detalle, como las máscaras de texto, en vez de comprimirse en los píxeles mucho más gruesos del mapa. El archivo es más grande y el render tarda algo más; Splatting va igual de rápido. Con una tarjeta NVIDIA las propias ediciones se ejecutan en ella, varias veces más rápido que en el procesador. Una capa seguida antes de que existiera esta opción aún no tiene máscaras a tamaño completo: pulsa <span class="btn">Iniciar seguimiento</span> una vez más para crearlas.</p>
+  <p>La vista <b>RGB</b> se muestra hasta 720p, más fina que el mapa, para que veas lo que contornea SAM 3; con el render a la resolución del original, la máscara dibujada en ella es la de tamaño completo que usa el render. Un clip demasiado largo para 720p (más de mil fotogramas de 1080p, más o menos) se muestra al tamaño del mapa. Las vistas de profundidad y edición siguen al tamaño del mapa.</p>
+  <p><span class="btn">Ampliar mapa</span> va un paso más allá y te deja <i>editar</i> también a la resolución del original: ver la sección siguiente.</p>
+
+  <h3 id="upscale">Ampliar el mapa: editar a la resolución del original</h3>
+  <p>DepthCrafter hace sus mapas mucho más pequeños que el vídeo: lo típico es 768x448, para un clip de 1920x1080. Cada píxel del mapa cubre entonces unos 2,5 x 2,5 píxeles de la imagen, y un clip se abre en el editor al tamaño del mapa. Toda edición trabaja en esos píxeles gruesos: el borde de una máscara solo puede estar en la cuadrícula del mapa, y ampliar, difuminar y los diales de los bordes lo mueven en pasos de unos 2,5 píxeles de imagen. Está bien para objetos grandes y simples. No para los finos o detallados — dedos, pelo, una barandilla, un poste, el hueco bajo un brazo —, que caen entre los píxeles del mapa y salen a bloques o emborronados con lo de detrás.</p>
+  <p><span class="btn">Ampliar mapa</span>, junto a <span class="btn">Cargar clip</span>, vuelve a leer el mapa del clip cargado, ampliado a la <b>resolución del vídeo original</b> (1920x1080 para un clip 1080p). Desde entonces toda edición trabaja en los píxeles del propio clip:</p>
+  <ul>
+    <li>Las <b>Máscaras</b> siguen el contorno real del objeto: las capas RGB toman las máscaras a tamaño completo de SAM 3, que ya las hace a partir de la imagen, en vez de su copia comprimida en la cuadrícula del mapa.</li>
+    <li><b>Los diales se vuelven más finos.</b> Ampliar, difuminar y los diales de los bordes van de píxel en píxel de imagen, así que puedes ajustar un borde un solo píxel en vez de dos o tres.</li>
+    <li><b>Lo que ves es lo que obtienes.</b> Las vistas de profundidad y edición muestran el mapa al tamaño en que se escribirá, sin sorpresas cuando luego se amplía el render.</li>
+  </ul>
+  <p>Ampliar no inventa nada: el mapa se amplía igual que Splatting amplía todos los mapas al tamaño del vídeo (con suavidad, bilineal), así que lo que no edites sale exactamente como antes. Lo que ganas es sitio para ediciones finas: la resolución extra la llenan tus máscaras y diales, no suposiciones.</p>
+  <p><b>Cómo se usa:</b></p>
+  <ol>
+    <li>Carga el clip con su <b>Vídeo de origen</b>: hace falta tanto por su tamaño como para las máscaras completas de SAM 3. Sin él, el botón sigue en gris.</li>
+    <li>Pulsa <span class="btn">Ampliar mapa</span>. La línea de estado cuenta los fotogramas leídos; después el botón dice <b>Mapa ampliado</b>, y la línea indica el tamaño nuevo y el anterior.</li>
+    <li>Las capas que ya hiciste te acompañan. Las RGB pasan a las máscaras a tamaño completo de SAM 3; las demás (de profundidad, o seguidas antes de que existieran) se amplían, y la línea de estado las nombra: pulsa <span class="btn">Iniciar seguimiento</span> en ellas otra vez para el contorno detallado de SAM 3. Las formas se dibujan de nuevo al nuevo tamaño, así que siguen nítidas.</li>
+    <li><b>Revisa los diales en píxeles de las capas hechas antes de ampliar.</b> Conservan sus números, pero ahora cuentan píxeles de imagen y no del mapa: una ampliación de 6 que a 768x448 llegaba a unos 15 píxeles de imagen ahora llega a 6. Súbelos a tu gusto; normalmente es la ocasión de ajustarlos más que antes.</li>
+    <li>Edita, y luego <span class="btn">Renderizar profundidad editada</span> como siempre. El mapa se escribe al tamaño del original; Splatting va igual de rápido.</li>
+  </ol>
+  <p><b>Úsalo cuando</b> importe el contorno del objeto: una persona ante un fondo cargado, algo fino o transparente, un borde que en la vista previa de Splatting se ve en escalera o con halo. Para un cambio amplio (alejar una pared, la gamma de todo el fotograma) el tamaño del mapa basta, y es más rápido.</p>
+  <p><b>Lo que cuesta.</b> Todo el mapa se mantiene en memoria, dos bytes por píxel: unos 3 GB para 750 fotogramas de 1080p, frente a 0,5 GB a 768x448, y cada fotograma de la vista previa tarda más en dibujarse. Se permiten hasta 6 GB, unos 1500 fotogramas de 1080p o unos 380 de un clip 4K; un clip más largo se queda al tamaño del mapa y la línea de estado lo dice. Ampliar empieza de nuevo el historial de Deshacer (no se puede volver así al mapa pequeño), y <span class="btn">Cargar clip</span> vuelve al tamaño del mapa. Un clip se abre siempre a ese tamaño, así que amplíalo otra vez cuando regreses.</p>
+
+  <h3>Usarlo en Splatting, y el historial de ediciones</h3>
+  <p>Si vienes de Splatting, Studio pregunta si usar allí el render. <span class="btn">Usar en Splatting</span> pone el mapa editado en lugar del original, así que lo leen tanto la vista previa como el lote de Splatting.</p>
+  <p>No se pierde nada: el mapa que sustituye, el original o una edición anterior, se guarda en una carpeta <code>edit_history</code> junto a los mapas. Para volver atrás, edita de nuevo desde el original o cópialo desde ahí. La opción de varios mapas ignora esa carpeta.</p>
+  <div class="note"><b>Conviene saber</b><span>Editar un clip ya editado parte de su original, así que tus capas guardadas nunca se aplican dos veces.</span></div>
+
+  <h3>Cuando algo no va bien</h3>
+  <table class="keys">
+    <tr><td><b>El borrado deja una mancha o el borde del objeto</b></td><td>Sube <span class="set">Ampliar px</span> para que ROSE repinte un poco más allá del objeto, o prueba otro <span class="set">Seed</span>; comprueba antes que la máscara cubra todo el objeto.</td></tr>
+    <tr><td><b>ROSE se queda sin memoria</b></td><td>Usa una <span class="set">Ventana</span> más corta o un <span class="set">Tamaño</span> menor, y cierra antes otros trabajos de la GPU.</td></tr>
+    <tr><td><b>La máscara se desvía del objeto</b></td><td>Corrígela en un fotograma donde esté mal, añadiendo o quitando, y vuelve a seguir.</td></tr>
+    <tr><td><b>Un halo de profundidad equivocada alrededor del objeto</b></td><td>Sube un poco <span class="set">Ampliar</span>, o usa <span class="set">Ajuste al borde</span>.</td></tr>
+    <tr><td><b>El cambio muestra una línea dura</b></td><td>Sube <span class="set">Difuminar</span>.</td></tr>
+    <tr><td><b>Agujeros dentro de la selección</b></td><td>Marca <span class="set">Rellenar agujeros de la máscara</span>.</td></tr>
+    <tr><td><b>Sin memoria gráfica</b></td><td>Marca <span class="set">Guardar fotogramas en la RAM</span>, o <span class="btn">Liberar modelo</span> cuando termines de seleccionar.</td></tr>
+    <tr><td><b>La búsqueda no lo encuentra</b></td><td>Prueba otra palabra, o haz clic en el objeto.</td></tr>
+  </table>
+</section>
+
+<nav class="foot">
+  <a class="prev" href="part2.html">‹ Parte 2 · El proceso</a> <a class="next" href="part4.html">Parte 4 · Ejecutar trabajos ›</a>
+</nav>
+
+</main>
+<a class="to-top" href="#" aria-label="Volver arriba" title="Volver arriba"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<script>(function () {  // the back-to-top button: shown once the page is scrolled down
+  var b = document.querySelector(".to-top");
+  function f() { b.classList.toggle("show", window.scrollY > 400); }
+  addEventListener("scroll", f, { passive: true }); f();
+  b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+})();</script>
+<script>window.MANUAL_TEXT = {"On this page": "En esta página", "Search the manual": "Buscar en el manual", "Nothing found for": "Sin resultados para", "Backdrop": "Fondo", "Dark blue backdrop": "Fondo azul oscuro", "Red backdrop": "Fondo rojo", "Rainbow backdrop": "Fondo arcoíris", "offline copy": "copia sin conexión", "StereoCrafter Studio Manual": "Manual de StereoCrafter Studio", "StereoCrafter Studio · Manual": "StereoCrafter Studio · Manual", "Back to top": "Volver arriba", "Contents": "Contenido", "Appendices": "Apéndices", "Getting started": "Primeros pasos", "The pipeline": "El proceso", "Depth Map Editor": "Editor de profundidad", "Running jobs": "Ejecutar trabajos", "Customising": "Personalizar"};</script>
+<script src="../manual.js"></script>
+<script src="../glass.js"></script>
+<script src="search_index.js"></script>
+<script src="../search.js"></script>
+</body>
+</html>

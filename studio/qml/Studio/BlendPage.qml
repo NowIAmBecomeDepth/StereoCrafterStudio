@@ -28,7 +28,7 @@ Item {
     component BDrop: Dropdown { store: page.st }
     component BSlider: SliderRow { store: page.st; labelWidth: 110 }
     component Caption: Text {
-        color: Theme.fgMuted
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         wrapMode: Text.WordWrap
@@ -59,6 +59,7 @@ Item {
         spacing: Theme.gap
 
         Section {
+            sunk: true                          // the folders: sunk in, the fields raised (user, 2026-12-04)
             id: folderSection
             title: "Depth Maps"
             enabled: page.idle
@@ -71,24 +72,24 @@ Item {
                     HoverTip { tip: "Use Splatting's Input Depth Maps folder." }
                 },
                 // the open project's chapter: its Depth Maps folder (2026-11-12)
-                ChapterPicker { objectName: "blendChapterPicker"; visible: page.bl.hasProject; dc: page.bl }
+                ChapterPicker { objectName: "blendChapterPicker"; visible: page.bl.hasProject || Shell.markers.any; dc: page.bl }
             ]
-            FieldRow {
-                label: "Depth Maps Folder"
+            PathBox {
+                owner: page.bl
+                objectName: "blendFolder"
+                slim: true
+                key: "depth_folder"; label: "Depth Maps Folder"
+                slash: false
+                path: page.st.depth_folder || ""
                 help: page.help("depth_folder")
-                labelWidth: 140
-                RowLayout {
-                    width: parent.width
-                    spacing: 8
-                    TextBox { objectName: "blendFolder"; store: page.st; owner: page.bl; key: "depth_folder"; numeric: false; Layout.fillWidth: true }
-                    AccentButton { text: "Browse Folder"; kind: "outline"; onClicked: folderDlg.open() }
-                }
+                onPicked: (p) => page.st.depth_folder = p
+                onBrowse: folderDlg.open()
             }
             Caption {
-                text: page.bl.clips.length
+                text: Tr.t(page.bl.clips.length
                       ? page.bl.clips.length + (page.bl.clips.length === 1 ? " clip has" : " clips have") + " both a " + page.first + " and a " + page.st.other + " map here."
                       : "No clip here has both a " + page.first + " and a " + page.st.other + " map yet: make the " + page.st.other
-                        + " map on its tab (or Splatting's right-click Rerun with " + (page.st.other === "DVD" ? "DVD" : "Video Depth Anything") + ")."
+                        + " map on its tab (or Splatting's right-click Rerun with " + (page.st.other === "DVD" ? "DVD" : "Video Depth Anything") + ").")
             }
         }
 
@@ -151,7 +152,7 @@ Item {
                     }
                     Caption {
                         visible: page.st.mode === "Mix"
-                        text: "0 = " + page.first + ", 1 = " + page.st.other
+                        text: Tr.t("0 = " + page.first + ", 1 = " + page.st.other)
                         font.pixelSize: Theme.bodySize - 1
                     }
                     FieldRow { label: "Base"; help: page.help("base"); BDrop { objectName: "blendBase"; key: "base"; model: page.bl.choices.base } }
@@ -273,8 +274,8 @@ Item {
                         }
                     }
                     Text {
-                        text: page.bl.previewFrames ? "Frame " + (page.bl.previewFrame + 1) + " / " + page.bl.previewFrames : ""
-                        color: Theme.fgMuted; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize
+                        text: Tr.t(page.bl.previewFrames ? "Frame " + (page.bl.previewFrame + 1) + " / " + page.bl.previewFrames : "")
+                        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize
                     }
                 }
                 RowLayout {
@@ -288,8 +289,8 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             horizontalAlignment: Text.AlignHCenter
-                            text: modelData + (modelData === page.st.base || modelData === "Blend" || page.st.align === "Off" ? "" : " (fitted)")
-                            color: modelData === "Blend" ? Theme.accentInk : Theme.fgMuted
+                            text: Tr.t(modelData + (modelData === page.st.base || modelData === "Blend" || page.st.align === "Off" ? "" : " (fitted)"))
+                            color: modelData === "Blend" ? Theme.accentInk : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.headingFont; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold
                         }
                     }
@@ -311,10 +312,10 @@ Item {
                         anchors.centerIn: parent
                         width: parent.width - 40
                         visible: page.bl.previewMessage !== ""
-                        text: page.bl.previewMessage
+                        text: Tr.t(page.bl.previewMessage)
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
-                        color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize
                     }
                 }
             }
@@ -322,12 +323,14 @@ Item {
     }
 
     ActionBar {
+        consoleRef: page.consoleRef     // Open Console in the slab's corner (user, 2026-12-05)
         id: actionBar
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 12
         tips: Tips.forStage("blend")
+        title: "Progress"           // a "Progress" section, as Inpainting's (user, 2026-12-03)
         busy: page.bl.busy
         done: page.bl.busy ? page.bl.framesDone : page.bl.progressDone
         total: page.bl.busy ? page.bl.framesTotal : page.bl.progressTotal
@@ -380,11 +383,5 @@ Item {
             enabled: page.idle
             onTriggered: page.bl.resetDefaults()
         }
-    }
-
-    DropZones {
-        over: folderSection
-        store: page.st
-        targets: [{ key: "depth_folder", label: "Depth Maps Folder", folder: true, slash: false }]
     }
 }

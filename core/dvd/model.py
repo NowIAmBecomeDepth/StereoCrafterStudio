@@ -455,7 +455,13 @@ def tile_grid(lh: int, lw: int, area: int) -> Tuple[int, int, int, int]:
 #: more: 0.55 MB the normal way; TensorRT's working memory and fp16 caches add ~0.35), the room kept back for
 #: Windows and what isn't PyTorch's, and per frame pixel what a window holds besides (its frames, the depth and its
 #: blend weights, the stitch's frames).
-VAE_PER_LATENT = {False: 0.62 * 2**20, True: 1.0 * 2**20}
+#: The normal way's 0.55 was what PyTorch ALLOCATED; what it RESERVES is what has to fit (its blocks fragment), and
+#: that is ~1.0 MB (2026-12-04: a whole 81-frame 1152x480 decode reserved 11.2-11.9 GB with the 2.9 GB model on the
+#: card, 0.95-1.03 MB a latent; V2's decode with the same Wan VAE, 12.3 GB at 1184x640, 1.04). With 0.62 a 1344x720
+#: run (Input Size 720, Width 1280) chose whole frames and filled a 16 GB card to 15.9 GB on its first window. Hence
+#: 1.1, with V2's margin. TensorRT's figure is left as it is: its runs fit, and another tile size would mean
+#: building engines again.
+VAE_PER_LATENT = {False: 1.1 * 2**20, True: 1.0 * 2**20}
 VAE_RESERVE = 1.0 * 2**30
 WINDOW_PER_PIXEL = 16
 
@@ -532,19 +538,39 @@ def _encode_tiled(m: DvdModel, x, scale, area: int):
     return out.div_(weight)
 
 
+def _decode(m: DvdModel, z, scale, h: int, w: int):
+    """The VAE's decode of DVD's latents to frames in -1..1: LightVAE Pro when the page's box set m.light (user,
+    2026-12-04; core/common/light_vae.py -- it takes raw latents, so DVD's normalisation comes off first), else
+    TensorRT's engines (m.trt), else the Wan VAE's own. Pro out of memory: the normal way from then on."""
+    import torch
+
+    light = getattr(m, "light", None)
+    if light is not None and scale is not None:
+        try:
+            s0, s1 = (s.float().view(1, -1, 1, 1, 1) for s in scale)
+            return light.decode(z.float() / s1 + s0).to(z.dtype)
+        except torch.OutOfMemoryError:
+            m.light = None
+            torch.cuda.empty_cache()
+            logger.warning("LightVAE Pro ran out of graphics memory; DVD decodes the normal way for the rest of "
+                           "this job.")
+    trt = getattr(m, "trt", None)
+    video = trt.decode(z, scale, h, w) if trt is not None else None
+    if video is None:
+        video = m.vae.model.decode(z, scale)
+    return video
+
+
 def _decode_tiled(m: DvdModel, z, scale, area: int):
     """VideoVAE_.decode by tiles, each tile straight to depth: (T, H, W) float32 0..1, cross-faded."""
     import torch
 
-    trt = getattr(m, "trt", None)
     lh, lw = z.shape[-2:]
     depth = weight = None
     fade = TILE_OVERLAP * 8
     for h0, h1, w0, w1 in tiles(lh, lw, area):
         part = z[..., h0:h1, w0:w1].contiguous()
-        video = trt.decode(part, scale, (h1 - h0) * 8, (w1 - w0) * 8) if trt is not None else None
-        if video is None:
-            video = m.vae.model.decode(part, scale)
+        video = _decode(m, part, scale, (h1 - h0) * 8, (w1 - w0) * 8)
         part = None
         d = video.clamp_(-1, 1)[0].float().add_(1).mul_(0.5).clamp_(0, 1).mean(dim=0)   # (T, h, w)
         video = None
@@ -586,10 +612,15 @@ def run_window(m: DvdModel, frames):
         # On a smaller card each phase hands what PyTorch cached back to the card: Windows spills into system RAM
         # instead of reporting the card full, so PyTorch never frees its cache by itself -- the parked
         # transformer's 2.6 GB sat cached in pieces the VAE couldn't use, and an 8 GB card spilled (2026-11-07).
+        area = getattr(m, "tile_area", 0)                         # > 0: tiled VAE (see tile_grid), set by the runner
         if parked:
             m.dit_off()
             torch.cuda.empty_cache()
-        area = getattr(m, "tile_area", 0)                         # > 0: tiled VAE (see tile_grid), set by the runner
+        elif area > 0 and torch.cuda.is_available():
+            # A card tight enough to tile but not parked (16 GB at 1344x720) never handed its cache back either:
+            # in use stayed ~6.5 GB while the cache grew ~0.9 GB a window (9.9 -> 13.0 GB in four) until the card
+            # spilled (2026-12-04). Milliseconds a window; the depth is the same.
+            torch.cuda.empty_cache()
         tiled = area > 0 and (h // 8) * (w // 8) > area
         if tiled:
             latents = _encode_tiled(m, x, scale, area)
@@ -599,6 +630,10 @@ def run_window(m: DvdModel, frames):
                 latents = m.vae.model.encode(x, scale)
         latents = latents.to(m.dtype)
         del x
+        if trt is not None and not parked and "dec" not in getattr(trt, "parts", ("enc", "dec")):
+            # encode-only engines (the LightVAE Pro box): their 3.1 GB working buffer (704x720 tiles) sat idle
+            # through the transformer, the decode and the runner's stitching -- 14.5 GB of 16 (2026-12-04)
+            trt.scratch.release()
         if parked:
             if trt is not None:
                 trt.scratch.release()                            # TensorRT's working memory: the transformer's turn
@@ -611,10 +646,7 @@ def run_window(m: DvdModel, frames):
             torch.cuda.empty_cache()
         if tiled:
             return _decode_tiled(m, out, scale, area)[:n]
-        video = trt.decode(out, scale, h, w) if trt is not None else None
-        if video is None:
-            video = m.vae.model.decode(out, scale)
-        video = video.clamp_(-1, 1)
+        video = _decode(m, out, scale, h, w).clamp_(-1, 1)
         depth = video[0].float().add_(1).mul_(0.5).clamp_(0, 1).mean(dim=0)  # (T, H, W)
     return depth[:n]
 

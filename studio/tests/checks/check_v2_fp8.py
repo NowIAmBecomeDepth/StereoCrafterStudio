@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 rec = REPO / "last_jobs.json"; h0 = (hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None)
 tmp = Path(tempfile.mkdtemp())
 os.environ["STEREOCRAFTER_WEIGHTS"] = str(tmp / "weights")
+_edge = tmp / "weights" / "v2-clean-edges"; _edge.mkdir(parents=True)     # there: V2's page asks for it when it opens
+(_edge / "v2_clean_edges_r16.safetensors").write_bytes(b"x")
 from studio.legacy import install; install()
 import studio.settings_store as ss; ss.CONFIG_DIR = tmp / "config"
 import core.ui.job_handoff as jh; jh._RECORD_PATH = str(tmp / "last_jobs.json")
@@ -36,6 +38,7 @@ for part in W.REQUIRED:
         f.write_bytes(b"1")
 weights_paths.refresh()
 fp8_matmul.supported = lambda: True          # the GPU is hidden here: an RTX 40 / 50 stood in for
+import studio.model_catalog as MC; MC._GPU_CAPS = ("12.0",)   # an RTX 50 card: the page shows FP8 Math (2026-11-23)
 
 qapp = QGuiApplication(sys.argv)
 engine, objs = A.build(qapp)
@@ -71,9 +74,12 @@ fp8 = find(v2, lambda c: c.objectName() == "v2Fp8")
 comp = find(v2, lambda c: c.objectName() == "v2Compile")
 
 st.setProperty("offload_mode", "MMGP streaming (int8)"); pump(0.5)
-check("FP8 Math on V2's page under MMGP streaming, off to begin with",
-      fp8 is not None and fp8.isVisible() and fp8.property("text") == "FP8 Math" and st.property("use_fp8_matmul") is False)
-check("...Torch Compile beside it", comp is not None and comp.isVisible())
+check("FP8 Math (RTX 40/50) on V2's page under MMGP streaming, on to begin with (official, 2026-11-22)",
+      fp8 is not None and fp8.isVisible() and fp8.property("text") == "FP8 Math (RTX 40/50)"
+      and st.property("use_fp8_matmul") is True)
+check("...Torch Compile hidden while it's on", comp is not None and not comp.isVisible())
+st.setProperty("use_fp8_matmul", False); pump(0.4)
+check("...unticked: Torch Compile beside it", comp.isVisible())
 box = find(fp8, lambda c: c.metaObject().indexOfProperty("checked") >= 0 and c.metaObject().indexOfSignal("toggled()") >= 0)
 c = (box or fp8).mapToScene(QPointF((box or fp8).width() / 2 if box else 12, (box or fp8).height() / 2))
 QTest.mouseMove(win, c.toPoint()); pump(0.2)
@@ -86,7 +92,7 @@ st.setProperty("use_fp8_matmul", False); st.setProperty("use_compile", True); pu
 check("Torch Compile ticked: FP8 Math hides", not fp8.isVisible() and comp.isVisible())
 st.setProperty("use_compile", False); pump(0.3)
 for mode in ("None", "Group offload", "FP8 resident"):
-    st.setProperty("offload_mode", mode); pump(0.3)
+    st.setProperty("offload_mode", mode); pump(0.6)  # the fields' 300 ms reveal, done
     check(f"{mode}: no FP8 Math, Torch Compile shown", not fp8.isVisible() and comp.isVisible())
 st.setProperty("offload_mode", "MMGP streaming (int8)"); pump(0.3)
 

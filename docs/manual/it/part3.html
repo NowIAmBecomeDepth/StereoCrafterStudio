@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor profondità · Manuale di StereoCrafter Studio</title>
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+
+<div class="caption">
+  <img src="../../../assets/StereoCrafter.ico" alt="">
+  <span>StereoCrafter Studio · Manuale</span> <span class="where">Parte 3 di 5</span>
+</div>
+
+<nav class="tabs">
+  <a href="index.html">Indice</a> <a href="part1.html"><span class="n">1.</span>Per iniziare</a> <a href="part2.html"><span class="n">2.</span>La pipeline</a> <a href="part3.html" class="current"><span class="n">3.</span>Editor profondità</a> <a href="part4.html"><span class="n">4.</span>Eseguire i lavori</a> <a href="part5.html"><span class="n">5.</span>Personalizzare</a> <a href="appendices.html">Appendici</a>
+</nav>
+
+<main class="page">
+
+<header class="hero">
+  <div class="kicker">Parte 3</div>
+  <h1>L'Editor profondità</h1>
+  <p>Correggi a mano una mappa di profondità, oggetto per oggetto, prima che la usi lo Splatting. Un'IA chiamata SAM 3 seleziona l'oggetto per te e lo segue lungo la clip; tu decidi come deve cambiare la sua profondità.</p>
+</header>
+
+<!-- ======================================================================== -->
+<section class="section" id="when">
+  <h2><span class="num">11</span> Quando correggere una mappa di profondità <a class="anchor" href="#when">#</a></h2>
+
+  <p>DepthCrafter indovina quasi tutte le inquadrature, ma a volte un oggetto esce sbagliato: un'insegna che dovrebbe essere piatta si gonfia, una persona si fonde con il muro alle spalle, una strada che dovrebbe allontanarsi è piatta, o qualcosa manca del tutto dalla profondità. In 3D quell'oggetto sta allora alla profondità sbagliata, o si piega.</p>
+  <p>Di solito lo noti nell'anteprima di Splatting. Da lì il giro è questo:</p>
+  <ol>
+    <li>In Splatting, con la clip nell'anteprima, premi <span class="btn">Modifica mappa</span>. L'editor si apre nella scheda <span class="btn">Extra</span> con quella clip e la sua mappa già caricate.</li>
+    <li>Seleziona l'oggetto, seguilo lungo la clip e cambia la sua profondità (sezioni 13 e 14).</li>
+    <li>Premi <span class="btn">Render profondità modificata</span>. Studio chiede se usarla in Splatting: scegli <span class="btn">Usa in Splatting</span>.</li>
+    <li>Sei di nuovo in Splatting, sulla stessa clip, che ora legge la mappa modificata. In Prossimi lavori la clip riceve l'etichetta con la matita.</li>
+  </ol>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas">
+      <img src="../shots/20_de_page.webp" alt="L&#x27;Editor profondità con una clip caricata">
+      <span class="marker" style="left:1.2%;top:16.4%">1</span>
+      <span class="marker" style="left:1.2%;top:32%">2</span>
+      <span class="marker" style="left:2.4%;top:46%">3</span>
+      <span class="marker" style="left:1.4%;top:92.4%">4</span>
+      <span class="marker" style="left:72.6%;top:32%">5</span>
+      <span class="marker" style="left:72%;top:59.6%">6</span>
+    </div></div>
+    <figcaption><b>1</b> Clip · <b>2</b> Vista e Strumento · <b>3</b> l'immagine · <b>4</b> i fotogrammi · <b>5</b> Livelli e tracciamento · <b>6</b> le pagine: Segmenta, Livello, Gradiente, Globale, Uscita.</figcaption>
+  </figure>
+
+  <h3>Aprire tu una clip</h3>
+  <p>Nel pannello <b>Clip</b>, scegli il <span class="set">Video sorgente</span> (la clip a colori) e la <span class="set">Mappa di profondità</span> (compilata da sola quando accanto si trova <code>&lt;clip&gt;_depth.mp4</code>), poi premi <span class="btn">Carica clip</span>. <span class="btn">Prendi dall'ultimo lavoro DepthCrafter</span> elenca le ultime clip fatte da DepthCrafter; con un progetto aperto conta solo un lavoro di quel progetto. Se hai già modificato una clip, la tua modifica si riapre con lei.</p>
+  <p>Con un progetto aperto, <span class="btn">Sfoglia...</span> parte dalle cartelle di quel progetto, dal capitolo su cui sta Splatting (altrimenti DepthCrafter): le clip Source per la clip, le mappe per la mappa e l'uscita. Una casella con il file di un altro progetto mostra un'etichetta ambra <b>Da</b> (<a href="part1.html#foreign-folder">Parte 1</a>).</p>
+
+  <h3>Guardare la clip</h3>
+  <ul>
+    <li><span class="set">Vista</span>: <b>RGB</b> (la clip a colori), <b>Profondità</b> (la mappa originale), <b>Modificata</b> (la mappa con le tue modifiche) e <b>3D</b> (sezione 15).</li>
+    <li><span class="set">Maschere</span> colora ogni oggetto selezionato con il colore del suo livello; <span class="set">Solo contorno</span> ne disegna solo il bordo. <span class="set">Profondità colore</span> mostra la profondità a colori invece che in grigio, dove i piccoli gradini si vedono molto meglio; usa tutti i 10 bit della mappa, quindi anche un solo livello di differenza cambia colore. <span class="set">Dither</span> (acceso di norma) mostra il grigio con lo stesso dettaglio: la mappa ha circa 900 sfumature ma lo schermo solo 256, quindi una pendenza dolce come un muro o un pavimento apparirebbe a bande piatte; un leggero motivo fisso riporta le sfumature intermedie. Cambia solo l'immagine: la mappa finale è sempre a 10 bit pieni. <span class="set">RGB/D</span> (RGB sulla profondità) sovrappone la clip a colori alla profondità, per controllare che i bordi coincidano. <span class="set">Puntini</span> colora i puntini chiari che DepthCrafter lascia sui bordi sinistri delle cose: vedi <a href="#despeck">Togliere i puntini dai bordi sinistri</a>, sotto.</li>
+    <li>Scorri i fotogrammi con il cursore, i pulsanti <span class="btn">&lt;</span> <span class="btn">&gt;</span> o i tasti freccia.</li>
+    <li>Ingrandisci con la rotellina o con un pizzico sul touchpad, intorno al punto sotto il puntatore, come in Splatting e Unione (anche qui due dita di lato scorrono i fotogrammi); trascina con il pulsante centrale per spostarti. La casella <span class="set">Zoom</span> dopo il contatore dei fotogrammi sceglie una dimensione, o <span class="set">Adatta</span> per rivedere tutto il fotogramma. Nella vista 3D <b>Occhio dx + fori</b>, che non accetta clic, trascina anche il pulsante sinistro, e un doppio clic ingrandisce o torna a tutto il fotogramma.</li>
+  </ul>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/21_de_depth.webp" alt="La mappa di profondità a colori"></div></div>
+    <figcaption>Lo stesso fotogramma in <b>Profondità</b>, con <span class="set">Profondità colore</span> acceso.</figcaption>
+  </figure>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="sam3">
+  <h2><span class="num">12</span> Preparare SAM 3 <a class="anchor" href="#sam3">#</a></h2>
+
+  <p>SAM 3 è l'IA che trova e segue gli oggetti. Non si installa con Studio, perché il suo file modello è grande e i suoi autori chiedono prima di richiedere l'accesso. Configuralo una volta, dalla pagina <b>Segmenta</b>:</p>
+  <ol>
+    <li><b>Pacchetti.</b> Premi <span class="btn">Installa pacchetti</span>. Prima di fare qualsiasi cosa mostra cosa aggiungerà, e non toglie mai niente.</li>
+    <li><b>Accesso.</b> Il modello di SAM 3 è ad <i>accesso limitato</i>: richiedilo nella sua pagina Hugging Face, <code>huggingface.co/facebook/sam3</code>, poi accedi a Hugging Face in <b>Impostazioni → Studio → <a href="part1.html#models">Modelli</a></b> (o esegui <code>hf auth login</code> in un terminale).</li>
+    <li><b>Il modello.</b> Premi <span class="btn">Scarica pesi</span>. Circa 3,4 GB finiscono in <code>weights/SAM3</code>, con una barra che mostra a che punto è. <span class="btn">Ferma</span> lo interrompe subito; ciò che è arrivato resta, e il prossimo <span class="btn">Scarica pesi</span> riprende da lì. È lo stesso download della riga di SAM 3 in Impostazioni → Studio → Modelli.</li>
+  </ol>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/24_de_sam_panel.webp" alt="La pagina Segmenta prima di configurare SAM 3"></div></div>
+    <figcaption>Prima di configurare SAM 3, la pagina Segmenta si apre con il pannello <b>SAM 3</b>: cosa manca ancora, e <span class="btn">Installa pacchetti</span> / <span class="btn">Scarica pesi</span>. Qui i pacchetti ci sono e mancano solo i pesi. Quando ci sono entrambi, il pannello sparisce.</figcaption>
+  </figure>
+
+  <h3>Memoria grafica</h3>
+  <ul>
+    <li>SAM 3 richiede circa <b>4 GB</b> di memoria grafica. Si carica al primo clic e resta caricato; <span class="btn">Libera modello</span> la libera subito, e Studio la libera da solo quando un'altra fase avvia un lavoro.</li>
+    <li><span class="set">Tieni i fotogrammi nella RAM di sistema</span> risparmia memoria grafica con le clip lunghe (altrimenti ogni fotogramma occupa circa 6 MB sulla scheda), con un po' di velocità in meno.</li>
+  </ul>
+  <p>Le stesse tre cose sono nelle <b>Impostazioni</b> (con l'Editor profondità aperto, sotto <b>Extra → SAM 3</b>), insieme a <b>Disinstalla SAM 3...</b>. Sposta il file modello (diversi GB) nel Cestino, da dove puoi ripristinarlo; i piccoli pacchetti restano installati. Per usare di nuovo SAM 3, premi <span class="btn">Scarica pesi</span>.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="masking">
+  <h2><span class="num">13</span> Mascherare gli oggetti <a class="anchor" href="#masking">#</a></h2>
+
+  <p>Ogni modifica che fai vive in un <b>livello</b>. Un livello è una selezione (uno o più oggetti, la sua <b>maschera</b>) più il cambio di profondità applicato al suo interno. I livelli si applicano dal basso dell'elenco verso l'alto, quindi un livello vede le modifiche di quelli sotto.</p>
+
+  <h3>Selezionare un oggetto</h3>
+  <p>Nella pagina <b>Segmenta</b>, scegli uno <span class="set">Strumento</span> sopra l'immagine:</p>
+  <ul>
+    <li><b>Aggiungi</b>: clicca l'oggetto. Cliccalo in un altro punto per aggiungere alla selezione; <kbd>Ctrl</kbd>+clic comincia un secondo oggetto nello stesso livello.</li>
+    <li><b>Togli</b>: clicca una zona per ritagliarla dalla maschera. Il clic destro toglie con qualsiasi strumento.</li>
+    <li><b>Riquadro</b>: trascina un riquadro intorno all'oggetto.</li>
+    <li><b>Trova</b>: scrivi cos'è, in inglese, come <i>person</i>, <i>car</i> o <i>road</i>, e premi <span class="btn">Trova</span>. SAM 3 seleziona tutti quelli nel fotogramma, e durante il tracciamento prende anche quelli nuovi che entrano nell'inquadratura.</li>
+    <li><b>Forma</b>: disegna tu la maschera, per un'<b>inquadratura a camera fissa</b>: vale in ogni fotogramma e non si traccia niente. Vedi <a href="#shapes">Disegnare una maschera con una forma</a> sotto.</li>
+  </ul>
+  <p>Cliccare senza un livello selezionato ne comincia uno nuovo; lo fa anche <span class="btn">Nuovo</span>. <span class="set">Segmenta su</span> sceglie quale immagine guarda SAM 3: <b>RGB</b> (la solita, e l'unico modo per prendere un oggetto che la mappa ha mancato) o <b>Profondità</b> (per forme chiare nella profondità ma confuse a colori).</p>
+  <p>Un clic sbagliato si può togliere: clicca il suo punto sull'immagine per sceglierlo (un anello giallo lo mostra), <kbd>Shift</kbd>+clic per sceglierne altri, e premi <kbd>Delete</kbd>. SAM 3 ricalcola la maschera dai clic rimasti; se elimini gli ultimi clic di un fotogramma, se ne va anche la sua maschera. Annulla li riporta, e <kbd>Esc</kbd> lascia la scelta. Un clic su un punto lo sceglie soltanto, senza aggiungere un nuovo clic.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/25_de_click.webp" alt="Un uomo selezionato con tre clic"></div></div>
+    <figcaption>Tre clic con <b>Aggiungi</b> (i punti verdi: viso, camicia, giacca) e SAM 3 ha tutta la persona: la maschera è colorata sull'immagine, e il <b>Livello 1</b> è nell'elenco dei livelli, non ancora tracciato.</figcaption>
+  </figure>
+
+  <h3 id="shapes">Disegnare una maschera con una forma</h3>
+  <p>Usa <b>Forma</b> nelle <b>inquadrature a camera fissa</b>: una camera ferma sul treppiede, o che viaggia con ciò che riprende (l'interno di un'auto visto dal cruscotto). Tutto ciò che lì è fermo sullo schermo sta nello stesso posto in ogni fotogramma, quindi non c'è niente da tracciare: ne disegni il contorno una volta e il livello lo usa in <i>ogni</i> fotogramma. SAM 3 non lavora affatto, quindi è istantaneo e non scivola né tremola come può fare una maschera tracciata su qualcosa di difficile da seguire: una finestra, un muro, un'insegna, una porta, uno schermo TV. Se la camera si muove (panoramica, avvicinamento, scossoni), la forma resta ferma mentre l'immagine le scorre sotto; in quel caso usa il tracciamento di SAM 3.</p>
+  <p>Scegli <b>Forma</b> nella riga <span class="set">Strumento</span>; una riga sotto ne sceglie il tipo:</p>
+  <ul>
+    <li><b>Punti</b>: clicca ogni angolo di un contorno qualsiasi. Una linea dall'ultimo punto segue il puntatore. Chiudilo cliccando di nuovo il primo punto, con un doppio clic o premendo <kbd>Enter</kbd>; servono almeno tre punti. Il clic destro o <kbd>Backspace</kbd> toglie l'ultimo punto, e <kbd>Esc</kbd> annulla la forma.</li>
+    <li><b>Rettangolo</b> ed <b>Ellisse</b>: trascina per disegnarne uno.</li>
+  </ul>
+  <p>Tieni premuto <kbd>Ctrl</kbd> mentre cominci una forma per <b>ritagliare</b> la sua zona dal livello (mentre la disegni è rossa, gialla quando aggiunge): la traversa di una finestra, un foro in un'insegna. Le forme si applicano nell'ordine in cui sono disegnate, quindi un ritaglio toglie ciò che c'era prima. Un livello può contenere quante forme vuoi; <span class="btn">Cancella forme</span> le toglie tutte (Annulla le riporta, e ogni forma è un passo a sé). Cambiare strumento, tipo o livello annulla una forma cominciata ma non chiusa.</p>
+  <p>Per allungare o accorciare un lato di una forma, trascina quel lato. Punta un bordo di una forma a punti o a rettangolo sul livello selezionato (il puntatore diventa una doppia freccia) e trascinalo: un bordo verticale va a sinistra o a destra, uno orizzontale su o giù, e il resto della forma resta dov'è; trascina verso l'esterno la punta di un contorno a L e quel braccio si allunga. Un bordo inclinato si muove nella direzione a cui è più vicino. Ogni trascinamento è un passo di Annulla.</p>
+  <p>Una forma va sul livello selezionato se è un livello di forme o è ancora vuoto. Con un livello tracciato selezionato, la forma comincia un livello suo (<b>Forma 1</b>, <b>Forma 2</b>...), così il tracciamento non cancella mai una forma e una forma non viene mai tracciata. Disegna nelle viste 2D (ingrandisci con la rotellina per un contorno preciso; il pulsante centrale sposta). Da lì un livello di forme funziona come ogni altro: modifica, aggiunta o cancellazione nella pagina <b>Livello</b>, le impostazioni di bordo e profondità, i fotogrammi chiave, e l'intervallo di fotogrammi se la modifica riguarda solo parte della clip. Le forme si salvano con il progetto come contorni, non immagini, quindi restano nitide a ogni dimensione, dopo <span class="btn">Ingrandisci mappa</span> e in un render alla risoluzione della sorgente. Per polvere o riflessi su un vetro, disegna le finestre con le forme e usa la cancellazione dalla clip con <b>Polvere</b> o <b>Statico</b> (sotto).</p>
+
+  <h3>Tracciare lungo la clip</h3>
+  <p>Una selezione comincia su un fotogramma. Premi <span class="btn">Avvia tracciamento</span> e SAM 3 segue gli oggetti del livello in ogni fotogramma, avanti e indietro da dove li hai selezionati. La modifica vale per tutta la clip solo quando il livello è tracciato.</p>
+  <p><span class="btn">Inizia qui</span>, accanto, traccia dal fotogramma in cui sei in una sola direzione, e lascia com'è la maschera di tutti gli altri. La freccia vicina sceglie la direzione: avanti sui fotogrammi <b>successivi</b> (questo compreso), o indietro sui <b>precedenti</b>. Usalo quando l'inizio di un'inquadratura va già bene e serve ritracciare solo il resto, o viceversa. La linea sottile sotto i pulsanti mostra fin dove è arrivato.</p>
+  <p><b>TensorRT.</b> Quando Studio ha NVIDIA TensorRT (Impostazioni &gt; Studio &gt; Modelli), SAM 3 traccia con quello: circa un quinto più veloce con clic e riquadri, circa un terzo con una ricerca di testo, per qualsiasi numero di oggetti. Il primo tracciamento su una scheda nuova crea i motori: circa un minuto, una volta, mentre la linea aspetta, e circa un altro minuto alla prima ricerca di testo. Le maschere possono differire di un pixel lungo i bordi, quanto le cambia già SAM 3 per il minimo arrotondamento. Occupa circa 2 GB in più della scheda mentre SAM 3 è caricato.</p>
+  <div class="tip"><b>Se la maschera scivola</b><span>Vai a un fotogramma dove è sbagliata, correggila lì aggiungendo o togliendo con dei clic, e traccia di nuovo; con il tracciamento da qui, solo da quel fotogramma in poi. SAM 3 usa ogni fotogramma che hai corretto, non solo il primo.</span></div>
+  <p><b>Toppe.</b> Su un livello già tracciato, un clic con <b>Aggiungi</b> o un <b>Riquadro</b> fuori dalla maschera — un pezzo che il tracciamento ha mancato — viene tracciato da solo e aggiunto alle maschere del livello. Il tracciamento proprio del livello, anche quello di una ricerca di testo, non si rifà.</p>
+  <figure class="shot pair">
+    <div class="frame"><div class="canvas"><img src="../shots/26_de_track_a.webp" alt="La maschera tracciata al fotogramma 9"></div>
+      <span class="label">Fotogramma 9</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/26_de_track_b.webp" alt="La maschera tracciata al fotogramma 91"></div>
+      <span class="label">Fotogramma 91</span></div>
+    <figcaption>Dopo <span class="btn">Avvia tracciamento</span>, la maschera cliccata al fotogramma 50 lo segue lungo la clip, mentre attraversa il ponte e la camera si gira con lui.</figcaption>
+  </figure>
+
+  <h3>Gestire i livelli</h3>
+  <ul>
+    <li><span class="btn">Su</span> e <span class="btn">Giù</span> cambiano l'ordine in cui si applicano i livelli; <span class="btn">Elimina</span> ne toglie uno.</li>
+    <li>Nella pagina <b>Livello</b>, <b>On</b> spegne la modifica di un livello senza perderla, e <b>Nome</b> gli dà un nome.</li>
+    <li><span class="btn">Cancella indicazioni</span> dimentica clic, riquadri e testo di un livello e la sua maschera, ma ne conserva le impostazioni di profondità.</li>
+    <li><b>Annulla</b> e <b>Ripeti</b>, le due frecce dopo il contatore dei fotogrammi (o <kbd>Ctrl</kbd>+<kbd>Z</kbd> e <kbd>Ctrl</kbd>+<kbd>Y</kbd>), vanno avanti e indietro tra le tue modifiche: clic e riquadri, tracciamento, livelli nuovi ed eliminati, ogni manopola, fotogrammi chiave, gradienti e le impostazioni dell'intero fotogramma. Passa il mouse su una freccia per vedere quale modifica annullerà o ripeterà. Un trascinamento intero di una manopola conta come un passo, e così scrivere il nome di un livello. Aspettano mentre gira un lavoro come il tracciamento, e <span class="btn">Carica clip</span> o <span class="btn">Ingrandisci mappa</span> fanno ricominciare la cronologia. Mentre scrivi in una casella, <kbd>Ctrl</kbd>+<kbd>Z</kbd> annulla invece la scrittura.</li>
+  </ul>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="changing">
+  <h2><span class="num">14</span> Cambiare la profondità dentro una maschera <a class="anchor" href="#changing">#</a></h2>
+
+  <p>Con un livello selezionato, la pagina <b>Livello</b> stabilisce cosa succede alla profondità dentro la sua maschera. Intanto guarda la vista <b>Modificata</b> (o <b>3D</b>).</p>
+  <div class="note"><b>Manopole e pixel</b><span>Ogni impostazione è una manopola: trascinala, usa la rotellina o i tasti freccia; clic destro per scrivere un valore, doppio clic per azzerarla. <b>Alto</b>, <b>Basso</b>, <b>Sinistra</b> e <b>Bordo destro</b>, <b>Allarga</b>, <b>Sfuma</b> e <b>Leviga</b> contano pixel del tuo <b>video</b>, gli stessi delle impostazioni di dilatazione di Splatting, e vanno a passi di <b>mezzo pixel</b>. (La mappa di solito è più piccola del video; la differenza la calcola Studio.)</span></div>
+
+  <h3>Bordo della maschera</h3>
+  <ul>
+    <li><span class="set">Aggancia bordo</span>: porta il bordo della maschera sui bordi della mappa stessa, così la modifica cade esattamente dove cambia la profondità.</li>
+    <li><span class="set">Allarga</span>: allarga (+) o restringe (−) la zona della modifica, per coprire un alone di profondità sbagliata o non toccare lo sfondo. <span class="set">Sfuma</span> sfuma la modifica al bordo; <span class="set">Riempi i buchi nella maschera</span> riempie i vuoti lasciati da SAM 3, per esempio tra un braccio e il corpo.</li>
+    <li><span class="set">Chiudi vuoti</span>: salda strappi e tacche larghi fino a circa il doppio di questo valore dove arrivano al bordo della maschera: vuoti che il riempimento dei buchi non può chiudere, perché riempie solo quelli circondati dalla maschera. Altrove il contorno resta dov'è.</li>
+    <li><span class="set">Stabile</span>: uniforma una maschera tracciata su quel numero di fotogrammi per lato. Un pixel resta nella maschera quando ce l'ha almeno metà dei fotogrammi intorno, quindi un contorno che SAM 3 disegna un po' diverso ogni volta — la base di un palo senza un bordo netto — smette di tremolare in 3D. Rende al meglio con camera ferma o un oggetto lento; con movimenti veloci tienilo basso, o la maschera resta un po' indietro.</li>
+  </ul>
+
+  <h3>Profondità dentro la maschera</h3>
+  <p>Prima scegli a cosa serve la maschera, con l'interruttore <b>Maschera</b> in alto:</p>
+  <ul>
+    <li><b>Modifica</b> (il solito): la maschera individua un oggetto, e le impostazioni sotto cambiano la profondità che c'è già.</li>
+    <li><b>Aggiungi</b>: la maschera <i>è</i> l'oggetto. Usalo quando la mappa ha mancato qualcosa, o ne ha fatto una macchia, come un manichino uscito a pochi poligoni. Dentro la maschera la profondità è sostituita da <span class="set">Profondità</span>; <span class="btn">Campiona</span> la prende dall'oggetto stesso, dalla parte più vicina di ciò che la mappa ha lì. <span class="set">Avanti / indietro</span> e il gradiente agiscono comunque sopra, per dare rotondità alla forma. Qui l'aggancio al bordo è spento, perché conta proprio il contorno della maschera; seleziona sull'<b>RGB</b> così il contorno è quello vero. Anche le altre impostazioni di modifica funzionano: <span class="set">Bordo alto</span>, <span class="set">Bordo basso</span>, <span class="set">Bordo sinistro</span> e <span class="set">Bordo destro</span> spostano quel bordo della forma, e <span class="set">Leviga</span>, <span class="set">Contrasto</span> e <span class="set">Appiattisci</span> modellano la profondità di un gradiente (una forma senza è piatta, quindi non hanno niente da cambiare).</li>
+    <li><b>Cancella</b>: l'oggetto viene tolto. La sua profondità si riempie con quella intorno, e <span class="btn">Cancella dalla clip</span> lo toglie dal video stesso: vedi <a href="#erasing">Cancellare un oggetto</a>, sotto.</li>
+  </ul>
+  <p>Nella modifica, le impostazioni sono:</p>
+  <ul>
+    <li><span class="set">Togli puntini</span> (con la sua <span class="set">Forza</span>): i puntini chiari che DepthCrafter lascia appena dentro i bordi sinistri nella maschera scendono alla profondità dell'oggetto: vedi <a href="#despeck">Togliere i puntini dai bordi sinistri</a>, sotto. Spento finché non lo accendi.</li>
+    <li><span class="set">Luminosità</span>: avvicina l'oggetto (+) o lo allontana (−).</li>
+    <li><span class="set">Contrasto</span>: allarga o comprime le differenze di profondità dentro l'oggetto. 0× lo rende perfettamente piatto.</li>
+    <li><span class="set">Appiattisci</span>: porta l'oggetto verso una sola profondità senza spostarlo. Buono per schermi, insegne e muri.</li>
+    <li><span class="set">Leviga</span>: sfoca la profondità solo dentro l'oggetto, togliendo il rumore senza ammorbidirne il bordo.</li>
+    <li><span class="set">Opacità</span>: con quanta forza si applica tutta la modifica.</li>
+    <li><span class="set">Bordo alto</span>, <span class="set">Bordo basso</span>, <span class="set">Bordo sinistro</span> e <span class="set">Bordo destro</span> spostano solo quel bordo della profondità dell'oggetto; quello opposto resta fermo. Un valore negativo tira il bordo in dentro (lì si vede la profondità dietro), uno positivo lo spinge in fuori. Un bordo alto negativo sistema, per esempio, una trave che la dilatazione verticale di Splatting ha piegato verso l'alto; sinistra e destra fanno lo stesso di lato, per una profondità che trabocca da un oggetto da una parte.</li>
+  </ul>
+
+  <h3>Esempio: deformazione verticale</h3>
+  <p>Lo Splatting sposta i pixel solo di lato, ma <span class="set">Dilata Y</span> allarga la profondità di un oggetto vicino in alto e in basso su ciò che ha dietro. Qui la profondità della ringhiera si è allargata sul muro, quindi le doghe del muro si spostano con la ringhiera e le <b>si piegano intorno</b>. Il rimedio è nella mappa: seleziona la ringhiera, tracciala, e ritira i bordi della sua profondità con <span class="set">Bordo alto</span> e <span class="set">Bordo basso</span> negativi, così il muro tiene la sua. Le doghe escono allora dritte. In un'inquadratura fissa, dove camera e ringhiera stanno ferme, disegna invece la ringhiera con lo strumento <b>Forma</b> (<a href="#shapes">Disegnare una maschera con una forma</a>): una maschera copre tutta la clip, senza SAM 3 e niente da tracciare.</p>
+  <figure class="shot pair">
+    <div class="frame"><div class="canvas"><img src="../shots/22_warp_before.webp" alt="Prima: le doghe del muro si piegano intorno alla ringhiera"></div>
+      <span class="label">Prima</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/22_warp_after.webp" alt="Dopo: le doghe sono dritte"></div>
+      <span class="label">Dopo</span></div>
+    <figcaption>Lo stesso fotogramma dell'occhio destro, prima e dopo aver corretto la profondità della ringhiera.</figcaption>
+  </figure>
+
+  <h3>Fotogrammi</h3>
+  <p>Limita un livello a parte della clip: <span class="btn">Da</span> lo fa cominciare al fotogramma attuale, <span class="btn">A</span> lo fa finire lì, <span class="btn">Tutti</span> usa tutti i fotogrammi.</p>
+  <h3>Fotogrammi chiave</h3>
+  <p>Le impostazioni di un livello possono cambiare lungo la clip, come in Splatting. Su un fotogramma imposta i cursori del livello e premi <kbd>S</kbd> per una chiave <b>statica</b> (i valori restano da qui alla chiave successiva) o <kbd>D</kbd> per una <b>dinamica</b> (i valori scivolano verso questi dalla precedente), per esempio la profondità di un manichino che si avvicina mentre la camera gli passa accanto. Le chiavi si vedono sul cursore dei fotogrammi, blu le statiche e arancioni le dinamiche, e i cursori le seguono mentre scorri. Su una chiave, muovere un cursore cambia quella; tra due chiavi ne aggiunge lì una dinamica, così la modifica si vede subito (come in Splatting). Lo stesso fa <span class="btn">Campiona dall'oggetto</span> di un gradiente. <span class="btn">‹</span> e <span class="btn">›</span> saltano tra le chiavi, <span class="btn">Elimina</span> toglie quella di questo fotogramma e <span class="btn">Svuota</span> le toglie tutte. Hanno chiavi le impostazioni numeriche (profondità, avanti / indietro, contrasto, appiattimento, levigatura, spostamenti dei bordi, allargamento, aggancio, sfumatura, opacità e gli estremi, la curva e il dettaglio del gradiente); le scelte — modifica / aggiungi / cancella, riempimento dei buchi, forma del gradiente — e l'intervallo di fotogrammi restano del livello. Le chiavi si salvano con il progetto.</p>
+  <p>Il pulsante <span class="btn">∿</span> accanto a quelli delle chiavi apre il <b>modellatore</b> per la chiave dinamica verso cui va l'indicatore: come vi arrivano i valori, con una rampa costante, un'accelerazione, un LFO che oscilla tra gli aspetti delle due chiavi, o i tuoi punti e curve. Funziona come in Splatting (<a href="part2.html#splat-fx">Parte 2, 8d</a>).</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/27_de_layer.webp" alt="La pagina Livello con lo spostamento a +30%"></div></div>
+    <figcaption>La pagina Livello con <span class="set">Avanti / indietro</span> a +30%, maschere nascoste: nella vista <b>Modificata</b> l'uomo è più chiaro della mappa intorno, quindi più vicino.</figcaption>
+  </figure>
+
+  <h3>Gradienti, per ciò che si allontana</h3>
+  <p>Una strada, un pavimento, un muro lungo o un tavolo visto di sbieco dovrebbero andare da vicino a lontano, ma i modelli di profondità spesso li appiattiscono. Nella pagina <b>Gradiente</b>, spunta <span class="set">Dipingi un gradiente di profondità nella maschera</span>, scegli lo strumento <b>Gradiente</b> e trascina sull'immagine dal capo <b>vicino</b> dell'oggetto a quello <b>lontano</b>.</p>
+  <ul>
+    <li><span class="set">Forma</span>: <b>Lineare</b> lungo la tua linea, o <b>Radiale</b> verso l'esterno dal capo vicino, per oggetti rotondi.</li>
+    <li><span class="set">Fusione</span>: <b>Sostituisci</b> fa della rampa la nuova profondità; <b>Solo più vicino</b> e <b>Solo più lontano</b> possono spostare i pixel in un solo verso; <b>Aggiungi</b> inclina la profondità esistente.</li>
+    <li><span class="set">Estremo vicino</span>, <span class="set">Estremo lontano</span> e <span class="set">Curva</span> regolano la rampa; <span class="set">Dettagli</span> vi conserva sopra un po' della superficie dell'oggetto. <span class="btn">Campiona dall'oggetto</span> prende vicino e lontano dall'oggetto stesso, un buon inizio.</li>
+    <li><span class="set">Segui l'oggetto mentre si muove</span> fissa la rampa all'oggetto, così si sposta e cambia misura con lui.</li>
+  </ul>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/28_de_gradient.webp" alt="Un gradiente disegnato lungo una strada acciottolata"></div></div>
+    <figcaption>Una strada acciottolata cliccata come livello a sé, poi un gradiente trascinato con lo strumento <b>Gradiente</b> da <b>N</b> (vicino, in basso) a <b>F</b> (lontano, dove la strada incontra la ringhiera). La vista <b>Modificata</b> va dal chiaro allo scuro lungo di essa; <span class="set">Solo contorno</span> mostra il bordo della maschera.</figcaption>
+  </figure>
+
+  <h3 id="despeck">Togliere i puntini dai bordi sinistri</h3>
+  <p>Ogni tanto DepthCrafter lascia un puntino chiaro, o un alone morbido, appena dentro il bordo <b>sinistro</b> di un oggetto — la punta di un corno, una spalla, l'angolo di una sedia — soprattutto quando non c'è niente di più vicino davanti. In 3D sporge dall'oggetto verso lo sfondo come una spina. Per toglierli:</p>
+  <ul>
+    <li>Accendi <span class="set">Puntini</span> accanto alla Vista. Ogni puntino nel fotogramma è colorato secondo quanto scenderebbe: <b>ciano</b> dove nessun livello con la pulizia accesa lo copre ancora, <b>arancione</b> dove uno lo copre.</li>
+    <li>Crea un livello per l'oggetto con il puntino ciano (o usa quello che hai), traccialo, e nella modifica accendi <span class="set">Togli puntini</span>. Il puntino diventa arancione e, nella vista <b>Modificata</b>, scende alla profondità dell'oggetto. Scorri la clip per controllare che valga sempre. Agisce per primo, quindi il resto della modifica — luminosità, contrasto e così via — lavora sulla profondità pulita.</li>
+    <li>Non c'è un livello da scegliere: in ogni fotogramma ogni puntino scende alla profondità dell'oggetto subito accanto, quindi per un alone che va e viene, o un oggetto che si muove, basta la maschera tracciata. Cambiano solo i bordi sinistri dentro la maschera.</li>
+    <li><span class="set">Forza</span> è quanto scendono (100% del tutto). Una cosa il cui lato sinistro è davvero più vicino, come un viso di tre quarti, può perderci un po': abbassa la forza, o limita il livello ai fotogrammi che ne hanno bisogno. Spegni e riaccendi <span class="set">Togli puntini</span> per confrontare; da spento, i suoi puntini si vedono ciano.</li>
+    <li>Una cosa piccola con un punto bianco dentro un corpo grigio — una particella sospesa — non ha niente accanto su cui la pulizia possa basarsi. Maschera la particella ben aderente e accendi <span class="set">Livella al bordo</span>: tutto ciò che nella maschera è più chiaro del grigio del suo bordo esterno scende a quel grigio, in ogni fotogramma. Una particella davvero vicina è bianca fino al bordo, quindi resta com'è. Anche qui agisce la forza.</li>
+  </ul>
+  <figure class="shot pair wide">
+    <div class="frame"><div class="canvas"><img src="../shots/33_despeck_before.webp" alt="Un puntino chiaro al bordo sinistro di una figura"></div>
+      <span class="label">Prima</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/33_despeck_after.webp" alt="Il puntino sparito"></div>
+      <span class="label">Dopo</span></div>
+    <figcaption>Un puntino lasciato da DepthCrafter appena dentro il bordo sinistro di una figura (la freccia): una macchia chiara, più vicina della figura stessa, che in 3D ne sporgerebbe. Dopo la pulizia è alla profondità della figura, e il resto è com'era.</figcaption>
+  </figure>
+
+  <h3 id="erasing">Cancellare un oggetto</h3>
+  <p>Alcune cose stanno meglio fuori dall'inquadratura che alla profondità sbagliata: un cartello, un palo, un logo, un segno sull'obiettivo, o riflessi su un vetro. Crea un livello per loro, metti il suo interruttore <b>Maschera</b> su <b>Cancella</b> e traccialo lungo la clip. Nella mappa, la profondità dell'oggetto si riempie allora con quella intorno. Per toglierlo anche dal <b>video</b>, usa il pannello di cancellazione nella pagina <b>Livello</b>:</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/34_de_erase.webp" alt="L&#x27;Editor profondità con un livello di cancellazione e il suo pannello"></div></div>
+    <figcaption>Un uomo tracciato in un livello, con l'interruttore <b>Maschera</b> su <b>Cancella</b>. Sotto c'è il pannello di cancellazione: <span class="btn">Cancella dalla clip</span>, il metodo (ROSE) e le impostazioni di ROSE, con il pre-riempimento su <b>Auto</b> e <span class="set">Rifinisci a dimensione piena</span> spuntato.</figcaption>
+  </figure>
+  <ul>
+    <li><span class="set">Metodo</span>: <b>ROSE</b> toglie un oggetto insieme alla sua ombra, riflesso o alone, e ne riempie il posto con un modello video IA. <b>Statico</b> toglie i riflessi che stanno fermi su un vetro in un'inquadratura fissa — uno schermo TV o una vetrina, dove camera e luci non si muovono ma ciò che si vede attraverso il vetro sì. Non ha bisogno né di modello né di scheda grafica, e richiede secondi. <b>Polvere</b> toglie polvere e macchioline da un vetro che viaggia con la camera — un parabrezza visto dall'interno — dove stanno ferme sullo schermo mentre il mondo dietro si muove. Si toglie la polvere propria di ogni fotogramma, comunque cambi la luce, e Unione la rimette sul vetro (<b>Aggiungi</b>, <b>Piano del vetro</b>). Disegna le finestre con lo strumento <b>Forma</b>; <span class="set">Dim. px</span> è la macchiolina più larga che toglie (9 per una clip larga 1920). Legge la clip due volte e usa brevemente la scheda grafica. Con questi due metodi i livelli di cancellazione lasciano la mappa com'è: attraverso il vetro si vede, quindi la profondità dietro resta; solo ROSE riempie la profondità dov'era l'oggetto.</li>
+    <li><span class="btn">Cancella dalla clip</span> toglie dalla clip l'oggetto di ogni livello di cancellazione attivo. Si elaborano solo i fotogrammi con qualcosa da cancellare, e cambia solo la zona dentro la maschera; ogni altro pixel resta l'originale. La clip viene sostituita dov'è, quindi Splatting e DepthCrafter usano quella cancellata; l'originale e la maschera restano in <code>edit_history</code> lì accanto. Con ROSE è lento, minuti ogni 81 fotogrammi; <span class="btn">Ferma</span> lo termina.</li>
+    <li>Le impostazioni di ROSE: <span class="set">Passi</span> (meno è più veloce e morbido; 50 è il valore proprio di ROSE, da 20 a 30 bastano per giudicare una maschera), <span class="set">Seed</span> (un altro seed dà un altro riempimento da confrontare), <span class="set">Allarga px</span> (quanto oltre l'oggetto ridipinge: poco prende il bordo morbido, di più arriva a un'ombra mancata dalla maschera), <span class="set">Sfuma px</span> (con quanta morbidezza si fonde il risultato), <span class="set">Dimensione</span> (ROSE è addestrato a 480p; più grande è più nitido ma più lento e con più memoria) e <span class="set">Finestra</span> (fotogrammi per passaggio: 81 tiene il riempimento più stabile, meno richiede meno memoria; una clip più corta va alla propria durata). Il metodo statico ne ha una, <span class="set">Dim. px</span>: la forma di riflesso più larga che prende.</li>
+    <li><span class="set">Pre-riempimento</span>: di norma ROSE vede l'oggetto sotto la maschera, ed è così che ne toglie anche ombra e riflesso. Un oggetto grande — una persona che riempie un primo piano — può tornare <i>ridisegnato</i> invece che tolto. Il pre-riempimento prima lo copre con ciò che ha intorno, così ROSE inventa cosa c'è dietro. <b>Auto</b> lo accende quando l'oggetto copre il 10% del fotogramma o più.</li>
+    <li><span class="set">Rifinisci a dimensione piena</span> fa girare ROSE una seconda volta alla dimensione della clip, a riquadri (3&times;2 a 1080p, solo quelli con qualcosa da cancellare), sopra il primo passaggio: più nitido, con il colore del primo. Richiede circa altrettanto tempo, o di più.</li>
+  </ul>
+  <figure class="shot pair wide">
+    <div class="frame"><div class="canvas"><img src="../shots/34_erase_before.webp" alt="Un uomo sulla strada"></div>
+      <span class="label">Prima</span></div>
+    <div class="frame"><div class="canvas"><img src="../shots/34_erase_after.webp" alt="La strada con l&#x27;uomo cancellato"></div>
+      <span class="label">Dopo</span></div>
+    <figcaption>La cancellazione dalla clip su quel livello: l'uomo tolto da un'inquadratura di 120 fotogrammi con ROSE a 720p, 50 passi, pre-riempimento su <b>Auto</b> (resta spento: copre solo il 9% del fotogramma) e rifinitura a dimensione piena. ROSE riempie la strada dietro di lui con ciò che vede intorno e negli altri fotogrammi; anche il lampione davanti a cui passava è una sua ipotesi, quindi controlla in 3D un riempimento così prima di usarlo.</figcaption>
+  </figure>
+  <p><b>Installare ROSE.</b> ROSE gira in un ambiente suo, in <code>weights/ROSE</code>, perché gli servono librerie più vecchie di quelle di Studio. Finché non c'è, il pannello offre <span class="btn">Installa ROSE</span>, che scarica ROSE e circa <b>3,7 GB</b> di file modello (servono git e uv). Il metodo statico non ne ha bisogno.</p>
+  <p><b>ROSE e TensorRT.</b> Quando Studio ha NVIDIA TensorRT (Impostazioni &gt; Studio &gt; Modelli), <span class="btn">Installa ROSE</span> dà TensorRT anche a ROSE, e allora Cancella e Riempi bordi lo usano: circa il 15% più veloce, con lo stesso riempimento a occhio. La prima esecuzione con un nuovo tipo di dimensione (480p o 720p, larga, alta o quadrata) crea prima un motore TensorRT: circa cinque minuti una volta sola, e 3 GB in <code>trt_engines/rose</code>; la riga di avanzamento lo dice. Una dimensione che non copre, o una scheda senza posto per il motore accanto a ROSE, va come prima. Se ROSE è stato installato prima che supportasse TensorRT, il pannello offre <span class="btn">Aggiungi TensorRT</span> (circa 2 GB di pacchetti).</p>
+  <p><b>Rimetterlo alla sua profondità.</b> Una volta cancellata una clip, <span class="set">Rimetti</span> riporta ciò che è stato tolto nel 3D finito, a una profondità sua, in <a href="part2.html#merging">Unione</a>:</p>
+  <ul>
+    <li><b>Aggiungi</b> riaggiunge ciò che la cancellazione ha tolto: per vetro, riflessi, pioggia, fumo, tutto ciò attraverso cui si vede. <b>Sopra</b> posa i pixel dell'originale dentro il contorno dell'oggetto, per un oggetto solido.</li>
+    <li>La parallasse, in <b>%</b> della larghezza dell'immagine, stabilisce dove sta: 0 è lo schermo, + davanti, − dietro.</li>
+    <li><span class="btn">Campiona</span> ricava la parallasse dalla profondità sotto la maschera in <b>ogni fotogramma</b>, così segue la superficie quando si muove la camera o l'oggetto. Il fattore accanto scala quella profondità: <b>×1.0</b> lo mette sulla superficie (un segno, sporco, pioggia sul vetro); <b>×0.5</b> circa al doppio della distanza, dove sta un'immagine riflessa (un riflesso in uno schermo o una finestra). Premilo di nuovo dopo averlo cambiato. Se scrivi una parallasse, vale quella in ogni fotogramma.</li>
+    <li>La cancellazione conserva la mappa di profondità della clip com'era, con l'oggetto, così Unione può usare <b>Mappa di profondità</b>: l'oggetto alla sua profondità, pixel per pixel. Dopo, elabora come al solito la clip cancellata con DepthCrafter; la copia conservata è nella cartella <b>edit_history</b> della clip.</li>
+  </ul>
+
+  <h3>L'intero fotogramma</h3>
+  <p>La pagina <b>Globale</b> cambia tutta la mappa prima di ogni livello: <span class="set">Inverti</span> (per mappe dove scuro vuol dire vicino), <span class="set">Livelli</span>, <span class="set">Gamma</span>, <span class="set">Contrasto</span> e <span class="set">Luminosità</span>. <span class="set">Togli puntini da tutto il fotogramma</span> (con la sua <span class="set">Forza</span>) è la stessa <a href="#despeck">pulizia dei puntini</a> su ogni bordo sinistro del fotogramma, senza un livello; agisce per prima, prima dell'inversione e del resto. Controlla tutta l'inquadratura con <span class="set">Puntini</span> acceso: qualcosa il cui lato sinistro è davvero più vicino può perderci un po'; abbassa la forza, o usa la pulizia in un livello solo per quell'oggetto. Le sue manopole: <span class="set">Soglia</span> (quanto un punto deve spiccare sull'oggetto per essere preso, ognuno giudicato intero), <span class="set">Raggio</span> (fin dove lavora dal bordo), <span class="set">Bordo</span> (quanto netto deve essere un salto per contare come bordo; alzalo per lasciare stare i gradini dentro un oggetto), e <span class="set">Sinistra</span> / <span class="set">Destra</span> / <span class="set">Alto</span> / <span class="set">Basso</span>, il riquadro in cui lavora (disegnato sull'immagine mentre la pagina è aperta): tienilo dove sono i puntini, lontano da ciò che va bene. <span class="btn">Azzera tutto il fotogramma</span> li annulla.</p>
+  <p><span class="set">Adatta zona (inquadrature fisse)</span> è per un'inquadratura dove la camera non si muove ma DepthCrafter ha cambiato idea a metà su quanto è lontana una sua parte: una siepe grigia all'inizio e nera alla fine, che in 3D si avvicina o si allontana piano. Vai a un fotogramma che appare come dovrebbe tutta l'inquadratura, premi <span class="btn">Usa questo fotogramma</span>, e la profondità di ogni fotogramma vi si adatta zona per zona, conservando il dettaglio fine. Ciò che si muove resta com'è — i contorni spostati non prendono aloni, e un fotogramma dove qualcosa arriva a ridosso dell'obiettivo si salta — e una <span class="set">Forza</span> sotto il 100% riduce soltanto la deriva. Agisce prima di tutto. Non usarlo con panoramiche, carrellate o zoom: lì cambia tutto, e trascinerebbe l'immagine verso il fotogramma scelto.</p>
+</section>
+
+<!-- ======================================================================== -->
+<section class="section" id="rendering">
+  <h2><span class="num">15</span> Render e cronologia delle modifiche <a class="anchor" href="#rendering">#</a></h2>
+
+  <h3>Prima, controllarla in 3D</h3>
+  <p>Prima del render, passa <span class="set">Vista</span> a <b>3D</b>. Mostra la mappa modificata nell'anteprima di Splatting, con le impostazioni, il sidecar e gli effetti della clip, esattamente come la farà Splatting. Scegli <b>Anaglifo</b> per gli occhiali rosso/ciano, o <b>Occhio dx + fori</b> per vedere i vuoti che apre la tua modifica. Con un monitor 3D senza occhiali collegato (vedi l'anteprima di Splatting), <b>3D senza occhiali</b> vi mostra l'immagine in 3D. Si vede anche una clip che non è nelle cartelle di Splatting — una modifica singola, o una mappa di un altro programma — con le impostazioni di Splatting come sono nella sua pagina (o il sidecar accanto alla mappa, se c'è). Splatting torna alle sue clip, dov'era, quando lo riapri.</p>
+  <p>Puoi continuare a modificare nella vista 3D. In <b>Anaglifo</b> e <b>3D senza occhiali</b> gli strumenti funzionano come nelle altre viste — clic, riquadri, gradiente, forme — e maschere e forme dei livelli si disegnano <b>solo nell'occhio sinistro</b>, così con gli occhiali le vedi con un occhio mentre il 3D resta pulito. L'occhio sinistro è dove sta il fotogramma, quindi lì le maschere combaciano; il destro è spostato dalla profondità. Togli la spunta a <span class="set">Maschere</span> per giudicare il 3D senza. <b>Occhio dx + fori</b> non mostra l'occhio sinistro, quindi serve solo per guardare. Ogni modifica ridisegna la vista 3D, un attimo più lenta di quelle piatte.</p>
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="../shots/29_de_3d.webp" alt="La vista 3D, anaglifo"></div></div>
+    <figcaption>La vista <b>3D</b>, <b>Anaglifo</b>: il fotogramma nell'anteprima di Splatting con la modifica, prima di qualsiasi render. Gli occhiali rosso/ciano lo mostrano più vicino della ringhiera e delle case dietro.</figcaption>
+  </figure>
+
+  <h3>Render</h3>
+  <p>Nella pagina <b>Uscita</b>, premi <span class="btn">Render profondità modificata</span>. La nuova mappa si salva esattamente nello stesso formato di DepthCrafter, quindi ogni pixel che i tuoi livelli non hanno toccato resta identico. <span class="btn">Salva progetto</span> salva i livelli senza render; anche il render li salva, e la prossima volta si riaprono con la clip.</p>
+  <p><span class="set">Render alla risoluzione sorgente</span> (acceso di norma) scrive la mappa modificata alla dimensione del video sorgente, larga 1920 per una clip 1080p, invece che a quella della mappa. I livelli RGB usano allora le maschere a dimensione piena di SAM 3, così il contorno vero di un oggetto arriva a Splatting con tutto il dettaglio, come le maschere del testo, invece di essere compresso sui pixel molto più grossi della mappa. Il file è più grande e il render un po' più lungo; Splatting va veloce come prima. Con una scheda NVIDIA le modifiche stesse girano sulla scheda, diverse volte più veloci del processore. Un livello tracciato prima che esistesse questa opzione non ha ancora maschere a dimensione piena: premi <span class="btn">Avvia tracciamento</span> un'altra volta per crearle.</p>
+  <p>La vista <b>RGB</b> si mostra fino a 720p, più fine della mappa, così vedi cosa contorna SAM 3; con il render alla risoluzione della sorgente, la maschera disegnata è quella a dimensione piena usata dal render. Una clip troppo lunga per i 720p (oltre circa mille fotogrammi a 1080p) si mostra alla dimensione della mappa. Le viste della profondità e delle modifiche restano alla dimensione della mappa.</p>
+  <p><span class="btn">Ingrandisci mappa</span> va oltre e ti fa anche <i>modificare</i> alla risoluzione della sorgente: vedi la sezione successiva.</p>
+
+  <h3 id="upscale">Ingrandire la mappa: modificare alla risoluzione della sorgente</h3>
+  <p>DepthCrafter crea mappe molto più piccole del video: 768x448 è tipico, per una clip 1920x1080. Ogni pixel della mappa copre allora circa 2,5 x 2,5 pixel dell'immagine, e una clip si apre nell'editor alla dimensione della mappa. Ogni modifica lavora in quei pixel grossi: il bordo di una maschera può stare solo sulla griglia della mappa, e allargamento, sfumatura e manopole dei bordi lo muovono a passi di circa 2,5 pixel dell'immagine. Va bene per oggetti grandi e semplici. Non per quelli sottili o dettagliati — dita, capelli, una ringhiera, un palo, il vuoto sotto un braccio — che cadono tra i pixel della mappa ed escono a blocchi o spalmati su ciò che hanno dietro.</p>
+  <p><span class="btn">Ingrandisci mappa</span>, accanto a <span class="btn">Carica clip</span>, rilegge la mappa della clip caricata, ingrandita alla <b>risoluzione del video sorgente</b> (1920x1080 per una clip 1080p). Da lì in poi ogni modifica lavora nei pixel della clip:</p>
+  <ul>
+    <li>Le <b>Maschere</b> seguono il contorno vero dell'oggetto: i livelli RGB prendono le maschere a dimensione piena di SAM 3, che già le crea dall'immagine, invece della copia compressa sulla griglia della mappa.</li>
+    <li><b>Le manopole diventano più fini.</b> Allargamento, sfumatura e manopole dei bordi vanno di un pixel dell'immagine per volta, così puoi stringere un bordo di un solo pixel invece che di due o tre.</li>
+    <li><b>Ciò che vedi è ciò che ottieni.</b> Le viste della profondità e delle modifiche mostrano la mappa alla dimensione in cui sarà scritta, senza sorprese quando poi si ingrandisce.</li>
+  </ul>
+  <p>Ingrandire non inventa niente: la mappa si ingrandisce come Splatting ingrandisce ogni mappa alla dimensione del video prima dello splatting (in modo graduale, bilineare), quindi ciò che non modifichi esce esattamente come prima. Guadagni spazio per modifiche fini: la risoluzione in più la riempiono le tue maschere e manopole, non delle ipotesi.</p>
+  <p><b>Come si usa:</b></p>
+  <ol>
+    <li>Carica la clip con il suo <b>Video sorgente</b>: serve sia per la dimensione sia per le maschere piene di SAM 3. Senza, il pulsante resta in grigio.</li>
+    <li>Premi <span class="btn">Ingrandisci mappa</span>. La riga di stato conta i fotogrammi letti; poi il pulsante dice <b>Mappa ingrandita</b>, e la riga indica la dimensione nuova e quella vecchia.</li>
+    <li>I livelli già creati ti seguono. Quelli RGB passano alle maschere a dimensione piena di SAM 3; gli altri (sulla profondità, o tracciati prima che esistessero) si ingrandiscono, e la riga di stato li nomina: premi <span class="btn">Avvia tracciamento</span> su quelli un'altra volta per il contorno dettagliato di SAM 3. Le forme si ridisegnano alla nuova dimensione, quindi restano nitide.</li>
+    <li><b>Controlla le manopole in pixel dei livelli fatti prima di ingrandire.</b> Tengono i loro numeri, che però ora contano pixel dell'immagine invece che della mappa: un allargamento di 6 che a 768x448 arrivava a circa 15 pixel dell'immagine ora arriva a 6. Alzali a piacere; di solito è l'occasione per regolarli più stretti di prima.</li>
+    <li>Modifica, poi <span class="btn">Render profondità modificata</span> come al solito. La mappa si scrive alla dimensione della sorgente; Splatting va veloce come prima.</li>
+  </ol>
+  <p><b>Usalo quando</b> conta il contorno dell'oggetto: una persona su uno sfondo confuso, qualcosa di sottile o trasparente, un bordo che nell'anteprima di Splatting appare a scalini o con un alone. Per un cambio ampio (allontanare un muro, il gamma dell'intero fotogramma) la dimensione della mappa basta ed è più rapida.</p>
+  <p><b>Quanto costa.</b> Tutta la mappa sta in memoria, due byte a pixel: circa 3 GB per 750 fotogrammi a 1080p, contro circa 0,5 GB a 768x448, e ogni fotogramma dell'anteprima si disegna più lentamente. Sono ammessi fino a 6 GB, circa 1500 fotogrammi a 1080p o circa 380 di una clip 4K; una clip più lunga resta alla dimensione della mappa e la riga di stato lo dice. Ingrandire fa ricominciare la cronologia di Annulla (non si può tornare alla mappa più piccola annullando), e <span class="btn">Carica clip</span> torna alla dimensione della mappa. Una clip si apre sempre a quella dimensione, quindi ingrandiscila di nuovo quando ci torni.</p>
+
+  <h3>Usarla in Splatting, e la cronologia delle modifiche</h3>
+  <p>Se vieni da Splatting, Studio chiede se usare lì il render. <span class="btn">Usa in Splatting</span> mette la mappa modificata al posto dell'originale, così la leggono sia l'anteprima sia il gruppo di Splatting.</p>
+  <p>Non si perde niente: la mappa sostituita, l'originale o una modifica precedente, resta in una cartella <code>edit_history</code> accanto alle mappe. Per tornare indietro, modifica di nuovo dall'originale o ricopiala da lì. Le mappe multiple ignorano quella cartella.</p>
+  <div class="note"><b>Buono a sapersi</b><span>Modificare una clip già modificata riparte dal suo originale, quindi i livelli salvati non si applicano mai due volte.</span></div>
+
+  <h3>Quando qualcosa non va</h3>
+  <table class="keys">
+    <tr><td><b>La cancellazione lascia una sbavatura o il bordo dell'oggetto</b></td><td>Alza <span class="set">Allarga px</span> così ROSE ridipinge un po' oltre l'oggetto, o prova un altro <span class="set">Seed</span>; prima controlla che la maschera copra tutto l'oggetto.</td></tr>
+    <tr><td><b>ROSE esaurisce la memoria</b></td><td>Usa una <span class="set">Finestra</span> più corta o una <span class="set">Dimensione</span> più piccola, e prima chiudi gli altri lavori sulla GPU.</td></tr>
+    <tr><td><b>La maschera scivola via dall'oggetto</b></td><td>Correggila in un fotogramma dove è sbagliata, aggiungendo o togliendo, e traccia di nuovo.</td></tr>
+    <tr><td><b>Un alone di profondità sbagliata intorno all'oggetto</b></td><td>Alza un po' <span class="set">Allarga</span>, o usa <span class="set">Aggancia bordo</span>.</td></tr>
+    <tr><td><b>La modifica mostra una linea netta</b></td><td>Alza <span class="set">Sfuma</span>.</td></tr>
+    <tr><td><b>Buchi dentro la selezione</b></td><td>Spunta <span class="set">Riempi i buchi nella maschera</span>.</td></tr>
+    <tr><td><b>Memoria grafica esaurita</b></td><td>Spunta <span class="set">Tieni i fotogrammi nella RAM di sistema</span>, o <span class="btn">Libera modello</span> quando hai finito di selezionare.</td></tr>
+    <tr><td><b>La ricerca non lo trova</b></td><td>Prova un'altra parola, o clicca l'oggetto.</td></tr>
+  </table>
+</section>
+
+<nav class="foot">
+  <a class="prev" href="part2.html">‹ Parte 2 · La pipeline</a> <a class="next" href="part4.html">Parte 4 · Eseguire i lavori ›</a>
+</nav>
+
+</main>
+<a class="to-top" href="#" aria-label="Torna su" title="Torna su"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<script>(function () {  // the back-to-top button: shown once the page is scrolled down
+  var b = document.querySelector(".to-top");
+  function f() { b.classList.toggle("show", window.scrollY > 400); }
+  addEventListener("scroll", f, { passive: true }); f();
+  b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+})();</script>
+<script>window.MANUAL_TEXT = {"On this page": "In questa pagina", "Search the manual": "Cerca nel manuale", "Nothing found for": "Nessun risultato per", "Backdrop": "Sfondo", "Dark blue backdrop": "Sfondo blu scuro", "Red backdrop": "Sfondo rosso", "Rainbow backdrop": "Sfondo arcobaleno", "offline copy": "copia offline", "StereoCrafter Studio Manual": "Manuale di StereoCrafter Studio", "StereoCrafter Studio · Manual": "StereoCrafter Studio · Manuale", "Back to top": "Torna su", "Contents": "Indice", "Appendices": "Appendici", "Getting started": "Per iniziare", "The pipeline": "La pipeline", "Depth Map Editor": "Editor profondità", "Running jobs": "Eseguire i lavori", "Customising": "Personalizzare"};</script>
+<script src="../manual.js"></script>
+<script src="../glass.js"></script>
+<script src="search_index.js"></script>
+<script src="../search.js"></script>
+</body>
+</html>

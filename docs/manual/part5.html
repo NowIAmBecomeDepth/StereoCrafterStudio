@@ -35,29 +35,83 @@
 
 <!-- ======================================================================== -->
 <section class="section" id="themes">
-  <h2><span class="num">20</span> Settings and themes <a class="anchor" href="#themes">#</a></h2>
+  <h2><span class="num">21</span> Settings and themes <a class="anchor" href="#themes">#</a></h2>
 
   <h3>The theme popout</h3>
-  <p>The theme button at the top of the window, beside the stage tabs, shows the theme you're using.
-     Click it for everything about the look:</p>
+  <p>The theme button at the top of the window opens everything about the look. First pick a style:</p>
   <ul>
-    <li><b>Themes</b>, in two groups. <b>Dark themes</b>: Graphite, True Black, The Nile, Ink, Nord,
-      Warm Carbon, Plum, Teal Slate and Moss. <b>Light themes</b>: Light, Paper, Frost, Orchid,
+    <li><b>Liquid Glass</b>: panels of clear glass over a colourful backdrop, light catching their edges.</li>
+    <li><b>Minimalist</b>: flat panels in a plain colour theme.</li>
+  </ul>
+  <p>In both, <b>Film Grain</b> puts a fine grain over the window. The video previews are always kept clean, so
+     it's never mistaken for grain in the picture.</p>
+
+  <h3 id="liquid-glass">Liquid Glass</h3>
+  <ul>
+    <li><b>Backdrop</b>: pick one of the <b>Gradients</b>, from <i>Indigo Hour</i> to <i>Violet Dawn</i>, one of the
+      <b>Light Streaks</b>, or a picture of your own. Each gradient comes with a <b>texture</b>; any texture works on any
+      backdrop, or none.</li>
+    <li><b>Dark</b> or <b>Light</b> glass.</li>
+    <li><b>Accent</b>: the colour of buttons and highlights. <b>More…</b> opens a colour wheel with brightness and the themes' own
+      accents, and <b>Use the Theme's Own</b> goes back.</li>
+    <li><b>Presets</b>: keep the whole look under a name -- backdrop, texture, glass, accent, dark or light and film grain.
+      Click a preset to put it back; hover over it for the × that deletes it.</li>
+    <li><b>Adjust Glass</b> has the dials. Double-click one for its default, or right-click it to type a value:
+      <table class="keys">
+        <tr><td><b>Texture</b></td><td><span class="set">Size</span> and <span class="set">Brightness</span> of the backdrop's
+          texture.</td></tr>
+        <tr><td><b>Glass</b></td><td><span class="set">Frost</span>: how much the glass blurs what's behind it.
+          <span class="set">Tint</span>: darker or lighter glass. <span class="set">Bend</span>: how strongly its edges bend the
+          backdrop.</td></tr>
+        <tr><td><b>Text</b></td><td><span class="set">Auto Text Colour</span> picks dark or light text to suit the backdrop behind each
+          panel. <span class="set">Text Guard</span> and <span class="set">Text Backing</span> keep text readable over a busy
+          backdrop, and <span class="set">Text Box Frost</span> is the frosting in the boxes you type in.</td></tr>
+      </table></li>
+  </ul>
+  <div class="tip"><b>Hard to read?</b><span>Raise <span class="set">Frost</span> or <span class="set">Text Backing</span>, or lower the
+     texture's <span class="set">Brightness</span>.</span></div>
+  <p>And because it's glass: grab an empty part of a panel and pull. It lifts, stretches a little and springs back. That's just
+     for fun; nothing moves for good.</p>
+
+  <figure class="shot">
+    <div class="frame"><div class="canvas"><img src="shots/02_theme_popup.webp" alt="The theme list, open on Liquid Glass"></div></div>
+    <figcaption>The theme list, open on Liquid Glass: the accent, saved presets, the backdrops (Gradients and Light Streaks), the
+      textures and film grain. This is <i>Fuji Morning</i> with the <i>Screen</i> texture, the look in most of this manual's pictures.</figcaption>
+  </figure>
+  <figure class="shot pair wide">
+    <div class="frame"><div class="canvas"><img src="shots/39_look_coral_beam.webp" alt="Coral Beam"></div>
+      <span class="label">Coral Beam</span></div>
+    <div class="frame"><div class="canvas"><img src="shots/39_look_emerald_prism.webp" alt="Emerald Prism"></div>
+      <span class="label">Emerald Prism</span></div>
+    <figcaption>Two of the <b>Light Streaks</b>, with film grain on and an accent to match.</figcaption>
+  </figure>
+  <figure class="shot pair wide">
+    <div class="frame"><div class="canvas"><img src="shots/39_look_kyoto_dusk.webp" alt="Kyoto Dusk"></div>
+      <span class="label">Kyoto Dusk</span></div>
+    <div class="frame"><div class="canvas"><img src="shots/39_look_plum_ember.webp" alt="Plum Ember"></div>
+      <span class="label">Plum Ember</span></div>
+    <figcaption>Two <b>Gradients</b> without a texture.</figcaption>
+  </figure>
+  <figure class="shot pair wide">
+    <div class="frame"><div class="canvas"><img src="shots/39_look_wave_lines.webp" alt="Wave Lines on Harbor Dawn"></div>
+      <span class="label">Wave Lines on Harbor Dawn</span></div>
+    <div class="frame"><div class="canvas"><img src="shots/39_look_halftone.webp" alt="Halftone on Persimmon Haze"></div>
+      <span class="label">Halftone on Persimmon Haze</span></div>
+    <figcaption>Two <b>textures</b>, each on another gradient.</figcaption>
+  </figure>
+
+  <h3>Minimalist</h3>
+  <ul>
+    <li><b>Dark themes</b>: Graphite, True Black, The Nile, Ink, Harbour, Nord, Lagoon, Warm Carbon, Citron, Plum, Dusk, Teal Slate
+      and Moss. <b>Light themes</b>: Light, Paper, Porcelain, Frost, Quay, Orchid,
       Sea Glass, Bone and Fern. Click one and the window changes straight away.</li>
+    <li><b>Section Outlines</b>: a thin outline around each panel.</li>
     <li><b>Frosted Glass</b>: your desktop shows through behind the window, blurred. The
       <b>Opacity</b> knob sets how much of the theme's colour stays over the glass (30 to 90%); lower is
-      more see-through. Double-click it for <b>Auto</b>, the theme's own setting.</li>
-    <li><b>UI Scale</b> makes everything bigger or smaller, from 75% to 100%. Double-click the knob
-      for <b>Auto</b>, which picks a size to suit your screen.</li>
-    <li><b>Section Outlines</b>: a thin outline around each panel.</li>
-    <li><b>Film Grain</b>: a fine film grain over the window and its popups, tuned for each theme.
-      The video previews are always kept clean, so it's never mistaken for grain in the picture.</li>
-    <li><b>App Icon</b>: Studio's icon in fifteen colours, <b>Matte</b> or <b>Glossy</b>, or the
-      <b>Classic</b> one. It changes live on the window, the title bar, the taskbar, the notifications and
-      Studio's shortcuts on the desktop and the taskbar (see <a href="part1.html#install">making a desktop
-      shortcut</a>).</li>
+      more see-through. Double-click it for <b>Auto</b>, the theme's own setting. It makes way for Liquid Glass while that's
+      on.</li>
   </ul>
-  <div class="tip"><b>Tip</b><span>On a light theme, keep the glass Opacity at <b>60% or more</b>: below
+  <div class="tip"><b>Tip</b><span>On a light theme, keep Frosted Glass's Opacity at <b>60% or more</b>: below
      that, the desktop behind can make the text harder to read.</span></div>
   <div class="tip"><b>Want other colours?</b><span>You can add as many themes of your own as you like.
      Studio's extra themes are listed in <code>studio/shell.py</code>, under <code>_EXTRA_THEMES</code>; the notes above it say what each colour is for.
@@ -73,11 +127,22 @@
       tabs. Each stage has a <b>File</b> group (see the next section), and most have a <b>Help</b>
       group with <b>Debug Logging</b>, which writes much more detail to the console, useful when
       asking for help.</li>
-    <li><b>Studio</b>: <span class="btn">Save All Settings</span>, Set Project Folder, Check for
-      Updates, Open Console and Exit.</li>
-    <li><b>Appearance</b>: <b>Show Tips</b> (the tips above each stage's progress bar),
-      <b>Fit Window to Content</b> (<kbd>Ctrl</kbd>+<kbd>0</kbd>), and the <b>Projects Folder</b> and
-      <b>TV Shows Folder</b> (<a href="part1.html#switch-project">Part 1</a>).</li>
+    <li><b>Studio</b>: <span class="btn">Save All Settings</span>, your project, <b>Projects Folder</b> and
+      <b>TV Shows Folder</b> (<a href="part1.html#switch-project">Part 1</a>), the
+      <a href="part1.html#resolve-markers">DaVinci Resolve markers</a>, <a href="part1.html#tidy-finished">Tidy Finished
+      Folders</a>, Mouse Side Buttons, Check for Updates, Open Console, Exit, and the
+      <a href="part1.html#models">Models</a>.</li>
+    <li id="settings-appearance"><b>Appearance</b>:
+      <ul>
+        <li><b>Show Tips</b> (the tips above each stage's progress) and <b>Fit Window to Content</b>
+          (<kbd>Ctrl</kbd>+<kbd>0</kbd>).</li>
+        <li><b>UI Scale</b> makes everything bigger or smaller, from 75% to 100%. Double-click it
+          for <b>Auto</b>, which picks a size to suit your screen.</li>
+        <li><b>App Icon</b>: Studio's icon in fifteen colours, <b>Matte</b> or <b>Glossy</b>, or the
+          <b>Classic</b> one. It changes live on the window, the title bar, the taskbar, the notifications and
+          Studio's shortcuts on the desktop and the taskbar (see <a href="part1.html#install">making a desktop
+          shortcut</a>).</li>
+      </ul></li>
     <li><b>Keyboard Shortcuts</b>: every shortcut, by where it works.</li>
   </ul>
 
@@ -89,7 +154,7 @@
 
 <!-- ======================================================================== -->
 <section class="section" id="saving">
-  <h2><span class="num">21</span> Saving and loading settings <a class="anchor" href="#saving">#</a></h2>
+  <h2><span class="num">22</span> Saving and loading settings <a class="anchor" href="#saving">#</a></h2>
 
   <h3>Saved for you</h3>
   <p>You don't have to save anything. Every stage keeps its settings as you change them, and Studio
@@ -110,7 +175,7 @@
   </table>
 
   <h3>Settings files</h3>
-  <p>Each stage's <b>File</b> group in Settings (Inpainting V2 has the buttons on its page) can:</p>
+  <p>Each stage's <b>File</b> group in Settings (Inpainting V2 has its own, under its heading) can:</p>
   <ul>
     <li><b>Save Settings</b> to a file: a snapshot of the stage's settings. Keep one for a look you
       like, or give it to someone else so they get the same result.</li>
@@ -146,6 +211,8 @@
   addEventListener("scroll", f, { passive: true }); f();
   b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
 })();</script>
+<script src="manual.js"></script>
+<script src="glass.js"></script>
 <script src="search_index.js"></script>
 <script src="search.js"></script>
 </body>

@@ -79,7 +79,7 @@ def dismiss(code=1):
 
 # ---- Grain Match with nothing to tune on: v1's refusal
 st.setProperty("grain_enable", True); pump(0.4)
-gbtn = find(page, lambda c: c.objectName() == "grainPreviewButton")
+gbtn = find(page, lambda c: c.objectName() == "grainPreviewButton" and c.isVisible())
 click_in(win, gbtn)
 check("Grain Preview refuses with no clip (v1's text)", until(lambda: "No clip with a usable fill mask" in prompt_text(), 15),
       prompt_text()[:60])
@@ -194,8 +194,16 @@ for p in scs:
     p.unlink()   # so the merges below run on the global settings
 st.setProperty("grain_enable", False); pump(0.3)
 
+# in the foot's "..." menu (2026-12-21); a menu's items hang from the window's overlay, not the page
+def from_menu(name):
+    click_in(win, find(page, lambda c: c.objectName() == "footMore" and c.isVisible())); pump(0.4)
+    click_in(win, find(win.contentItem().parentItem() or win.contentItem(), lambda c: c.objectName() == name and c.isVisible()))
+
 # ---- Process Current Clip: only the clip on screen
-click_in(win, find(page, lambda c: c.objectName() == "mgProcessCurrent"))
+from_menu("mgProcessCurrent")
+pump(0.4)
+check("the ... menu shuts as the clip starts", find(win.contentItem().parentItem() or win.contentItem(),
+      lambda c: c.objectName() == "mgProcessCurrent" and c.isVisible()) is None)
 check("Process Current Clip merges", until(lambda: not mg.property("busy") and out.exists() and any(out.iterdir()), 180)
       and until(lambda: not mg.property("busy"), 60))
 made = sorted(p.name for p in out.iterdir() if p.suffix in (".mp4", ".mov"))
@@ -205,7 +213,7 @@ check("the preview comes back", until(lambda: pv.property("loaded") and not pv.p
 # ---- Move to Finish: v1's question, then the move
 asked = []
 pv.moveAsked.connect(lambda t: asked.append(t))
-click_in(win, find(page, lambda c: c.objectName() == "mgMoveToFinish"))
+from_menu("mgMoveToFinish")
 check("v1's question first", until(lambda: bool(asked), 20) and "to finished folder?" in asked[0], asked[:1])
 check("...with the preview still showing", until(lambda: pv.property("loaded"), 10))
 check("...and nothing moved yet", (root / "inpainted" / "mA_320_inpainted_right_eye.mp4").exists())

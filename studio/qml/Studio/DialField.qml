@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Shapes
+import QtQuick.Window
 import Studio
 
 // A compact rotary take on SliderRow, with the same interface (store / key,
@@ -27,6 +28,8 @@ Item {
         return null
     }
     Component.onCompleted: pageScroller = findPageScroller()
+    // false: the wheel never turns it, hovered or clicked (the theme popout's dials, user 2026-12-20)
+    property bool wheel: true
     property var store: null
     property string key: ""
     property string label: ""
@@ -83,8 +86,8 @@ Item {
         visible: root.inline
         anchors.verticalCenter: dial.verticalCenter
         width: root.labelWidth > 0 ? root.labelWidth : implicitWidth
-        text: root.label
-        color: root.enabled ? Theme.fg : Theme.fgFaint
+        text: Tr.t(root.label)
+        color: root.enabled ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         elide: Text.ElideRight
@@ -144,7 +147,7 @@ Item {
         startAngle: -135
         endAngle: 135
         inputMode: Dial.Circular
-        wheelEnabled: root.wheelOk || activeFocus || pressed
+        wheelEnabled: root.wheel && (root.wheelOk || activeFocus || pressed)
         hoverEnabled: true
         // Any change the user makes -- a drag, a wheel notch, an arrow key -- is
         // written. Not onMoved: Dial emits no moved() for the wheel, so a wheel
@@ -197,33 +200,96 @@ Item {
         Behavior on shownAngle { enabled: !dial.pressed; NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
 
         background: Item {
+            id: dialFace
             implicitWidth: root.size
             implicitHeight: root.size
-            Shape {
+            // The arcs, drawn from nothing again when the dial has moved to another window: lent to the headset's
+            // controls and back, they were gone from the page (user, 2026-12-28)
+            Loader {
+                id: arcs
+                objectName: "dialArcs"
                 anchors.fill: parent
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath {
-                    strokeColor: root.onDark ? "#40ffffff" : Theme.dialTrack
-                    strokeWidth: root.stroke
-                    fillColor: "transparent"
-                    capStyle: ShapePath.RoundCap
-                    PathAngleArc {
-                        centerX: dial.c; centerY: dial.c
-                        radiusX: dial.r; radiusY: dial.r
-                        startAngle: dial.startAngle - 90
-                        sweepAngle: dial.endAngle - dial.startAngle
-                    }
+                property var home: null
+                readonly property var win: arcs.Window.window
+                onWinChanged: Qt.callLater(arcs.settle)          // (never inside the move itself)
+                function settle() {
+                    if (!win) return
+                    if (home && home !== win) { active = false; active = true }
+                    home = win
                 }
-                ShapePath {
-                    strokeColor: dial.ink
-                    strokeWidth: root.stroke
-                    fillColor: "transparent"
-                    capStyle: ShapePath.RoundCap
-                    PathAngleArc {
-                        centerX: dial.c; centerY: dial.c
-                        radiusX: dial.r; radiusY: dial.r
-                        startAngle: Math.min(dial.fillAngle, dial.shownAngle) - 90
-                        sweepAngle: Math.max(0.5, Math.abs(dial.shownAngle - dial.fillAngle))
+                sourceComponent: Item {
+                    Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: root.onDark ? "#40ffffff" : Theme.dialTrack
+                            strokeWidth: root.stroke
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: dial.c; centerY: dial.c
+                                radiusX: dial.r; radiusY: dial.r
+                                startAngle: dial.startAngle - 90
+                                sweepAngle: dial.endAngle - dial.startAngle
+                            }
+                        }
+                        ShapePath {
+                            strokeColor: dial.ink
+                            strokeWidth: root.stroke
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: dial.c; centerY: dial.c
+                                radiusX: dial.r; radiusY: dial.r
+                                startAngle: Math.min(dial.fillAngle, dial.shownAngle) - 90
+                                sweepAngle: Math.max(0.5, Math.abs(dial.shownAngle - dial.fillAngle))
+                            }
+                        }
+                    }
+                    // Under Liquid Glass the filled arc is reflective glass (user, 2026-12-04: "the accent color in the
+                    // dial should look like reflective glass too"): a bright line along its inner edge, a shaded one along
+                    // its outer, and a white glint across the middle -- drawn over the fill, the same sweep
+                    Shape {
+                        id: glassArc
+                        objectName: "dialGlassArc"
+                        anchors.fill: parent
+                        visible: Theme.liquid && root.enabled && !root.onDark
+                        preferredRendererType: Shape.CurveRenderer
+                        readonly property real a0: Math.min(dial.fillAngle, dial.shownAngle) - 90
+                        readonly property real sw: Math.max(0.5, Math.abs(dial.shownAngle - dial.fillAngle))
+                        ShapePath {         // the shaded outer edge
+                            strokeColor: Theme.alpha("#000000", 0.22)
+                            strokeWidth: Math.max(1, root.stroke * 0.22)
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: dial.c; centerY: dial.c
+                                radiusX: dial.r + root.stroke * 0.36; radiusY: radiusX
+                                startAngle: glassArc.a0; sweepAngle: glassArc.sw
+                            }
+                        }
+                        ShapePath {         // the lit inner edge
+                            strokeColor: Theme.alpha("#ffffff", 0.55)
+                            strokeWidth: Math.max(1, root.stroke * 0.26)
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: dial.c; centerY: dial.c
+                                radiusX: dial.r - root.stroke * 0.3; radiusY: radiusX
+                                startAngle: glassArc.a0; sweepAngle: glassArc.sw
+                            }
+                        }
+                        ShapePath {         // the glint: a faint white sheen down the middle
+                            strokeColor: Theme.alpha("#ffffff", 0.22)
+                            strokeWidth: Math.max(1, root.stroke * 0.18)
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: dial.c; centerY: dial.c
+                                radiusX: dial.r + root.stroke * 0.05; radiusY: radiusX
+                                startAngle: glassArc.a0; sweepAngle: glassArc.sw
+                            }
+                        }
                     }
                 }
             }
@@ -238,12 +304,12 @@ Item {
                 height: root.stroke + 6
                 radius: 1
                 rotation: (a * 180 / Math.PI) + 90
-                color: root.onDark ? "#80ffffff" : Theme.fgFaint
+                color: root.onDark ? "#80ffffff" : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
             }
             Text {
                 anchors.centerIn: parent
-                text: root.valueText !== "" ? root.valueText : root.value.toFixed(root.decimals)
-                color: root.onDark ? (root.enabled ? "white" : "#80ffffff") : root.enabled ? Theme.fg : Theme.fgFaint
+                text: Tr.t(root.valueText !== "" ? root.valueText : root.value.toFixed(root.decimals))
+                color: root.onDark ? (root.enabled ? "white" : "#80ffffff") : root.enabled ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: root.valueSize
                 font.weight: Font.DemiBold
@@ -251,17 +317,62 @@ Item {
             }
         }
 
+        // Under Liquid Glass (user, 2026-12-04: "add the glass knobs that expand when grabbed to the dials"):
+        // as the sliders' knob -- solid at rest; grabbed, it grows into a round lens of clear glass that
+        // magnifies the arc under it (the dial's face drawn into faceSrc and bent through it)
+        ShaderEffectSource {
+            id: faceSrc
+            sourceItem: Theme.liquid ? dialFace : null
+            hideSource: false
+            visible: false
+        }
         handle: Rectangle {
+            objectName: "dialKnob"
             readonly property real a: (dial.shownAngle - 90) * Math.PI / 180
+            readonly property bool lens: knobGlass.visible
             x: dial.c + dial.r * Math.cos(a) - width / 2
             y: dial.c + dial.r * Math.sin(a) - height / 2
-            width: root.knobSize + (dial.pressed ? 3 : (dial.hovered ? 2 : 0))
+            // a lens at rest too under Liquid Glass (user, 2026-12-05), growing when held
+            width: lens ? Math.round(root.knobSize * (dial.pressed ? 2.1 : dial.hovered ? 1.75 : 1.6))
+                 : root.knobSize + (dial.pressed ? 3 : (dial.hovered ? 2 : 0))
             height: width
             radius: width / 2
-            color: root.enabled ? Theme.knob : Theme.fgFaint
-            border.width: 2
+            color: lens ? "transparent" : root.enabled ? Theme.knob : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+            border.width: lens ? 0 : 2
             border.color: root.enabled ? Theme.accent : Theme.border
-            Behavior on width { NumberAnimation { duration: Theme.dur(120) } }
+            Behavior on width { NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutBack } }
+            LiquidGlass {
+                id: knobGlass
+                objectName: "dialKnobGlass"
+                bendScale: 1                // over the face's text: the Bend dial leaves it
+                z: -1
+                variant: "clear"
+                // less shiny (user, 2026-12-05: "make the dial knobs less shiny too"): the rim's light at 40 %, no sheen
+                light: look.light * 0.4
+                sheenSet: 0
+                capsule: true
+                veilSet: 0          // clear while held, not tinted (as the sliders')
+                inkGuard: 0
+                margin: 6
+                hoverable: false
+                pressed: dial.pressed
+                magnify: 0.3
+                overlaySource: Theme.liquid ? faceSrc : null
+                overlayItem: Theme.liquid ? dialFace : null
+            }
+            // the solid knob at rest, ringed in the accent; held, it clears to the lens
+            Rectangle {
+                objectName: "dialKnobFace"
+                visible: false          // the lens at rest too (2026-12-05)
+                anchors.centerIn: parent
+                width: root.knobSize + (dial.hovered ? 2 : 0); height: width
+                radius: width / 2
+                color: root.enabled ? Theme.knob : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
+                border.width: 2
+                border.color: root.enabled ? Theme.accent : Theme.border
+                opacity: dial.pressed ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: Theme.dur(opacity < 0.5 ? 520 : 120); easing.type: Easing.InQuint } }
+            }
         }
 
         // a MouseArea, not a TapHandler: the Dial took the right press too and moved to it
@@ -281,8 +392,8 @@ Item {
         anchors.topMargin: 2
         width: root.width
         horizontalAlignment: Text.AlignHCenter
-        text: root.label.replace(/:\s*$/, "")
-        color: root.onDark ? (root.enabled ? "#d0ffffff" : "#70ffffff") : root.enabled ? Theme.fgMuted : Theme.fgFaint
+        text: Tr.t(root.label).replace(/:\s*$/, "")
+        color: root.onDark ? (root.enabled ? "#d0ffffff" : "#70ffffff") : root.enabled ? Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize
         wrapMode: Text.WordWrap
@@ -308,5 +419,5 @@ Item {
         width: Math.min(inlineLabel.contentWidth, inlineLabel.width)
         height: inlineLabel.height
     }
-    HoverTip { tip: root.help; hotItems: [dial, captionHit, labelHit] }
+    HoverTip { tip: root.help; hotItems: [dial, captionHit, labelHit]; held: dial.pressed }
 }

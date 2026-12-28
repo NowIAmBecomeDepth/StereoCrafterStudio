@@ -229,6 +229,7 @@ VAR_TYPES = {
     'rain_spacing_var': 'DoubleVar',
     'rain_spread_var': 'DoubleVar',
     'rain_strands_var': 'BooleanVar',
+    'rain_wide_var': 'BooleanVar',
     'selected_depth_map_var': 'StringVar',
     'skip_lowres_preproc_var': 'BooleanVar',
     'splat_backend_var': 'StringVar',
@@ -279,7 +280,12 @@ class _Var:
         pass
 
     def get(self):
-        return self._store.get(self._key)
+        value = self._store.get(self._key)
+        # v2 Meta Quest (studio/quest_display.py): rendered as Glasses-Free 3D -- the same tagged
+        # full-resolution pair; the glue sends it to the headset by the stored name
+        if self._key == "preview_source" and value == "Meta Quest":
+            return "Glasses-Free 3D"
+        return value
 
     def set(self, value):
         self._store.set(self._key, value)
@@ -579,7 +585,11 @@ class PreviewerCore:
 
     def _fast_reader(self, key, path, reader):
         """Every reader goes through the frame cache; a strict-ffmpeg source
-        also gets a persistent stream in place of an ffmpeg per frame."""
+        also gets a persistent stream in place of an ffmpeg per frame. A colour
+        clip above 8 bits (Merging: every colour clip, colour_by_ffmpeg) is read
+        by the render's own reader -- FFmpeg, 16 bits (fast_decode.render_reader)."""
+        if key != "depth_map":
+            reader = fast_decode.render_reader(path, reader, getattr(self, "colour_by_ffmpeg", False))
         if FFmpegRGBSingleFrameReader is not None and isinstance(reader, FFmpegRGBSingleFrameReader):
             orig = reader
             total = len(orig)
@@ -1079,7 +1089,8 @@ class PreviewerCore:
             else:
                 self.current_params.pop("sbs_cross_eye", None)
 
-            if self._frame_buffer is not None:
+            from studio import hibit_display   # v2: the 10-bit view renders every frame
+            if self._frame_buffer is not None and not hibit_display.wanted(getattr(self, "hibit_stage", "")):
                 self._frame_buffer.check_and_update_buffer(self.current_params, video_path)
 
                 # Check for cached display-ready image first (fastest path)
@@ -1360,6 +1371,10 @@ class PreviewerCore:
         # inline panel's own -- so every preview frame converted the full image
         # once for nothing.)
 
+        if "hibit" in display_image.info and (current_src in ("Depth Map", "Depth Map (Color)") or (
+                (getattr(self, "crosshair_enabled", False) or getattr(self, "depth_pop_enabled", False))
+                and self._crosshair_allowed_for_current_source())):
+            display_image.info.pop("hibit", None)   # v2: drawn on (studio/hibit_display.py)
         if getattr(self, "_sr3d_eyes", None) is not None:   # v2: one eye of a Glasses-Free 3D frame
             self._sr3d_eyes.append(display_image)
             return
@@ -1961,6 +1976,7 @@ class SplattingPreviewEngine:
         "rain_spread": "rain_spread_var",
         "rain_spacing": "rain_spacing_var",
         "rain_flow": "rain_flow_var",
+        "rain_wide": "rain_wide_var",
         "rain_conv": "rain_conv_var",
         "submask_conv": "submask_conv_var",
     }
@@ -3699,6 +3715,7 @@ class SplattingPreviewEngine:
                 "rain_spread": self._safe_float(self.rain_spread_var, 1.0),
                 "rain_spacing": self._safe_float(self.rain_spacing_var, 1.0),
                 "rain_flow": str(self.rain_flow_var.get() or "dis"),
+                "rain_wide": bool(self.rain_wide_var.get()),
                 "rain_conv": self._safe_float(self.rain_conv_var, 0.0),
                 "dual_eye": bool(self.dual_eye_var.get()),
                 "dual_eye_bias": self._safe_float(self.dual_eye_bias_var, 0.5),
@@ -4091,7 +4108,11 @@ class SplattingPreviewEngine:
                 left_eye_tensor_resized.squeeze(0).permute(1, 2, 0).cpu().numpy() * 255
             ).astype(np.uint8)
             logger.debug("Preview: Early exit for 'Original (Left Eye)' mode.")
-            return Image.fromarray(left_np)
+            _img = Image.fromarray(left_np)
+            from studio import hibit_display   # v2: the 10-bit view (studio/hibit_display.py)
+            if hibit_display.wanted("splatting"):
+                _img.info["hibit"] = hibit_display.offer("splatting", left_eye_tensor_resized)
+            return _img
 
         t_resize_rgb = time.perf_counter()
 
@@ -4685,6 +4706,34 @@ class SplattingPreviewEngine:
                 except Exception:
                     pass
 
+        # v2: the source depth the warp took, for Fill Reach's depth picks (its window reads it too)
+        try:
+            self._fr_last_depth = disp_map_tensor.detach()[0, 0].float().cpu().numpy() if needs_forward_warp else None
+        except Exception:
+            self._fr_last_depth = None
+        _fr_now = getattr(self, "_fill_reach_now", None)  # v2: Fill Reach on every view (see gen PATCHES)
+        if _fr_now is not None and occlusion_mask is not None:
+            try:
+                _fr = _fr_now()
+                if _fr is not None:
+                    from core.common import fill_reach as _fill_reach
+                    _fi = [int(getattr(self.previewer, "last_loaded_frame_index", 0) or 0)]
+                    _occ0 = occlusion_mask
+                    occlusion_mask = _fill_reach.apply(occlusion_mask, _fi, _fr, "right", disp_map_tensor,
+                                                       _disp_probe.get("right"))
+                    # ...and in the picture too, black as holes are (user, 2026-11-25: "i want to see it in the
+                    # preview too" -- in 3D views like Glasses-Free 3D the mask itself isn't drawn)
+                    if right_eye_tensor is not None and occlusion_mask is not _occ0:
+                        right_eye_tensor = right_eye_tensor * (1.0 - ((occlusion_mask > 0.5) & (_occ0 <= 0.5)).to(right_eye_tensor.dtype))
+                    if left_occ_mask is not None:
+                        _locc0 = left_occ_mask
+                        left_occ_mask = _fill_reach.apply(left_occ_mask, _fi, _fr, "left", disp_map_tensor,
+                                                          _disp_probe.get("left"))
+                        if left_eye_tensor_resized is not None and left_occ_mask is not _locc0:
+                            left_eye_tensor_resized = left_eye_tensor_resized * (1.0 - ((left_occ_mask > 0.5) & (_locc0 <= 0.5)).to(left_eye_tensor_resized.dtype))
+            except Exception as _e:
+                logger.debug(f"Preview: Fill Reach failed: {_e}")
+
         t_warp = time.perf_counter()
 
         # --- Apply black borders for Anaglyph and Wigglegram ---
@@ -5028,9 +5077,14 @@ class SplattingPreviewEngine:
         # Frame Break (Special FX): draw letterbox bars + let near subjects
         # protrude through them. No-op unless Bar Size > 0 and the mode is a
         # viewer-facing one, so every other preview is unchanged.
+        _hb_before = final_np
         final_np = self._fb_maybe_apply(final_np, depth_normalized, params, preview_source, sbs=False)
 
         pil_img = Image.fromarray(final_np)
+        from studio import hibit_display   # v2: the 10-bit view (studio/hibit_display.py)
+        if final_np is _hb_before and hibit_display.wanted("splatting"):
+            pil_img.info["hibit"] = hibit_display.offer("splatting", final_tensor,
+                                                        params.get("preview_brightness", 1.0))
 
         t_all_finish = time.perf_counter()
 

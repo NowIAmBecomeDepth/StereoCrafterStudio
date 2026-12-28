@@ -53,10 +53,12 @@ def show(i):
 check("no menu strip any more", not [c for c in walk(win.contentItem(), []) if c.objectName() == "menuStrip"])
 gear = named("settingsButton")
 pill = win.findChild(QObject, "vramPill")
+# the VRAM pill sits in the custom caption (2026-12-14): the tab row's right-most is then Switch to Auto Mode
+_row_end = win.findChild(QObject, "studioAutoMode") if not win.property("vramInRow") else pill
 # in window pixels (the page is zoomed): the gear's right edge and centre, the pill's left edge and centre
 g = gear[0].mapToItem(win.contentItem(), QPointF(gear[0].width(), gear[0].height() / 2)) if gear else None
-p = pill.mapToItem(win.contentItem(), QPointF(0, pill.height() / 2)) if pill is not None and pill.isVisible() else None
-check("a gear at the top right, left of the VRAM pill", bool(gear) and (p is None or
+p = _row_end.mapToItem(win.contentItem(), QPointF(0, _row_end.height() / 2)) if _row_end is not None and _row_end.isVisible() else None
+check("a gear at the top right, left of the VRAM pill (or Switch to Auto Mode, with the caption)", bool(gear) and (p is None or
       (g.x() <= p.x() and abs(g.y() - p.y()) < 2)), f"gear right/centre {g} pill left/centre {p}")
 
 # DepthCrafter's page is the narrowest: fitted to it, the strip must still clear the gear
@@ -100,15 +102,54 @@ nav = [c.property("modelData") for c in named("settingsNav")]
 # the stage showing first, then Studio (user, 2026-10-10)
 # no GPU section since 2026-11-24: Release GPU Memory is on the VRAM pill's window
 check("sections: the stage showing, Studio, Appearance, Keyboard Shortcuts, Tips", nav == ["Inpainting", "Studio", "Appearance", "Keyboard Shortcuts", "Tips"], str(nav))
+# a stage switch while Settings is closed leaves its pages alone (user, 2026-12-04: "switching stages feels quite
+# sluggish" -- rebuilding them on every switch was ~35 ms of it); opening shows the new stage's
+dlg.close(); pump(0.4)
+def built_names():
+    from PySide6.QtQml import QQmlEngine, QQmlExpression
+    v = QQmlExpression(QQmlEngine.contextForObject(dlg), dlg, "builtSections.map(s => s.name).join(',')").evaluate()
+    return v[0] if isinstance(v, tuple) else v
+show(3)
+check("closed, a stage switch doesn't rebuild Settings", built_names() == "Inpainting,Studio", built_names())
+QMetaObject.invokeMethod(gear[0], "clicked"); pump(0.6)
+nav = [c.property("modelData") for c in named("settingsNav")]
+check("...opened after it, Settings shows the new stage", nav[:2] == ["Merging", "Studio"], str(nav))
+dlg.close(); pump(0.4); show(2)
+QMetaObject.invokeMethod(gear[0], "clicked"); pump(0.6)
 
 # the look moved to a header button left of Beginner Mode (user, 2026-09-27):
 # theme, glass, UI scale, outlines -- no longer in Settings > Appearance
 dlg.setProperty("current", 2); pump(0.3)        # Appearance
 _app = [c for c in walk(win.contentItem(), []) if c.objectName() == "settingsAppearance"][0]
 _in_app = {c.objectName() for c in walk(_app, [])}
-check("Settings > Appearance: no themes, glass, scale or outlines any more",
-      not ({"paletteSwatch", "glassSwitch", "glassOpacityKnob", "uiScaleKnob", "outlinesSwitch"} & _in_app)
-      and "tipsSwitch" in _in_app, str(sorted(n for n in _in_app if n)))
+check("Settings > Appearance: no themes, glass or outlines -- UI Scale and the app icon back here (2026-12-07)",
+      not ({"paletteSwatch", "glassSwitch", "glassOpacityKnob", "outlinesSwitch"} & _in_app)
+      and {"tipsSwitch", "uiScaleKnob", "appIconGrid", "iconFinish"} <= _in_app, str(sorted(n for n in _in_app if n)))
+# grouped rows (user, 2026-12-03): Window and Projects each a card, a hairline between their rows
+QMetaObject.invokeMethod(dlg, "open"); pump(0.6)
+_cards = [c for c in walk(_app, []) if c.objectName() == "groupCard" and c.isVisible()]
+_lines = [c for c in walk(_app, []) if c.objectName() == "groupLine" and c.isVisible()]
+check("Settings > Appearance: grouped rows -- the Window card, Language's and UI Scale's, a line between the Window card's rows",
+      len(_cards) == 3 and len(_lines) >= 1, f"{len(_cards)} cards, {len(_lines)} lines")
+# a menu's section: its rows in a card, its separators no rows of their own
+dlg.setProperty("current", 1); pump(0.5)      # Studio
+_sec = [c for c in named("settingsSection") if c.isVisible()]
+# the Projects card (user, 2026-12-05: moved from Appearance to the Studio page) apart from the menus' cards
+_proj = [c for c in walk(_sec[0], []) if c.objectName() == "settingsProjects" and c.isVisible()] if _sec else []
+check("Settings > Studio: the Projects card with the Projects Folder row", len(_proj) == 1 and any(
+      c.objectName() == "projectsRootRow" and c.isVisible() for c in walk(_proj[0], [])), str(len(_proj)))
+def _walk_menus(it, out):            # the section's items, the Projects card's left out
+    for c in it.childItems():
+        if c.objectName() != "settingsProjects":
+            out.append(c); _walk_menus(c, out)
+    return out
+_menu = _walk_menus(_sec[0], []) if _sec else []
+_sc = [c for c in _menu if c.objectName() == "groupCard" and c.isVisible()]
+_items = [c for c in _menu if c.objectName() == "settingsItem" and c.isVisible()]
+_sl = [c for c in _menu if c.objectName() == "groupLine" and c.isVisible()]
+check("...Studio's menus as cards, one line fewer than rows in each", bool(_sc) and len(_sl) == len(_items) - len(_sc),
+      f"{len(_sc)} cards, {len(_items)} rows, {len(_sl)} lines")
+dlg.setProperty("current", 2); pump(0.2)
 QMetaObject.invokeMethod(dlg, "close"); pump(0.4)
 
 # a long page shows it scrolls (user, 2026-10-11): the bar stays faintly in sight, the
@@ -151,8 +192,19 @@ b_r = bell.mapToItem(win.contentItem(), QPointF(bell.width(), bell.height() / 2)
 check("a theme button just right of the bell, level with it", t_l.x() >= b_r.x() and abs(t_l.y() - b_r.y()) < 2,
       f"button left/centre {t_l} bell right/centre {b_r}")
 QMetaObject.invokeMethod(tp, "open"); pump(0.7)
-check("...it opens the palettes, glass, scale and outlines", tp.property("opened") is True and all(
-      named(n) for n in ("paletteSwatch", "glassSwitch", "glassOpacityKnob", "uiScaleKnob", "outlinesSwitch")))
+# two pages, one per look, since 2026-12-07 (user: "i just want 2 pages. liquid glass and minimalist"): the page
+# is the look -- Liquid Glass off here, so it opens on Minimalist
+def on_page(i):
+    tp.setProperty("page", i); pump(0.3)
+check("...it opens on Minimalist (Liquid Glass off): the palettes, outlines, film grain, Frosted Glass",
+      tp.property("opened") is True and tp.property("page") == 1
+      and all(named(n) for n in ("paletteSwatch", "outlinesSwitch", "grainSwitch", "glassSwitch", "glassOpacityKnob"))
+      and not named("liquidTile") and not named("uiScaleKnob") and not named("appIconGrid"))
+on_page(0)
+check("...its Liquid Glass page: the accent ideas, the gradients, the light streaks, the textures, film grain",
+      all(named(n) for n in ("accentPicker", "liquidGradients", "liquidStreaks", "liquidPatterns", "glassGrainSwitch"))
+      and len(named("accentIdea")) == 6 and not named("paletteSwatch"))
+on_page(1)
 check("...counted as a dialog while open (the page ignores clicks)", theme.property("modalOpen") is True)
 # a swatch per palette, the current one ringed; a click switches
 sw = named("paletteSwatch")
@@ -177,6 +229,7 @@ check("...The Nile among the dark ones: a deep red ground, a white accent", "The
       str(dr[0] if dr else None))
 # on a white accent a switched-on switch's knob takes the dark ink (it vanished, white on white)
 shell.setProperty("paletteIndex", names.index("The Nile")); pump(1.2)
+on_page(1)                                                   # the Minimalist page: Section Outlines is on
 sws = [c for c in walk(win.contentItem(), []) if c.metaObject().className().startswith("Toggle") and c.isVisible()
        and c.property("checked")]
 knobs = [k for t in sws for k in walk(t, []) if k.metaObject().className().startswith("QQuickRectangle")
@@ -185,6 +238,7 @@ check("white accent: an on switch's knob is dark, not white on white", bool(knob
       and all(QColor(k.property("color")).lightness() < 80 for k in knobs),
       str([QColor(k.property("color")).name() for k in knobs][:3]))
 shell.setProperty("paletteIndex", target); pump(1.2)
+on_page(0)
 check("...the button shows the palette's name", any(c.property("text") == names[target] for c in walk(tb, [])),
       str([c.property("text") for c in walk(tb, []) if c.property("text")]))
 QMetaObject.invokeMethod(tp, "close"); pump(0.5)
@@ -195,8 +249,9 @@ QMetaObject.invokeMethod(dlg, "open"); pump(0.5)
 dlg.setProperty("current", 0); pump(0.4)       # the stage: first
 rows = named("settingsItem")
 texts = [r.property("text") for r in rows]
-_sage_v1 = [t for t in texts if t.startswith("Use SageAttention") and not t.endswith("(for V2)")]   # Theme.sageName (f35c5f3)
-check("Inpainting section: its File / Help items", len(_sage_v1) == 1
+_sage = [t for t in texts if t.startswith("Use SageAttention")]   # Theme.sageName (f35c5f3)
+# V1's and V2's menus apart, each with its own Sage switch (2026-11-28)
+check("Inpainting section: V1's, V2's and Help items", len(_sage) == 2
       and "Load Settings" in texts and "About" in texts, str(texts))
 # user, 2026-10-30: Encoding Options out of Settings, a button on the Inpainting tab itself
 check("...and no Encoding Settings any more", not any("Encoding" in t for t in texts), str(texts))
@@ -208,7 +263,7 @@ check("...an action with nothing to open is a ghost button with its own name (no
 check("...with a tooltip where the name alone is not enough", "finished" in byname["Restore Finished"].property("tip")
       and byname["About"].property("tip") == "", byname["Restore Finished"].property("tip"))
 ip_st = objs["Inpainting"].property("settings")
-sage = [r for r in rows if r.property("text") == _sage_v1[0]][0]
+sage = [r for r in rows if r.property("text") == _sage[0]][0]   # the first: V1's (its section comes first)
 before = bool(ip_st.value("use_sageattention")) if hasattr(ip_st, "value") else None
 QMetaObject.invokeMethod(sage, "flipped", Q_ARG(bool, not before)); pump(0.3)
 after = bool(ip_st.value("use_sageattention"))
@@ -283,8 +338,9 @@ QMetaObject.invokeMethod(dlg, "close"); pump(0.3)
 app_texts = [c.property("text") for c in walk(win.contentItem(), []) if isinstance(c.property("text"), str)]
 check("no Custom Title Bar switch any more; the custom title bar is always used",
       "Custom Title Bar" not in app_texts and shell.property("customTitleBarAtStart") is True)
-# UI Scale as a knob (user, 2026-09-27): 75-100 in 5s, applied once the turning stops
-QMetaObject.invokeMethod(tp, "open"); pump(0.6)
+# UI Scale as a knob (user, 2026-09-27): 75-100 in 5s, applied once the turning stops -- in Settings > Appearance
+# since 2026-12-07
+QMetaObject.invokeMethod(dlg, "openAt", Q_ARG("QVariant", dlg.property("appearanceAt"))); pump(0.6)
 sk = [c for c in walk(win.contentItem(), []) if c.objectName() == "uiScaleKnob"][0]
 was_scale = shell.property("uiScale")
 check("UI Scale is a knob, 75-100% in 5s", (sk.property("from"), sk.property("to"), sk.property("step")) == (75, 100, 5))
@@ -297,7 +353,7 @@ check("...applied once it stops turning, not on every notch", early == was_scale
 QMetaObject.invokeMethod(sk, "reset"); pump(0.8)
 check("...double-click / reset: Auto", shell.property("uiScale") == "auto", shell.property("uiScale"))
 shell.setProperty("uiScale", was_scale); pump(0.4)
-QMetaObject.invokeMethod(tp, "close"); pump(0.3)
+QMetaObject.invokeMethod(dlg, "close"); pump(0.3)
 
 # tips (user, 2026-09-27): every stage its own, and one switch in Settings
 tickers = {}
@@ -381,8 +437,9 @@ from PySide6.QtCore import QPointF
 _tb = [c for c in walk(win.contentItem(), []) if c.objectName() == "titleBar"][0]
 _tb.setProperty("visible", True); _tb.setProperty("height", 32); pump(0.3)
 _g = named("titleGlasses")
-_name = [c for c in walk(_tb, []) if c.metaObject().className().startswith("QQuickText")
-         and str(c.property("text") or "").lower() == win.title().lower()]   # the name shows in capitals
+# the name in capitals, a 2 after Studio's own (user, 2026-12-14; the window's title has none)
+_name = [c for c in walk(_tb, []) if c.objectName() == "titleName"
+         and c.property("text") == win.title().replace("StereoCrafter Studio", "StereoCrafter Studio 2", 1).upper()]
 if _g and _name:
     _gx = _g[0].mapToItem(_tb, QPointF(0, 0)); _nx = _name[0].mapToItem(_tb, QPointF(_name[0].width(), 0))
 check("3D glasses in the title bar, just right of the name, inside the bar, in the caption's colour",
@@ -390,6 +447,42 @@ check("3D glasses in the title bar, just right of the name, inside the bar, in t
       and _gx.y() + _g[0].height() <= 32 and _g[0].property("color") == theme.property("fg"),
       f"{len(_g)} icon(s), {len(_name)} name(s)")
 _tb.setProperty("visible", False)
+# Tidy Finished Folders (user, 2026-12-10): Settings > Studio > Projects, on a temp project whose chapter's clips sit
+# three finished levels deep; the dry run is asked first, Tidy brings them up into one finished/
+from core.common import recycle_bin as _RB
+_RB.send_to_recycle_bin = lambda path, may_delete_for_good=True: (os.remove(path), True)[1]   # nothing real recycled
+_movie = tmp / "Tidy Movie"
+_tsrc = _movie / "Tidy Source Clips" / "Chapter 3 - Name"; _tdep = _movie / "Tidy DepthMaps" / "Chapter 3 - Name"
+(_movie / "Tidy Splats").mkdir(parents=True)
+_thi = _movie / "Tidy Splats" / "Chapter 3 - Name" / "hires"; _tlo = _movie / "Tidy Splats" / "Chapter 3 - Name" / "lowres"
+for _d, _n in ((_tsrc, "c"), (_tdep, "c_depth"), (_thi, "c_3840_splatted2"), (_tlo, "c_1280_splatted2")):
+    _deep = _d / "finished" / "finished" / "finished"; _deep.mkdir(parents=True)
+    (_deep / (_n + ".mp4")).write_bytes(b"x"); (_deep / (_n + ".fssidecar")).write_bytes(b"s")
+shell.setProperty("projectFolder", str(_movie).replace("\\", "/")); pump(1.0)
+dlg.setProperty("current", 1); QMetaObject.invokeMethod(dlg, "open"); pump(0.6)
+_tcard = named("tidyFinishedCard"); _tbtn = named("tidyFinishedButton"); _tbox = named("tidyFinishedChapter")
+check("Settings > Projects: a Tidy Finished Folders row, on the project's chapter",
+      len(_tcard) == 1 and len(_tbtn) == 1 and bool(_tbox) and "Chapter 3" in str(_tbox[0].property("displayText")),
+      f"{len(_tcard)} card(s), box {_tbox[0].property('displayText') if _tbox else None}")
+theme.setProperty("calm", True); pump(0.2)
+_off = bool(_tbtn) and _tbtn[0].property("enabled") is False
+theme.setProperty("calm", False); pump(0.2)
+check("...its button off while a stage runs, on otherwise", _off and bool(_tbtn) and _tbtn[0].property("enabled") is True)
+_task = win.findChild(QObject, "tidyFinishedAsk")
+if _tbtn: QMetaObject.invokeMethod(_tbtn[0], "clicked"); pump(0.6)
+_msg = str(_task.property("message")) if _task is not None else ""
+check("...Tidy... asks first, with the dry run: both folders, nothing moved yet",
+      _task is not None and _task.property("opened") is True and "Source: 2 items from 3 finished levels" in _msg
+      and "Depth Maps: 2 items" in _msg and "Hi-Res Splats: 2 items" in _msg and "Lo-Res Splats: 2 items" in _msg
+      and (_tsrc / "finished" / "finished" / "finished" / "c.mp4").exists(), _msg[:160])
+if _task is not None: QMetaObject.invokeMethod(_task, "finish", Q_ARG("QVariant", 1)); pump(1.0)
+check("...Tidy: the clips and their sidecars up in the one finished folder, the deeper ones gone",
+      sorted(os.listdir(_tsrc / "finished")) == ["c.fssidecar", "c.mp4"]
+      and sorted(os.listdir(_tdep / "finished")) == ["c_depth.fssidecar", "c_depth.mp4"]
+      and sorted(os.listdir(_thi / "finished")) == ["c_3840_splatted2.fssidecar", "c_3840_splatted2.mp4"]
+      and sorted(os.listdir(_tlo / "finished")) == ["c_1280_splatted2.fssidecar", "c_1280_splatted2.mp4"],
+      f"{sorted(os.listdir(_tsrc / 'finished'))} {sorted(os.listdir(_tdep / 'finished'))}")
+QMetaObject.invokeMethod(dlg, "close"); pump(0.3)
 # bug sweep 2026-10-14c: Ctrl+, opened on whatever section was shown last, not the stage
 from PySide6.QtTest import QTest as _QT
 dlg.setProperty("current", 4); QMetaObject.invokeMethod(dlg, "open"); pump(0.4)

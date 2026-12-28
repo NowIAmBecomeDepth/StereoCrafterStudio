@@ -226,23 +226,24 @@ class SplatFxTests(unittest.TestCase):
             side.write_text(json.dumps({"keyframe_track": True}))
             cache = {}
             vals = {"input_depth_maps": str(d)}
-            # ten flags a clip: the tenth a DVD map (2026-11-07, 6743699)
+            # fourteen flags a clip: the tenth a DVD map (2026-11-07, 6743699), the thirteenth a blended one (2026-12-21),
+            # the last an H3 one (2026-12-22)
             self.assertEqual(Q.splat_fx(vals, depths, cache),
-                             [[True, False, False, True, False, False, False, False, False, False], [False] * 10])
+                             [[True, False, False, True, False, False, False, False, False, False] + [False] * 4, [False] * 14])
             side.write_text(json.dumps({"boost_amount": 0.5}))
             os.utime(side, (1, 2_000_000_000))
             self.assertEqual(Q.splat_fx(vals, depths, cache)[0],
-                             [False, False, True, True, False, False, False, False, False, False])
+                             [False, False, True, True, False, False, False, False, False, False] + [False] * 4)
             # Particles on (user, 2026-10-08): the seventh flag
             side.write_text(json.dumps({"rain_mode": "moving"}))
             os.utime(side, (1, 2_000_000_100))
             self.assertEqual(Q.splat_fx(vals, depths, cache)[0],
-                             [False, False, False, True, False, False, True, False, False, False])
+                             [False, False, False, True, False, False, True, False, False, False] + [False] * 4)
             side.write_text(json.dumps({"rain_mode": "off"}))
             os.utime(side, (1, 2_000_000_200))
             self.assertFalse(Q.splat_fx(vals, depths, cache)[0][6])
             side.unlink()
-            self.assertEqual(Q.splat_fx(vals, depths, cache)[0], [False] * 10)
+            self.assertEqual(Q.splat_fx(vals, depths, cache)[0], [False] * 14)
 
     def test_rain_badge_only_from_a_saved_sidecar(self):
         """user, 2026-10-10: Rain turned on in the page lit the badge on every clip (bug sweep
@@ -319,13 +320,26 @@ class ErasedBadgeTests(unittest.TestCase):
                         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(maps[0])], check=True)   # DepthCrafter's again
         self.assertFalse(Q.splat_fx({"input_depth_maps": str(self.d)}, [str(maps[0])], cache)[0][8])
 
+    def test_a_blended_map(self):
+        # user, 2026-12-21: a badge of its own; each map one badge only
+        import subprocess
+        from core.vda.output import BLEND_TAG, DVD_TAG, H3_TAG, TAG
+        maps = [self.d / f"m{i}_depth.mp4" for i in range(5)]
+        for p, tag in zip(maps, (BLEND_TAG, DVD_TAG, TAG, "", H3_TAG)):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=64x32:d=0.2",
+                            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-metadata", f"comment={tag}", str(p)], check=True)
+        rows = Q.splat_fx({"input_depth_maps": str(self.d)}, [str(m) for m in maps], {})
+        self.assertEqual([(r[8], r[9], r[12], r[13]) for r in rows],
+                         [(False, False, True, False), (False, True, False, False), (True, False, False, False),
+                          (False,) * 4, (False, False, False, True)])
+
     def test_merging(self):
         inp = self.d / "inpainted"
         inp.mkdir()
         paths = [str(inp / "shotA_1920_inpainted_right_eye.mp4"), str(inp / "shotB_1920_inpainted_right_eye.mp4")]
         rows = Q.merge_fx({"original_folder": str(self.src), "inpainted_folder": str(inp)}, paths)
         self.assertEqual([r[7] for r in rows], [True, False])
-        self.assertEqual(len(rows[0]), 8)
+        self.assertEqual(len(rows[0]), 11)   # + Splatting's VDA and DVD (never Merging's), then V2's (2026-11-25)
 
 
 class DepthEditedBadgeTests(unittest.TestCase):
@@ -533,14 +547,32 @@ class OtherStagesTests(unittest.TestCase):
         """user, 2026-11-24: play a clip V2 finished while its batch goes on -- not one still being written (.part)."""
         splat = self.touch("lo", "finished", "clipA_1184_splatted2.mp4")
         out = self.tmp / "out"
-        self.touch("out", "clipA_1184_inpainted_right_eye.mp4.part")              # mid-run: no clip yet
-        self.touch("out", "clipAB_1184_inpainted_right_eye.mp4")                  # another clip's
+        self.touch("out", "clipA_1184_inpainted_right_eye.v2.mp4.part")           # mid-run: no clip yet
+        self.touch("out", "clipAB_1184_inpainted_right_eye.v2.mp4")               # another clip's
+        v1 = self.touch("out", "clipA_1920_inpainted_right_eye.mp4")              # V1's of it: never V2's to play
         q = Q.ClipQueue("inpainting_v2", lambda: {"output_folder": str(out)})
         self.assertEqual([i["text"] for i in q.playables(splat)], ["Play Splat"])
-        done = self.touch("out", "clipA_1184_inpainted_right_eye.mp4")
+        done = self.touch("out", "clipA_1184_inpainted_right_eye.v2.mp4")
+        os.utime(v1, (time.time() + 100, time.time() + 100))                    # V1's the newer: still not it
         self.assertEqual(q.playables(splat), [{"text": "Play Splat", "path": splat},
                                               {"text": "Play Inpainted Clip", "path": done}])
         self.assertIn({"text": "Open Inpainted Clip in Explorer", "path": done}, q.explorables(splat))
+
+    def test_inpainting_v2_rows_its_inpaint_was_made_before_are_green(self):
+        """user, 2026-11-25: a clip V2 inpainted in an earlier session shows as done (green) -- a V1 inpaint of it
+        doesn't count, nor another clip's."""
+        a = self.touch("lo", "clipA_1184_splatted2.mp4")
+        b = self.touch("lo", "clipB_1184_splatted2.mp4")
+        c = self.touch("lo", "clipC_1184_splatted2.mp4")
+        self.touch("out", "finished", "clipA_1408_inpainted_right_eye.v2.mp4")     # moved a level down since
+        self.touch("out", "clipB_1920_inpainted_right_eye.mp4")                    # V1's
+        self.touch("out", "clipCC_1184_inpainted_right_eye.v2.mp4")                # another clip's
+        from studio.send_on import v2_made
+        values = {"output_folder": str(self.tmp / "out")}
+        self.assertEqual(v2_made([a, b, c], values), [True, False, False])
+        self.assertEqual(v2_made([a], {}), [False], "no output folder: nothing made")
+        src = (Path(__file__).resolve().parents[1] / "qml" / "Studio" / "JobQueue.qml").read_text(encoding="utf-8")
+        self.assertIn("!!queue.made[index]", src, "a made row is drawn as finished")
 
     def test_a_rerun_takes_this_stages_chapter_when_the_stage_before_has_no_folders(self):
         """user, 2026-11-24: V2's Rerun in Splatting -- "Set Splatting's Input Source Clips and Input Depth Maps
@@ -699,6 +731,13 @@ class SplatShapeTests(unittest.TestCase):
         self.assertEqual(want, "16:9")
         for name in ("shot_640_splatted2.mp4", "shot_640_splatted4.mp4"):
             self.assertEqual(Q.clip_ratio(os.path.join(d, name), {}), want, name)
+        # ...and its size, one panel's, from the same cached read (V2's estimate per clip, 2026-12-11)
+        cache = {}
+        for name in ("shot.mp4", "shot_640_splatted2.mp4", "shot_640_splatted4.mp4"):
+            self.assertEqual(Q.clip_size(os.path.join(d, name), cache), "640x360", name)
+            Q.clip_ratio(os.path.join(d, name), cache)
+        self.assertEqual(len(cache), 3)
+        self.assertEqual(Q.clip_size("no_such_clip.mp4", {}), "")
 
 class SweepCQueueTests(unittest.TestCase):
     """Bug sweep 2026-10-14c."""
@@ -795,6 +834,104 @@ class OpenInExplorerTests(unittest.TestCase):
             FO.reveal_file(str(self.tmp / "gone.mp4"))
             FO.reveal_file(str(self.tmp))
         self.assertEqual([c[0][0] for c in of.call_args_list], [str(self.tmp / "gone.mp4"), str(self.tmp)])
+
+
+
+class BringBackTests(unittest.TestCase):
+    """Process Selected / Run Now on a Show Finished row (user, 2026-11-25: a clip just run, Resume moved it into
+    finished/, ticked -- "Tick the clips to process in Upcoming Jobs first"): its files at that stage come back out
+    of finished/ (clip_queue.bring_back_moves / bring_back), every stage that lists finished rows. Temp folders."""
+
+    def setUp(self):
+        self._t = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._t.name)
+
+    def tearDown(self):
+        self._t.cleanup()
+
+    def touch(self, *parts):
+        f = self.tmp.joinpath(*parts)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x")
+        return str(f)
+
+    def moves(self, kind, values, rows):
+        return sorted((os.path.relpath(s, self.tmp), os.path.relpath(h, self.tmp))
+                      for s, h in Q.bring_back_moves(kind, values, rows))
+
+    def test_inpainting_v1_splat_its_sidecar_and_hires_but_not_another_width(self):
+        low = self.touch("low", "finished", "shot_1184_splatted2.mp4")
+        self.touch("low", "finished", "shot_1184_splatted2.spsidecar")
+        self.touch("low", "finished", "shot_960_splatted2.mp4")           # an old width: stays
+        self.touch("hi", "finished", "shot_3840_splatted2.mp4")
+        values = {"input_folder": str(self.tmp / "low"), "hires_blend_folder": str(self.tmp / "hi")}
+        self.assertEqual(self.moves("inpainting", values, [(low, "")]), sorted([
+            (os.path.join("low", "finished", "shot_1184_splatted2.mp4"), "low"),
+            (os.path.join("low", "finished", "shot_1184_splatted2.spsidecar"), "low"),
+            (os.path.join("hi", "finished", "shot_3840_splatted2.mp4"), "hi")]))
+
+    def test_inpainting_v2_from_two_levels_down(self):
+        low = self.touch("low", "finished", "finished", "a_1184_splatted2.mp4")
+        self.assertEqual(self.moves("inpainting_v2", {"input_folder": str(self.tmp / "low")}, [(low, "")]),
+                         [(os.path.join("low", "finished", "finished", "a_1184_splatted2.mp4"), "low")])
+
+    def test_splatting_clip_mask_depth_and_sidecars(self):
+        clip = self.touch("src", "finished", "shot.mp4")
+        self.touch("src", "finished", "shot.fssidecar")
+        self.touch("src", "finished", "shot_submask.mp4")
+        depth = self.touch("dep", "finished", "shot_depth.mp4")
+        self.touch("dep", "finished", "shot_depth.fssidecar")
+        values = {"input_source_clips": str(self.tmp / "src"), "input_depth_maps": str(self.tmp / "dep")}
+        got = self.moves("splatting", values, [(clip, depth)])
+        self.assertEqual(got, sorted([
+            (os.path.join("src", "finished", "shot.mp4"), "src"),
+            (os.path.join("src", "finished", "shot.fssidecar"), "src"),
+            (os.path.join("src", "finished", "shot_submask.mp4"), "src"),
+            (os.path.join("dep", "finished", "shot_depth.mp4"), "dep"),
+            (os.path.join("dep", "finished", "shot_depth.fssidecar"), "dep")]))
+
+    def test_merging_inpaint_its_sidecar_mask_and_original(self):
+        inp = self.touch("inp", "finished", "shot_1184_inpainted_right_eye.v2.mp4")
+        self.touch("inp", "finished", "shot_1184_inpainted_right_eye.v2.json")
+        self.touch("mask", "finished", "shot_3840_splatted2.mp4")
+        self.touch("mask", "finished", "shot_02_3840_splatted2.mp4")       # a longer clip's: stays
+        self.touch("orig", "finished", "shot.mp4")
+        values = {"inpainted_folder": str(self.tmp / "inp"), "mask_folder": str(self.tmp / "mask"),
+                  "original_folder": str(self.tmp / "orig")}
+        got = self.moves("merging", values, [(inp, "")])
+        self.assertIn((os.path.join("inp", "finished", "shot_1184_inpainted_right_eye.v2.mp4"), "inp"), got)
+        self.assertIn((os.path.join("inp", "finished", "shot_1184_inpainted_right_eye.v2.json"), "inp"), got)
+        self.assertIn((os.path.join("mask", "finished", "shot_3840_splatted2.mp4"), "mask"), got)
+        self.assertIn((os.path.join("orig", "finished", "shot.mp4"), "orig"), got)
+        self.assertNotIn((os.path.join("mask", "finished", "shot_02_3840_splatted2.mp4"), "mask"), got)
+
+    def test_bring_back_moves_them_and_hands_the_new_paths_back(self):
+        live = self.touch("low", "b_1184_splatted2.mp4")
+        old = self.touch("low", "finished", "a_1184_splatted2.mp4")
+        self.touch("low", "finished", "a_1184_splatted2.spsidecar")
+        q = Q.ClipQueue("inpainting_v2", lambda: {"input_folder": str(self.tmp / "low")})
+        q._paths, q._depths = [live, old], ["", ""]
+        q._archived = {q._key(old)}
+        with mock.patch.object(q, "rescan") as rescan:
+            got = Q.bring_back(q, [live, old])
+        self.assertEqual(got, [live, str(self.tmp / "low" / "a_1184_splatted2.mp4")])
+        self.assertTrue((self.tmp / "low" / "a_1184_splatted2.spsidecar").is_file())
+        self.assertFalse(os.path.exists(old))
+        rescan.assert_called_once()
+
+    def test_live_rows_only_nothing_moves(self):
+        live = self.touch("low", "b_1184_splatted2.mp4")
+        q = Q.ClipQueue("inpainting_v2", lambda: {"input_folder": str(self.tmp / "low")})
+        q._paths, q._depths = [live], [""]
+        with mock.patch.object(q, "rescan") as rescan:
+            self.assertEqual(Q.bring_back(q, [live]), [live])
+        rescan.assert_not_called()
+
+    def test_every_stage_with_finished_rows_passes_its_picks_through_bring_back(self):
+        for stage in ("splatting", "inpainting", "inpainting_v2", "merging"):
+            src = (REPO / "studio" / "stages" / stage / "controller.py").read_text(encoding="utf-8")
+            self.assertIn("checked_paths(finished_too=True)", src, stage)
+            self.assertIn("bring_back", src, stage)
 
 
 if __name__ == "__main__":

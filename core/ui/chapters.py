@@ -203,14 +203,19 @@ def _join(*parts: str) -> str:
     return "/".join(str(p).replace("\\", "/").rstrip("/") for p in parts if p)
 
 
-def _word_start(low: str, key: str) -> bool:
-    """`key` in `low` at the start of a word ("SM Splats", "DepthMaps")."""
-    at = low.find(key)
+#: "Unmerged", "Non-Merged", "not merged": a name saying it is NOT that stage's (user's Spider-Man,
+#: 2026-12-05: a review folder "Unmerged V2" was taken for Merged over "SM Converted LR Clips")
+_NEGATED = re.compile(r"(?:^|[^a-z0-9])(?:un|non|not)[\s_\-]*$")
+
+
+def _starts(low: str, key: str) -> List[int]:
+    """Where `key` occurs in `low`, less the places a negation comes right before it."""
+    out, at = [], low.find(key)
     while at >= 0:
-        if at == 0 or not low[at - 1].isalnum():
-            return True
+        if not _NEGATED.search(low[:at]):
+            out.append(at)
         at = low.find(key, at + 1)
-    return False
+    return out
 
 
 def _rank(name: str, role: str) -> Optional[int]:
@@ -219,17 +224,22 @@ def _rank(name: str, role: str) -> Optional[int]:
     An alias never takes a name holding another stage's keyword, and Source's
     never takes the LR folder or a Merged alias ("SM Converted LR Clips")."""
     low = name.lower()
-    hits = [k for k in _KEYWORDS[role] if k in low]
-    if hits:
-        return 0 if any(_word_start(low, k) for k in hits) else 1
-    hits = [k for k in _ALIASES.get(role, ()) if k in low]
+
+    def word(at: int) -> bool:
+        return at == 0 or not low[at - 1].isalnum()
+
+    found = {k: _starts(low, k) for k in _KEYWORDS[role]}
+    if any(found.values()):
+        return 0 if any(word(a) for at in found.values() for a in at) else 1
+    found = {k: _starts(low, k) for k in _ALIASES.get(role, ())}
+    hits = [k for k, at in found.items() if at]
     if not hits:
         return None
     if any(k in low for other, keys in _KEYWORDS.items() if other != role for k in keys):
         return None
     if role == "source" and (_LR_WORD.search(name) or any(k in low for k in _ALIASES["merged"])):
         return None
-    return 2 if any(_word_start(low, k) for k in hits) else 3
+    return 2 if any(word(a) for k in hits for a in found[k]) else 3
 
 
 def find_stage_dirs(project: str) -> Dict[str, str]:
@@ -496,6 +506,13 @@ def locate_chapter(path: str, levels: int = 6) -> Optional[Tuple[str, int, str]]
 _BELOW_STAGE = {"hires", "lowres", "finished"}
 
 
+def _m2s_grids(splats: str) -> str:
+    """A chapter's M2S lo-res grids: <splats>/m2s/lowres, else <splats>/lowres where only that is there."""
+    m2s = _join(splats, "m2s", "lowres")
+    low = _join(splats, "lowres")
+    return low if not os.path.isdir(m2s) and os.path.isdir(low) else m2s
+
+
 def stage_paths(stage: str, project: str, num: int, name_hint: str = "") -> Dict[str, str]:
     """{field role: path} for one stage's inputs and output.
 
@@ -525,8 +542,12 @@ def stage_paths(stage: str, project: str, num: int, name_hint: str = "") -> Dict
             "hires": _join(splats, "hires") if splats else None,
             "output": inpainted,
         },
-        # Inpainting V2 reads the hi-res splats (its record's "hires": Merging's Mask Folder)
-        "inpainting_v2": {"hires": _join(splats, "hires") if splats else None, "output": inpainted},
+        # Inpainting V2 reads the lo-res splats (user, 2026-11-25: "v2 doesnt take hi res splats" -- the
+        # hi-res folder here since 2026-11-12 was wrong)
+        "inpainting_v2": {"lowres": _join(splats, "lowres") if splats else None, "output": inpainted},
+        # M2S (the user's own M2SVid sub tab, personal/m2svid; 2026-12-06): Splatting's M2S lo-res grids (m2s/lowres
+        # since 2026-10-30; lowres for the ones rendered before), the source clips Splatting read, its Inpainted folder
+        "m2s": {"grids": _m2s_grids(splats) if splats else None, "source": fin(src), "output": inpainted},
         # Blend: Splatting's depth-map folder, where its blend goes too
         "blend": {"depth": depth},
         "merging": {

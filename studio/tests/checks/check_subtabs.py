@@ -1,8 +1,8 @@
-"""The sub-tab rows' glow-dot style (user, 2026-11-01, picked in prototypes/subtab_lab): under the stage tabs,
-DepthCrafter / VDA / Blend (and Inpainting's, Extra's) have no pill and no line -- the current label is full
-size with a glowing dot under it, the others rest at 70 % and dimmer and grow to 86 % under the pointer.
-The stage tabs keep their pill and line. Real pointer events (QTest) on the offscreen window. Configs
-redirected.
+"""The stages' engines as vertical tabs (EngineRail; user, 2026-12-21: "lets try vertical tabs for the substages",
+"dont orient the actual text sideways... just abbreviate for depthcrafter to dc"): Depth Map's DC / VDA / DVD / Blend and
+Inpainting's V1 / V2 down the page's left edge, the names upright, clear of the page; a click picks one, the thumb
+follows. Extra's keeps the glow-dot row (user, 2026-11-01), the stage tabs their raised key. Real pointer events
+(QTest) on the offscreen window. Configs redirected.
 """
 import os, sys, tempfile, hashlib, time
 from pathlib import Path
@@ -54,15 +54,10 @@ def centre(item):
     return QPoint(int(p.x()), int(p.y()))
 
 
-def tabs_of(bar):
-    """{label: (tab delegate, its content Row)}"""
-    out = {}
-    for t in find_all(bar, lambda c: c.metaObject().className().startswith("QQuickText") and c.isVisible()):
-        content = t.parentItem()
-        if content is not None and content.objectName() == "" and content.parentItem() is not None \
-                and content.parentItem().property("current") is not None:
-            out[str(t.property("text"))] = (content.parentItem(), content)
-    return out
+def tabs_of(rail):
+    """{label: its tab}"""
+    return {str(next(t for t in find_all(c, lambda k: k.property("text") is not None)).property("text")): c
+            for c in find_all(rail, lambda c: c.objectName() == "railTab")}
 
 
 pump(1.5)
@@ -70,52 +65,43 @@ root = win.contentItem().parentItem() or win.contentItem()
 stage = find_all(root, lambda c: c.objectName() == "stage")[0]
 QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 0), Q_ARG("QVariant", True)); pump(0.6)
 
-bar = find_all(root, lambda c: c.objectName() == "dcEngineSwitch")[0]
-check("DepthCrafter's engine row is a sub-tab row", bar.property("subTabs") is True)
-pill = [c for c in bar.childItems() if c.property("radius") == 10 and c.property("y") == 4]
-dot = bar.findChildren(QObject, "subTabDot")[0]
-check("no pill and no line, a dot", dot.isVisible() and not any(p.isVisible() for p in pill)
-      and not any(c.isVisible() and c.property("height") == 3 for c in bar.childItems()))
-tabs = tabs_of(bar)
-# DepthCrafter | VDA, and Blend on the user's own copy (it isn't released)
-ORDER = [n for n in ("DEPTHCRAFTER", "VDA", "BLEND") if n in tabs]
-names = sorted(tabs)
-check("its tabs found", ORDER[:2] == ["DEPTHCRAFTER", "VDA"] and len(names) == len(ORDER), str(names))
-cur = int(bar.property("currentIndex"))
-cur_name = ORDER[cur]
-for name, (tab, content) in tabs.items():
-    want = 1.0 if name == cur_name else 0.70
-    check(f"{name} rests at {want:.0%}", abs(content.property("scale") - want) < 1e-3, str(content.property("scale")))
-tab0, _c = tabs[cur_name]
-dc = dot.mapToScene(QPointF(3, 3)).x()
-check("the dot sits under the current tab", abs(dc - centre(tab0).x()) <= 1, f"{dc} vs {centre(tab0).x()}")
+def rail_checks(page_i, name, want, content_name):
+    page = stage.property("pages").property(page_i).toQObject()
+    rail = [c for c in find_all(root, lambda c: c.objectName() == name) if c.isVisible()][0]
+    tabs = tabs_of(rail)
+    order = [n for n in sorted(tabs, key=lambda n: tabs[n].y()) if n != "H3"]      # under DC
+    check(f"{name}: its tabs top to bottom", order[:len(want)] == want, str(order))
+    texts = find_all(rail, lambda c: c.property("text") is not None and c.isVisible())
+    check("...one under the other, the names upright and inside the rail", len({tabs[n].x() for n in order}) == 1
+          and all(t.rotation() == 0 and t.implicitWidth() <= rail.width() - 8 for t in texts),
+          str([(t.property("text"), t.rotation(), t.implicitWidth(), rail.width()) for t in texts]))
+    content = [c for c in find_all(page, lambda c: c.objectName() == content_name) if c.isVisible()][0]
+    gap = content.mapToScene(QPointF(0, 0)).x() - rail.mapToScene(QPointF(rail.width(), 0)).x()
+    check("...at the page's left edge, clear of what is beside it", 4 <= gap <= 16 and rail.mapToScene(QPointF(0, 0)).x() <= 16, f"gap {gap}")
+    thumb = find_all(rail, lambda c: c.objectName() == "railThumb")[0]
+    over = lambda n: abs(centre(thumb).y() - centre(tabs[n]).y()) <= 2
+    first, other = order[0], order[1]
+    check(f"...the thumb on {first}", page.property("engine") == 0 and over(first))
+    QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, centre(tabs[other])); pump(1.5)
+    check(f"...a click on {other} opens it, the thumb there", page.property("engine") == 1 and over(other))
+    QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, centre(tabs[first])); pump(1.2)
+    check(f"...and back to {first}", page.property("engine") == 0 and over(first))
 
-other = "VDA" if cur_name != "VDA" else "DEPTHCRAFTER"
-otab, ocontent = tabs[other]
-QTest.mouseMove(win, centre(otab)); pump(0.3)
-check(f"hovered {other} grows to 86%", abs(ocontent.property("scale") - 0.86) < 1e-3, str(ocontent.property("scale")))
-x_before = otab.x()
-QTest.mouseMove(win, QPoint(5, 5)); pump(0.3)
-check(f"{other} shrinks back to 70% when the pointer leaves", abs(ocontent.property("scale") - 0.70) < 1e-3)
-check("nothing beside it moved", otab.x() == x_before)
-QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, centre(otab)); pump(1.0)
-check(f"clicking {other} makes it current, full size", int(bar.property("currentIndex")) == ORDER.index(other)
-      and abs(ocontent.property("scale") - 1.0) < 1e-3)
-dc = dot.mapToScene(QPointF(3, 3)).x()
-check("the dot follows it", abs(dc - centre(otab).x()) <= 1, f"{dc} vs {centre(otab).x()}")
-QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, centre(tab0)); pump(0.8)   # back as it was
 
-# the stage strip keeps its pill and glowing line
+# Blend only on the user's own copy (it isn't released)
+rail_checks(0, "dcEngineSwitch", ["DC", "VDA", "DVD"], "pageContent")
+QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 2), Q_ARG("QVariant", True)); pump(0.8)
+rail_checks(2, "inpEngineSwitch", ["V1", "V2"], "pageContent")
+QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 0), Q_ARG("QVariant", True)); pump(0.6)
+
+# the stage strip keeps its raised key (user, 2026-11-29: it was a pill and a glowing line)
 strip = [b for b in find_all(root, lambda c: c.metaObject().className().startswith("StageTabBar"))
          if b.property("numbered") and b.property("subTabs") is False]
-check("the stage tabs are not sub-tabs, their line still shows",
-      bool(strip) and any(c.isVisible() and c.property("height") == 3 for c in strip[0].childItems()))
+check("the stage tabs are not sub-tabs, their raised key shows",
+      bool(strip) and any(c.isVisible() and c.objectName() == "stageKey" for c in strip[0].childItems()))
 for name in ("extraSwitch",):
     b = find_all(root, lambda c: c.objectName() == name)
     check(f"{name} is a sub-tab row", bool(b) and b[0].property("subTabs") is True)
-inp = find_all(root, lambda c: c.objectName() == "inpEngineSwitch")
-check("Inpainting's V1 / V2 row is a sub-tab row", bool(inp) and inp[0].property("subTabs") is True)
-
 h1 = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None
 print("last_jobs unchanged:", h0 == h1)
 print("FAILS", len(fails), fails, flush=True)

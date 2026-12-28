@@ -306,6 +306,160 @@ class EdgeFillTest(unittest.TestCase):
         self.assertFalse([n for n in os.listdir(self.out) if n.startswith(".edgefill_")], "its temp folder is gone")
 
 
+class LineFillTest(EdgeFillTest):
+    """Draw Fill Line (user, 2026-12-03): a line drawn on the R eye stands in for the splat -- the clip is filled from
+    the edge to the line on every row, though it has no splat at all, and past the line's fade it is as it was."""
+
+    def test_a_drawn_line_fills_to_the_line_without_a_splat(self):
+        shutil.rmtree(self.masks)                    # no splat anywhere
+        g = F.find_groups(self.out)[0]
+        self.assertIsNone(F.find_mask(g, self.masks))
+        top_x, bottom_x = 30, 60                     # px: the line slopes out down the frame
+        line = {"eye": "R", "edge": "left", "points": [[top_x / W, 0.0], [bottom_x / W, 1.0]]}
+        before = list(E._reader(g.files["R"], W, H, "rgb24"))
+        with mock.patch.object(E, "_run_worker", _fake_worker), \
+                mock.patch.object(F.rose_env, "ready", lambda: True), \
+                mock.patch("core.common.recycle_bin.send_to_recycle_bin", lambda p: False):
+            r = F.fill(g, None, lambda *a: None, threading.Event(), grain=False, settings={}, line=line)
+        self.assertEqual(r["edges"], [{"eye": "R", "edge": "left", "strip": bottom_x}])
+        after = list(E._reader(g.files["R"], W, H, "rgb24"))
+        for i in (0, N - 1):
+            a, b = after[i].astype(int), before[i].astype(int)
+            for rows, x in ((slice(2, 12), top_x), (slice(H - 12, H - 2), bottom_x)):
+                got = a[rows, : x - 4].reshape(-1, 3).mean(axis=0)
+                self.assertLess(np.abs(got - FILL).max(), 25, f"frame {i}: filled out to the line ({x} px)")
+                past = x + F.FEATHER + 4                # the fade, and the rows' spread down a slope
+                self.assertLess(np.abs(a[rows, past:] - b[rows, past:]).mean(), 3.0,
+                                f"frame {i}: past the line's fade the picture is as it was")
+            # the top rows stop well short of the bottom rows' reach
+            self.assertLess(np.abs(a[2:12, top_x + F.FEATHER + 4: bottom_x]
+                                   - b[2:12, top_x + F.FEATHER + 4: bottom_x]).mean(), 3.0)
+
+    def test_no_splat_and_no_line_is_skipped(self):
+        g = F.find_groups(self.out)[0]
+        with mock.patch.object(F.rose_env, "ready", lambda: True):
+            r = F.fill(g, None, lambda *a: None, threading.Event(), grain=False, settings={})
+        self.assertIn("skipped", r)
+
+    def test_a_line_on_an_eye_the_clip_lacks_is_skipped(self):
+        for k in ("L", "sbs"):                           # only the right eye's file left
+            os.remove(F.find_groups(self.out)[0].files[k])
+        g = F.find_groups(self.out)[0]
+        line = {"eye": "L", "edge": "right", "points": [[0.9, 0.0], [0.9, 1.0]]}
+        with mock.patch.object(F.rose_env, "ready", lambda: True):
+            r = F.fill(g, None, lambda *a: None, threading.Event(), grain=False, settings={}, line=line)
+        self.assertIn("L eye", r.get("skipped", ""))
+
+
+class MergeShadowTest(unittest.TestCase):
+    """User, 2026-11-21 (Spider-Man deliverus 00131496): the fill "darker than the real shadow". Merging's
+    Shadow stamps its blend mask sideways past the edge hole, so Inpainting's darker picture showed through
+    the real one there; the colour match took the fill down to it. Edge Fill now puts the splat's real
+    picture's shade back beside the strip first, and writes that band back."""
+
+    def setUp(self):
+        EdgeFillTest.setUp(self)
+        self.addCleanup(EdgeFillTest.tearDown, self)
+
+    @staticmethod
+    def _shadowed(pic, start=0, reach=60, dark=30.0):
+        """`pic` as Merging leaves it past a hole ending at column `start`: Inpainting's picture (`dark`
+        levels darker) blended in, 0.87 at the hole fading to 0 `reach` px on."""
+        out = pic.astype(np.float32).copy()
+        x = np.arange(out.shape[1], dtype=np.float32) - start
+        pm = np.where((x >= 0) & (x < reach), 0.87 * (1 - x / reach), 0.0)[None, :, None]
+        return out * (1 - pm) + (out - dark) * pm
+
+    def test_the_shade_is_the_merges_shadow_beside_a_hole_only(self):
+        rng = np.random.default_rng(5)
+        h, w = 120, 98
+        warp = _picture(0, w).astype(np.float32)[:h] + rng.normal(0, 2, (h, w, 3)).astype(np.float32)
+        hole = np.zeros((h, w), bool)
+        hole[:60, :20] = True                              # the top rows have the edge hole
+        merged = warp.copy()
+        merged[:60] = self._shadowed(warp[:60], start=20)
+        merged[hole] = (20, 10, 40)                        # Inpainting's fill in the hole
+        s = F.unshade(merged, hole, warp)
+        want = (warp - merged)[10:50, 26:60].mean(axis=(0, 1))
+        np.testing.assert_allclose(s[10:50, 26:60].mean(axis=(0, 1)), want, atol=1.5)
+        self.assertLess(np.abs(s[80:]).max(), 0.5, "a row without an edge hole keeps its picture")
+        self.assertLess(np.abs(s[:, -2:]).max(), 0.5, "faded to nothing at the far end")
+        other = _picture(5, w).astype(np.float32)[:h][:, ::-1] + rng.normal(0, 12, (h, w, 3)).astype(np.float32)
+        self.assertEqual(float(np.abs(F.unshade(merged, hole, other)).max()), 0.0,
+                         "a splat that isn't this picture: left as it is")
+
+    def test_a_fill_puts_the_real_picture_back_beside_the_strip(self):
+        right = []
+        for i in range(N):
+            r = self._shadowed(_picture(i), start=STRIP)
+            r[:, :STRIP] = (20, 10, 40)
+            right.append(np.clip(r + 0.5, 0, 255).astype(np.uint8))
+        g = F.find_groups(self.out)[0]
+        _encode(g.files["R"], right, ["-c:v", "dnxhd", "-profile:v", "dnxhr_hq", "-pix_fmt", "yuv422p"])
+        before = list(E._reader(g.files["R"], W, H, "rgb24"))
+        with mock.patch.object(E, "_run_worker", _fake_worker), mock.patch.object(F.rose_env, "ready", lambda: True), \
+                mock.patch("core.common.recycle_bin.send_to_recycle_bin", lambda p: False):
+            r = F.fill(g, F.find_mask(g, self.masks), lambda *a: None, threading.Event(), grain=False,
+                       settings={}, rose_height=0)
+        keep = r["edges"][0]["strip"] + F.FEATHER
+        after = list(E._reader(g.files["R"], W, H, "rgb24"))
+        for i in (0, N - 1):
+            band = slice(keep + 2, keep + 14)              # past the fill's fade, in Merging's shadow
+            # the file's own level against the picture (its codec's), read past the shadow
+            past = slice(STRIP + 70, STRIP + 110)
+            level = (after[i].astype(np.float32)[:, past] - _picture(i).astype(np.float32)[:, past]).mean(axis=(0, 1))
+            real = _picture(i).astype(np.float32)[:, band].mean(axis=(0, 1)) + level
+            was = right[i].astype(np.float32)[:, band].mean(axis=(0, 1))
+            got = after[i].astype(np.float32)[:, band].mean(axis=(0, 1))
+            self.assertGreater(np.abs(real - was).max(), 6, "the test's shadow is there to take off")
+            self.assertLess(np.abs(got - real).max(), 2.5, f"frame {i}: the real picture's shade, not the merge's")
+            self.assertLess(np.abs(after[i].astype(int)[:, 200:] - before[i].astype(int)[:, 200:]).mean(), 2.0,
+                            "far from the edge: the picture as it was")
+
+    def test_a_splat_near_the_line_doesnt_flicker_the_band(self):
+        """User, 2026-11-21 (Spider-Man asleep 00140398, "what is causing this flicker"): the splat matched
+        the merge only about as well as SHADE_MATCH asks, so frame by frame the shade was on, then off --
+        the band beside the strip flickered. One decision for the clip, the shade averaged over frames."""
+        rng = np.random.default_rng(9)
+        right = []
+        for i in range(N):
+            r = self._shadowed(_picture(i), start=STRIP)
+            r += rng.normal(0, 3.0 if i % 2 else 8.0, r.shape)          # the merge's detail: near the line
+            r[:, :STRIP] = (20, 10, 40)
+            right.append(np.clip(r + 0.5, 0, 255).astype(np.uint8))
+        g = F.find_groups(self.out)[0]
+        _encode(g.files["R"], right, ["-c:v", "ffv1", "-pix_fmt", "bgr0"])
+        with mock.patch.object(E, "_run_worker", _fake_worker), mock.patch.object(F.rose_env, "ready", lambda: True), \
+                mock.patch("core.common.recycle_bin.send_to_recycle_bin", lambda p: False):
+            r = F.fill(g, F.find_mask(g, self.masks), lambda *a: None, threading.Event(), grain=False,
+                       settings={}, rose_height=0)
+        keep = r["edges"][0]["strip"] + F.FEATHER
+        after = list(E._reader(g.files["R"], W, H, "rgb24"))
+        band = slice(keep + 2, keep + 14)
+        level = np.array([a.astype(np.float32)[:, band].mean() - _picture(i).astype(np.float32)[:, band].mean()
+                          for i, a in enumerate(after)])
+        self.assertLess(np.abs(np.diff(level)).max(), 1.5, f"the band steady frame to frame: {level.round(1)}")
+
+    def test_the_shadow_pass_reports_its_progress(self):
+        """User, 2026-12-09 (TRANSFORMATION00019027, 729 frames): "edge fill is stuck on measuring strip" --
+        the shadow pass read the whole clip after the measure with no line of its own, so the page sat at
+        "Measuring the strip" for minutes. It says what it is doing, frame by frame, and the bar only rises."""
+        g = F.find_groups(self.out)[0]
+        seen = []
+        with mock.patch.object(E, "_run_worker", _fake_worker), mock.patch.object(F.rose_env, "ready", lambda: True),                 mock.patch("core.common.recycle_bin.send_to_recycle_bin", lambda p: False):
+            F.fill(g, F.find_mask(g, self.masks), lambda f, t: seen.append((f, t)), threading.Event(), grain=False,
+                   settings={}, rose_height=0)
+        texts = [t for _f, t in seen]
+        shadow = [i for i, t in enumerate(texts) if t.startswith("Merging's shadow")]
+        self.assertTrue(shadow, f"the shadow pass has its own line: {texts[:6]}")
+        self.assertIn(f"Merging's shadow: the R eye's left edge, frame {N} of {N}", texts, "frame by frame, to the last")
+        measuring = texts.index("Measuring the strip from the splat mask")
+        after = next(i for i, t in enumerate(texts) if i > measuring and not t.startswith("Merging's shadow"))
+        self.assertTrue(measuring < shadow[0] and shadow[-1] < after, "after the measure, before the rest")
+        fracs = [f for f, t in seen[:after + 1]]
+        self.assertEqual(fracs, sorted(fracs), "the bar only rises")
+
+
 class ShortClipTest(EdgeFillTest):
     """user, 2026-11-05: a full-SBS-only merge (1_1920_merged_full_sbs.mp4, NVENC) decoded 94 frames of
     its 95 packets and Edge Fill stopped: "Read 94 of 95 frames"."""
@@ -497,6 +651,22 @@ class SweepBFixesTest(EdgeFillTest.__base__):
         for i in (0, N // 2, N - 1):
             diff = np.abs(again[i].astype(int) - once[i].astype(int))[:, :STRIP + 8 + F.FEATHER + 4]
             self.assertLess(diff.mean(), 2.0, f"frame {i}: the refill is the original's, not the first fill's")
+
+    def test_a_fill_after_a_zoom_puts_the_untouched_eye_back(self):
+        """User, 2026-12-10 (With Great Power00051647 / 00051980): Zoom (both eyes), then Fill on the R eye
+        only -- the refill read every file from its original but wrote only the R ones, so the _L stayed
+        zoomed beside an unzoomed _R: the convergence far into the screen. An eye the refill doesn't fill is
+        its original again."""
+        g = F.find_groups(self.out)[0]
+        left_original = open(g.files["L"], "rb").read()
+        with mock.patch("core.common.recycle_bin.send_to_recycle_bin", lambda p, **k: False):
+            F.cover(g, F.find_mask(g, self.masks), lambda *a: None, threading.Event(), method="Zoom", settings={})
+        self.assertNotEqual(open(g.files["L"], "rb").read(), left_original, "Zoom changed the left eye")
+        self._fill(F.find_groups(self.out)[0])
+        g = F.find_groups(self.out)[0]
+        self.assertEqual(open(g.files["L"], "rb").read(), left_original, "the left eye is its original again")
+        self.assertEqual(F.kept_original(g.files["L"]), F._kept_path(g.files["L"]),
+                         "and the record still ties it to its original (a later refill reads it)")
 
     def test_the_original_is_kept_beside_the_clip_not_recycled(self):
         """A refill needs it: the Recycle Bin can't be read back. The once-filled file a refill
@@ -709,6 +879,7 @@ class NativeTilesTest(EdgeFillTest.__base__):
         self.assertEqual(off.shape, (5, 60, 3))
         np.testing.assert_allclose(off.mean(axis=(0, 1)), [8.0, 6.0, 5.0], atol=0.6)
         self.assertLess(off.std(axis=1).max(), 1.0, "smooth down the frame: a drift, not detail")
+
 
     def test_native_is_the_size_choice_0(self):
         from studio.stages.edgefill import settings as ES
@@ -1055,6 +1226,27 @@ class DepthAwareTest(unittest.TestCase):
                         "the background isn't")
 
 
+    def test_edge_blur_softens_the_outline_but_not_into_the_hole(self):
+        """Edge Blur (user, 2026-11-20): a subject crossing the strip was cut out harsh -- its near mask's
+        outline grown and blurred, the fade on the background's side, never near in the hole; 0: the hard edge."""
+        from types import SimpleNamespace
+        from core.removal import depth_guard as G
+        n, h, w, hole = 2, 64, 120, 10
+        hard = np.zeros((n, h, w), np.uint8)
+        hard[:, 16:48, :70] = 255                    # a subject from the edge well into the frame
+        runs = np.full((n, h), float(hole))
+        e = SimpleNamespace(runs=runs, ratio=1.0, depth=None, full=None, other=None, reach=32)
+        tick = lambda *a: None                     # noqa: E731
+        with mock.patch.object(G, "near_maps", lambda *a, **k: hard.copy()):
+            sharp = F.near_map(e, n, h, tick, threading.Event())
+            soft = F.near_map(e, n, h, tick, threading.Event(), soften=4)
+        self.assertEqual(set(np.unique(sharp[:, :, hole:])), {0, 255}, "0: the hard edge, as before")
+        edge = soft[0, 32, 70:82]
+        self.assertTrue(((edge > 10) & (edge < 245)).sum() >= 4, "the outline fades, outside the subject")
+        self.assertTrue((soft[:, 16:48, hole:70] > 240).all(), "the subject itself stays near, to its edge")
+        self.assertFalse(soft[:, :, :hole].any(), "never near in the hole")
+        self.assertEqual(int(soft[0, 2, 40]), 0, "far from the subject: background")
+
 class OwnSettingsTest(unittest.TestCase):
     """A clip's Edge Fill sidecar (user, 2026-11-07): kept beside the merged clips, what a fill of it runs."""
 
@@ -1084,8 +1276,34 @@ class OwnSettingsTest(unittest.TestCase):
         o = S.fill_options(shared)
         self.assertEqual((o["inpainter"], o["steps"]), ("ROSE", 4))
         self.assertIn("ROSE, 4 steps", S.describe(o))
-        self.assertEqual(S.describe(S.fill_options({**shared, "method": "Zoom"})), "Zoom, both eyes")
+        # the mode named since Zoom could also Fit 16:9 (2026-11-16)
+        self.assertEqual(S.describe(S.fill_options({**shared, "method": "Zoom"})), "Zoom (Keep Aspect Ratio), both eyes")
         self.assertNotIn("both_edges", S.CLIP_KEYS, "the strips are measured on the shared edges")
+
+    def test_a_sidecar_filling_over_the_pages_zoom_is_warned_of(self):
+        """User, 2026-12-09 ("edge fill is stuck on measuring strip for a simple zoom crop"): the page said Zoom,
+        TRANSFORMATION00019027's sidecar from 11-16 said Fill with MiniMax-Remover, and the run filled it. Sidecars
+        stay in charge ("just warn"); the run says which clips run their sidecar's method."""
+        from studio.stages.edgefill import settings as S
+        page = S.normalise({"method": "Zoom"})
+        mmr = {"method": "Fill", "inpainter": "MiniMax-Remover", "mmr_steps": "12"}
+        per = {"clip_a": S.fill_options({**page, **mmr}), "clip_b": S.fill_options(page),
+               "clip_c": S.fill_options({**page, "method": "Zoom", "zoom_mode": "Fit 16:9"})}
+        said = S.sidecar_method_warning(S.fill_options(page), per, {"clip_a", "clip_c"})
+        self.assertIn("clip_a", said)
+        self.assertIn("Fill (MiniMax-Remover)", said)
+        self.assertIn("Zoom", said)
+        self.assertNotIn("clip_b", said, "no sidecar: the page's")
+        self.assertNotIn("clip_c", said, "its sidecar's method is the page's")
+        self.assertEqual(S.sidecar_method_warning(S.fill_options(page), {"clip_c": per["clip_c"]}, {"clip_c"}), "")
+        many = {f"c{i}": per["clip_a"] for i in range(5)}
+        said = S.sidecar_method_warning(S.fill_options(page), many, set(many))
+        self.assertIn("and 2 more", said)
+        self.assertIn("their sidecars say", said)
+        fill_page = S.normalise({"method": "Fill"})
+        self.assertIn("Black Bar", S.sidecar_method_warning(
+            S.fill_options(fill_page), {"x": S.fill_options({**fill_page, "method": "Black Bar"})}, {"x"}),
+            "the other way round too: a sidecar covering where the page fills")
 
 
 class MiniMaxInpainterTest(unittest.TestCase):

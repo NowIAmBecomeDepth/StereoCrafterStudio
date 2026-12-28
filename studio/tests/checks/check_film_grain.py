@@ -125,6 +125,7 @@ if holes and pic is not None:
 # ---- the switch in the theme popout
 tp = named("themePicker")
 QMetaObject.invokeMethod(tp, "open"); pump(0.8)
+tp.setProperty("page", 1); pump(0.3)                        # its Minimalist page (2026-12-07)
 sw = named("grainSwitch")
 check("the theme popout has a Film Grain switch", sw is not None and sw.isVisible())
 tg = find(sw, lambda c: c.objectName() == "settingsSwitch") if sw is not None else None

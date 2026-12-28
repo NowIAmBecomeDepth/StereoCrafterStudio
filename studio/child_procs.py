@@ -103,3 +103,22 @@ def kill_encoders(names: Iterable[str] = NAMES) -> List[int]:
     if ended:
         logger.info("Ended %d encoder process(es) left by a stopped job: %s", len(ended), ended)
     return ended
+
+
+def end_process(code: int) -> None:
+    """The last thing Studio does: gone at once with `code`. Everything that must happen at quit has by now.
+
+    os._exit still runs every DLL's clean-up on Windows, and PySide's (shiboken's ~BindingManager, letting go of the
+    objects Python still holds) crashed there: an access violation after "Studio closed.", so the launcher said Studio
+    had exited abnormally (user, 2026-12-28; six crash dumps with the same stack). TerminateProcess skips it."""
+    for out in (sys.stdout, sys.stderr):
+        try:
+            out.flush()
+        except Exception:
+            pass
+    if sys.platform == "win32":
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetCurrentProcess.restype = wintypes.HANDLE         # (or its -1 is cut to 32 bits, and the call fails)
+        k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        k32.TerminateProcess(k32.GetCurrentProcess(), int(code) & 0xFFFFFFFF)
+    os._exit(int(code))

@@ -28,6 +28,8 @@ import time
 from PySide6.QtCore import (QAbstractListModel, QByteArray, QModelIndex, QObject, Qt, Signal, Slot,
                             Property)
 
+from . import i18n
+
 MAX_ROWS = 5000
 _TRIM = 500
 
@@ -186,7 +188,9 @@ class LogModel(QAbstractListModel):
     def textRange(self, r0: int, p0: int, r1: int, p1: int) -> str:
         """The console's selection (user, 2026-10-01): rows r0..r1 as shown
         (prefix + line), the first from character p0, the last up to p1. A
-        bar row comes whole -- its drawing has no characters to pick."""
+        bar row comes whole -- its drawing has no characters to pick. In
+        another language the copy is still English, as the log file is: a
+        picked name or number as it is, else the whole line it was picked in."""
         n = len(self._rows)
         if n == 0:
             return ""
@@ -199,8 +203,10 @@ class LogModel(QAbstractListModel):
             shown = prefix + text
             if not bar:
                 a = max(0, p0) if r == r0 else 0
-                b = min(len(shown), p1) if r == r1 else len(shown)
-                shown = shown[a:b]
+                drawn = prefix + i18n.log(text)
+                b = min(len(drawn), p1) if r == r1 else len(drawn)
+                piece = drawn[a:b]
+                shown = piece if drawn == shown or piece in shown else shown
             out.append(shown)
         return "\n".join(out)
 

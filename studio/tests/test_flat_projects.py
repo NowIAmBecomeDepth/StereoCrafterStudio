@@ -125,6 +125,16 @@ class NamesTests(_Tmp):
         self.assertNotIn("source", got)
         self.assertEqual(got["merged"], "SM Converted LR Clips")
 
+    def test_an_unmerged_folder_is_not_the_merged_one(self):
+        # user's Spider-Man, 2026-12-05: a review folder "Unmerged V2" beside "SM Converted LR Clips" was taken
+        # for Merged ("merged" anywhere in the name), so Merging's chapters pointed into it
+        got = self.names("SM Source Clips", "SM Inpainted", "SM Converted LR Clips", "Unmerged V2")
+        self.assertEqual(got["merged"], "SM Converted LR Clips")
+        got = self.names_fresh("Source", "Non-Merged", "Merged")
+        self.assertEqual(got["merged"], "Merged")
+        got = self.names_fresh("Source", "Unmerged")
+        self.assertNotIn("merged", got)
+
     def names_fresh(self, *folders) -> dict:
         shutil.rmtree(self.root / "P", True)
         return self.names(*folders)

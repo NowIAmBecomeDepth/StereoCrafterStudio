@@ -51,15 +51,15 @@ class SyncTest(unittest.TestCase):
 
         Fails when merging_gui.py has changed since engine.py was generated:
         re-run studio.tools.gen_merging_engine."""
-        fresh = gen.build().replace("\n", "\r\n").encode("utf-8")
-        self.assertEqual(fresh, gen.TARGET.read_bytes(),
+        fresh = gen.build().encode("utf-8")
+        self.assertEqual(fresh, gen.TARGET.read_bytes().replace(b"\r\n", b"\n"),
                          "engine.py is stale; re-run: python -m studio.tools.gen_merging_engine")
 
     def test_preview_engine_matches_v1(self):
         """preview_engine.py likewise, from merging_gui.py and video_previewer.py."""
         from studio.tools import gen_merging_preview as pgen
-        fresh = pgen.build().replace("\n", "\r\n").encode("utf-8")
-        self.assertEqual(fresh, pgen.TARGET.read_bytes(),
+        fresh = pgen.build().encode("utf-8")
+        self.assertEqual(fresh, pgen.TARGET.read_bytes().replace(b"\r\n", b"\n"),
                          "preview_engine.py is stale; re-run: python -m studio.tools.gen_merging_preview")
 
 
@@ -685,6 +685,42 @@ class LeftEyeCopyTest(unittest.TestCase):
         self.assertTrue(os.path.getsize(base + "_R.mp4") > 0)
         self.assertNotEqual(self.packets(base + "_R.mp4"), self.packets(self.src))
 
+    def eye(self, path):
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=codec_name,pix_fmt", "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+        return r.stdout.strip()
+
+    def test_an_8bit_original_beside_a_10bit_right_eye_is_encoded(self):
+        # DaVinci won't pair eyes of different bit depths ("The selected clips do not have matching bit depths";
+        # a batch Stereo 3D Sync skips them) -- user, 2026-12-05: an 8-bit HEVC original copied beside a DNxHR R
+        base = str(self.sbs)[:-4]
+        self.assertIsNone(self.E._copy_left_eye("ffmpeg", str(self.src), str(self.sbs), base,
+                                                right_pix_fmt="yuv422p10le"))
+        self.assertFalse(os.path.exists(base + "_L.mp4"))
+
+    def test_the_dnxhr_split_encodes_an_8bit_left_eye_to_match_the_right(self):
+        self.src, self.sbs = self.tmp / "big.mp4", self.tmp / "big_256_merged_full_sbs.mp4"
+        self.clip(self.src, 256, 144, 12, "test")                           # DNxHR's least is 256 x 120
+        self.clip(self.sbs, 512, 144, 12, "blue")
+        base = str(self.sbs)[:-4]
+        eng = self.E.MergingEngine(S.at_session_start(S.normalise({})), _Hooks())
+        settings = {"dnxhr_fullres_split": True, "dnxhr_profile": "HQX (10-bit 4:2:2)"}
+        self.assertTrue(eng._split_lr_output(str(self.sbs), "Full SBS (Left-Right)", settings,
+                                             left_source=str(self.src)))
+        self.assertFalse(os.path.exists(base + "_L.mp4"))                    # not the 8-bit original copied
+        self.assertEqual(self.eye(base + "_L.mov"), self.eye(base + "_R.mov"))
+        self.assertEqual(self.eye(base + "_L.mov"), "dnxhd,yuv422p10le")
+
+    def test_a_10bit_original_beside_a_10bit_right_eye_is_copied(self):
+        src10 = self.tmp / "clip10.mov"
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "testsrc2=s=64x48:r=24", "-frames:v", "12", "-c:v", "libx265", "-pix_fmt", "yuv420p10le",
+                        "-x265-params", "log-level=error", str(src10)], check=True)
+        base = str(self.sbs)[:-4]
+        got = self.E._copy_left_eye("ffmpeg", str(src10), str(self.sbs), base, right_pix_fmt="yuv422p10le")
+        self.assertEqual(got, base + "_L.mp4")
+        self.assertEqual(self.packets(got), self.packets(src10))
+
 
 class CopyLeftBoxTest(unittest.TestCase):
     """Split L/R's Copy Left Eye box (user, 2026-11-25: "add that split lr as a checkbox option when split lr is
@@ -737,6 +773,15 @@ class CopyLeftBoxTest(unittest.TestCase):
 
     def test_by_default_the_left_eye_is_encoded(self):
         self.assertIsNone(self.split_got())
+
+    def test_ticked_but_dnxhr_on_the_left_eye_is_encoded(self):
+        # a copied left eye beside a DNxHR right one drifted in DaVinci (TRANSFORMATION00018158, user 2026-12-09)
+        self.assertIsNone(self.split_got(split_lr_copy_left=True, dnxhr_fullres_split=True))
+
+    def test_hidden_on_the_page_while_dnxhr_is_on(self):
+        page = (Path(__file__).resolve().parents[1] / "qml" / "Studio" / "MergingPage.qml").read_text(encoding="utf-8")
+        i = page.index('objectName: "mgSplitCopyLeft"')
+        self.assertIn("!page.st.dnxhr_fullres_split", page[i:i + 600])
 
 
 class EngineTest(unittest.TestCase):

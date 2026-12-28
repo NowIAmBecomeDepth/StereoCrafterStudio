@@ -25,8 +25,8 @@ class SyncTest(unittest.TestCase):
 
         Fails when depth_editor_gui.py has changed since engine.py was
         generated: re-run studio.tools.gen_depthedit_engine."""
-        fresh = gen.build().replace("\n", "\r\n").encode("utf-8")
-        self.assertEqual(fresh, gen.TARGET.read_bytes(),
+        fresh = gen.build().encode("utf-8")
+        self.assertEqual(fresh, gen.TARGET.read_bytes().replace(b"\r\n", b"\n"),
                          "engine.py is stale; re-run: python -m studio.tools.gen_depthedit_engine")
 
     def test_slider_tables_are_v1s(self):

@@ -25,9 +25,9 @@ from typing import List, Optional, Sequence
 
 from core.common.sidecar_manager import find_video_by_core_name
 
-_RIGHT_EYE = re.compile(r"_inpainted_right_eyeF?\.(mp4|mov|mkv)$")
-_SBS = re.compile(r"_inpainted_(dual_)?sbsF?\.(mp4|mov|mkv)$")
-_DUAL_EYE_SBS = re.compile(r"_inpainted_dual_sbsF?\.(mp4|mov|mkv)$")
+_RIGHT_EYE = re.compile(r"_inpainted_right_eyeF?(?:\.v2)?\.(mp4|mov|mkv)$")
+_SBS = re.compile(r"_inpainted_(dual_)?sbsF?(?:\.v2)?\.(mp4|mov|mkv)$")
+_DUAL_EYE_SBS = re.compile(r"_inpainted_dual_sbsF?(?:\.v2)?\.(mp4|mov|mkv)$")
 
 
 def core_name_of(base_name: str) -> Optional[str]:

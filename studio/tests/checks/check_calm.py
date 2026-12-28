@@ -55,13 +55,26 @@ stage = find(win.contentItem(), lambda c: c.objectName() == "stage")
 QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 2), Q_ARG("QVariant", True)); pump(2)
 ip = objs["Inpainting"]
 objs["Shell"].setProperty("showTips", False); pump(0.5)     # the tip typing is idle's own motion
+# V2's gold sheen crosses its tab every 2 s while idle, as asked (user, 2026-12-11): stopped here, to see that nothing
+# else redraws; it stops itself during a job (Theme.calm)
+def find_all(it, pred, out):
+    for c in it.childItems():
+        if pred(c): out.append(c)
+        find_all(c, pred, out)
+    return out
+sheens = find_all(win.contentItem(), lambda c: c.objectName() == "v2Sheen", [])
+was = [(s, s.isVisible()) for s in sheens]
+check("V2's sheen is running", any(s.property("playing") for s in sheens), str(len(sheens)))
+for s in sheens: s.setVisible(False)
 idle = rate()
+for s, v in was: s.setVisible(v)
 check("idle: calm off, next to no redraws", theme.property("calm") is False and idle < 5, f"{idle:.1f}/s")
 
 # a job "running" (the controller's busy flag, no engine)
 ip._busy = True; ip._status = "Processing video 1 of 1"; ip.stateChanged.emit(); ip.infoChanged.emit()
 pump(1.0)
 check("busy: Theme.calm on", theme.property("calm") is True)
+check("V2's sheen stands still during a job", not any(s.property("playing") for s in sheens))
 # no spinner / indeterminate bar any more (user, 2026-09-27): only the progress bar,
 # which moves when the job reports progress -- a job leaves the window still
 ab = find(win.contentItem(), lambda c: c.objectName() == "actionBar")

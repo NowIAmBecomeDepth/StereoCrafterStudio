@@ -61,12 +61,18 @@ def _models_moved() -> None:
 #: TransNetV2's checkpoint. The transnetv2-pytorch package ships the same
 #: weights (every tensor equal, checked 2026-10-20), so it needs no download.
 TRANSNETV2_FILE = "transnetv2-pytorch-weights.pth"
+#: AutoShot's checkpoint, in the repository since 2026-12-27 (user: "57mb is nothing it can go in github"; MIT)
+AUTOSHOT_FILE = "ckpt_0_200_0.pth"
+AUTOSHOT_BUNDLED = Path(__file__).resolve().parents[2] / "dependency" / "models" / "SceneCut" / AUTOSHOT_FILE
 
 
 def detector_weights(filename: str) -> Path:
     """Where a detector's checkpoint is: SceneCut/<filename> in the models folder (or
-    <repo>/weights), else TransNetV2's own copy in its package, else where it would go."""
+    <repo>/weights), else the copy that comes with Studio (AutoShot's in dependency/, TransNetV2's
+    in its package), else where it would go."""
     path = weights_paths.find("SceneCut", filename)
+    if not path.is_file() and filename == AUTOSHOT_FILE and AUTOSHOT_BUNDLED.is_file():
+        return AUTOSHOT_BUNDLED
     if not path.is_file() and filename == TRANSNETV2_FILE:
         try:
             import importlib.util
@@ -521,7 +527,7 @@ def _omnishotcut_unavailable() -> Optional[str]:
 DETECTORS: dict[str, DetectorSpec] = {
     "AutoShot": DetectorSpec(
         name="AutoShot",
-        weights_file="ckpt_0_200_0.pth",
+        weights_file=AUTOSHOT_FILE,
         params=(_DEVICE_PARAM, _threshold_param("0.24"), _MIN_SCENE_LEN_PARAM),
         unavailable_reason=_autoshot_unavailable,
     ),
@@ -651,7 +657,7 @@ def _autoshot_load_model(weights_path: str, device: str):
         raise RuntimeError(f"AutoShot is unavailable: {AUTO_SHOT_IMPORT_ERROR}")
     if not os.path.exists(weights_path):
         raise FileNotFoundError(f"AutoShot weights file not found: {weights_path}\n\n"
-                                "Settings > Studio > Models has its download page (Get It).")
+                                "It comes with Studio: update or reinstall Studio to get it back.")
 
     device = _autoshot_select_device(device)
     model = AutoShotNet().eval()

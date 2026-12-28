@@ -23,6 +23,8 @@ from typing import Callable, Optional
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 from PySide6.QtGui import QIcon, QWindow
 
+from .i18n import tr
+
 logger = logging.getLogger(__name__)
 
 
@@ -68,7 +70,7 @@ class JobNotifier(QObject):
         if not is_minimized(self._window):
             return                       # the window is up: the in-app toast says it
         try:
-            self._show(kind, title, text)
+            self._show(kind, tr(title), tr(text))
         except Exception:
             logger.exception("Could not show the Windows notification")
 

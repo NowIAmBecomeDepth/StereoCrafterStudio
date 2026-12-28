@@ -93,27 +93,36 @@ for k, v in (("mergeall_codec", "H.264"), ("mergeall_encoder", "Force CPU"), ("m
     mg.settings.setProperty(k, v)
 shell.openStage(3, -1); pump(0.6)
 
-btn = shown("mgMergeAll")
-check("Merging shows Merge All to One Video", len(btn) == 1)
-view = next((i for i in win.findChildren(QQuickItem) if i.property("text") == "View Output Folder" and i.isVisible()), None)
-def placed(width):
-    """At the window's `width`: Merge All left of View Output Folder on its line, clear of the
-    centred buttons, and inside the bar -- edges mapped into the scene (the page is scaled)."""
-    win.setWidth(width); pump(0.6)
-    def span(it):
-        a, z = it.mapToScene(QPointF(0, 0)), it.mapToScene(QPointF(it.width(), it.height()))
-        return a.x(), z.x(), a.y()
-    mid, ab = shown("abButtons")[0], shown("actionBar")[0]
-    (b0, b1, by), (v0, v1, vy), (m0, m1, my), (_a0, a1, _ay) = span(btn[0]), span(view), span(mid), span(ab)
-    clear = m1 <= b0 + 1 or abs(my - by) > 1             # left of it, or on another line
-    ok = abs(by - vy) < 1 and b1 <= v0 + 1 and clear and v1 <= a1 + 1
-    return ok, f"centre {m0:.0f}-{m1:.0f}, Merge All {b0:.0f}-{b1:.0f}, View {v0:.0f}-{v1:.0f}, bar ends {a1:.0f}"
-if btn and view:
-    w0 = win.width()
-    for w in (w0, 1280, 1600):
-        ok, why = placed(w)
-        check(f"...left of View Output Folder, clear of the other buttons, at {w} wide", ok, why)
-    win.setWidth(w0); pump(0.4)
+def merge_all_item():
+    """Merge All, in the foot's "..." menu (2026-12-21), the menu opened."""
+    if not shown("mgMergeAll"):
+        click(shown("footMore")[0]); pump(0.3)
+    return shown("mgMergeAll")
+w0 = win.width()
+for w in (w0, 1280, 1600):
+    win.setWidth(w); pump(0.6)
+    span = lambda it: (it.mapToScene(QPointF(0, 0)).x(), it.mapToScene(QPointF(it.width(), 0)).x())
+    (m0, m1), (t0, t1), (a0, a1) = span(shown("abButtons")[0]), span(shown("footMore")[0].parentItem()), span(shown("actionBar")[0])
+    check(f"the foot's buttons, then its icons, inside the bar at {w} wide", a0 < m0 and m1 <= t0 + 1 and t1 <= a1 + 1,
+          f"{m0:.0f}-{m1:.0f}, {t0:.0f}-{t1:.0f} in {a0:.0f}-{a1:.0f}")
+win.setWidth(w0); pump(0.4)
+# two rows, the tips under the glass, Options a drawer (user, 2026-12-21)
+_st, _sp, _bar = shown("mgStart")[0], shown("mgStop")[0], shown("actionBar")[0]
+_top = lambda it: it.mapToItem(_bar, QPointF(0, 0)).y()      # in the bar's own px: the window may be scaled
+check("Start on top, Stop under it, as wide", _top(_sp) >= _top(_st) + _st.height() and abs(_st.width() - _sp.width()) < 1,
+      f"{_top(_st)} {_top(_sp)} {_st.width()} {_sp.width()}")
+shell_ = objs["Shell"]; _tips = shell_.property("showTips"); shell_.setProperty("showTips", True); pump(0.4)
+_tip = shown("tipTicker")[0]
+check("the tip is above the Progress glass (user, 2026-12-22)", _bar.property("slabTop") > 0
+      and _top(_tip) >= 0 and _top(_tip) + _tip.height() <= _bar.property("slabTop"), f"{_top(_tip)} {_bar.property('slabTop')}")
+shell_.setProperty("showTips", _tips)
+_opt = shown("mergeOptions")[0]; _h = _opt.height()
+shell_.setProperty("mergeOptionsOpen", False); pump(0.7)
+check("Options folds to its heading", _opt.height() < 50 < _h, f"{_h} -> {_opt.height()}")
+shell_.setProperty("mergeOptionsOpen", True); pump(0.7)
+check("...and opens again", abs(_opt.height() - _h) < 1, str(_opt.height()))
+btn = merge_all_item()
+check("Merging's ... menu has Merge All to One Video", len(btn) == 1)
 
 dlg = next(o for o in win.findChildren(QObject) if o.metaObject().className().startswith("MergeAllDialog"))
 click(btn[0])
@@ -142,7 +151,7 @@ if rows:
     check("...and Splatting is showing", stage.property("current") == 1, stage.property("current"))
 
 shell.openStage(3, -1); pump(0.5)
-click(shown("mgMergeAll")[0])
+click(merge_all_item()[0])
 until(lambda: dlg.property("phase") == "missing", 30)
 click(shown("mergeAllAnyway")[0])
 check("Merge Anyway: Merging is busy", until(lambda: mg.property("busy"), 10))
@@ -163,7 +172,7 @@ for stem, n in (("shot00000300", 4), ("shot00000600", 3)):
     ch = "Chapter 1 - One" if stem.endswith("300") else "Chapter 2 - Two"
     for eye, c in (("L", "red"), ("R", "blue")):
         clip(os.path.join(mer, ch, f"{stem}_{EW}_merged_full_sbs_{eye}.mov"), n, DNX, c)
-click(shown("mgMergeAll")[0])
+click(merge_all_item()[0])
 check("all merged: the dialog offers Merge", until(lambda: dlg.property("phase") == "ready", 30)
       and bool(shown("mergeAllGo")) and not shown("mergeAllAnyway"), dlg.property("phase"))
 check("...and says where it goes", "Movie - 3D Full SBS.mkv" in (shown("mergeAllReady")[0].property("text") if shown("mergeAllReady") else ""))
@@ -171,7 +180,8 @@ dlg.close(); pump(0.4)
 
 # no project open (a tester, 2026-11-06): the button still works -- it joins the Output folder's clips
 shell.setProperty("projectFolder", ""); pump(0.4)
-check("no project: Merge All is still clickable", bool(shown("mgMergeAll")) and shown("mgMergeAll")[0].property("enabled"))
+_it = merge_all_item()
+check("no project: Merge All is still clickable", bool(_it) and _it[0].property("enabled"))
 shell.setProperty("projectFolder", P.as_posix()); pump(0.4)
 
 # Encoding Options: the Merge All tab

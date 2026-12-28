@@ -7,7 +7,7 @@ import Studio
 Item {
     id: root
     property string text: ""
-    property color color: Theme.fg
+    property color color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
     property int pixelSize: 14
     property string family: Theme.bodyFont
     property int weight: Font.Normal
@@ -17,12 +17,14 @@ Item {
     clip: false
 
     property bool showingA: true
-    Component.onCompleted: a.text = text
+    Component.onCompleted: a.text = Tr.t(text)
+    readonly property string language: Tr.code
+    onLanguageChanged: { a.text = Tr.t(text); b.text = a.text }
 
     onTextChanged: {
         const incoming = showingA ? b : a
         const outgoing = showingA ? a : b
-        incoming.text = text
+        incoming.text = Tr.t(text)
         showingA = !showingA
         swap.stop()
         outAnimY.target = outgoing; outAnimO.target = outgoing

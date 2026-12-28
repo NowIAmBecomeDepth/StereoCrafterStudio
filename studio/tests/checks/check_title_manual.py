@@ -48,12 +48,19 @@ pump(1.5)
 
 bar = find(win.contentItem(), lambda c: c.objectName() == "titleBar")
 name = find(bar, lambda c: c.objectName() == "titleName") if bar is not None else None
+_nt = find(bar, lambda c: c.objectName() == "titleName" and c.metaObject().className().startswith("QQuickText")) if bar is not None else None
+check("the top-left name says STEREOCRAFTER STUDIO 2 (user, 2026-12-14); the window's title unchanged",
+      _nt is not None and _nt.property("text") == "STEREOCRAFTER STUDIO 2" and win.title() == "StereoCrafter Studio",
+      f"{_nt.property('text') if _nt else '-'} / {win.title()}")
 check("the top-left name is a button", name is not None and name.isVisible() and bar.property("nameClickable") is True)
 tip = [c for c in name.childItems() if c.metaObject().indexOfProperty("tip") >= 0] if name is not None else []
 check("...its tip says Open the manual", bool(tip) and tip[0].property("tip") == "Open the manual",
       str([t.property("tip") for t in tip]))
-covers = name is not None and name.width() > 100 and name.mapToScene(QPointF(0, 0)).x() < 12
-check("...it covers the icon, the name and the glasses", covers, f"{name.width() if name else 0:.0f} px")
+# no app icon before the name since 2026-12-02, the name further in (user: "a larger diagonal gap like auto
+# mode"): the button starts just before it and runs past the glasses
+_row = [c for c in name.parentItem().childItems() if c is not name and c.objectName() == "" and c.width() > 100]     if name is not None else []
+covers = name is not None and bool(_row) and name.x() <= _row[0].x() - 4     and name.x() + name.width() >= _row[0].x() + _row[0].width() + 2 and name.mapToScene(QPointF(0, 0)).x() < 30
+check("...it covers the name and the glasses", covers, f"{name.width() if name else 0:.0f} px")
 c = name.mapToScene(QPointF(name.width() / 2, name.height() / 2))
 QTest.mouseMove(win, QPoint(int(c.x()), int(c.y()))); pump(0.3)
 QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, QPoint(int(c.x()), int(c.y()))); pump(0.5)

@@ -33,9 +33,10 @@ Item {
         id: toolSwitch
         subTabs: true          // the glow-dot row (StageTabBar.subTabs)
         objectName: "extraSwitch"
-        x: 14
+        x: Math.round((page.width - width) / 2)   // centred (user, 2026-12-03)
         y: 0
-        implicitHeight: 34
+        // the glass key as big as the stage strip's under Liquid Glass (user, 2026-12-05)
+        implicitHeight: Theme.liquid ? 44 : 34
         numbered: false
         model: ["Scene Cut", "Depth Map Editor", "Edge Fill"]
         currentIndex: page.tool

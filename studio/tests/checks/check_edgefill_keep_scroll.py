@@ -79,7 +79,7 @@ pump(0.6)
 mg, shell, ef = objs["Merging"], objs["Shell"], objs["EdgeFill"]
 mg.settings.setProperty("output_folder", OUT); mg.settings.setProperty("mask_folder", MASKS)
 shell.openStage(3, -1); pump(0.6)
-click(shown("mgFillEdges")[0])
+click(shown("footMore")[0]); pump(0.3); click(shown("mgFillEdges")[0])
 page = next(o for o in win.findChildren(QObject) if o.objectName() == "edgeFillPage")
 check("the grid shows the 16 clips", until(lambda: page.property("phase") == "list" and len(shown("fillEdgesTile")) == 16, 60),
       f"{page.property('phase')} {len(shown('fillEdgesTile'))}")

@@ -244,6 +244,10 @@ class SceneCutController(QObject):
 
         def load():
             try:
+                # torch here, on this thread: it no longer loads at Studio's start (2026-12-04), and the engine's
+                # constructor runs in the window's thread -- its first `import torch` there waited out the whole
+                # import (1.8 s frozen on the first Depth Map Editor)
+                import torch  # noqa: F401
                 from . import engine
                 self._sigLoaded.emit(engine)
             except Exception as e:

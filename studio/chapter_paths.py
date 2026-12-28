@@ -34,7 +34,8 @@ INPUT_ROLES = {
     "depthcrafter": ("input",),
     "splatting": ("source", "depth"),
     "inpainting": ("lowres", "hires"),
-    "inpainting_v2": ("hires",),
+    "inpainting_v2": ("lowres",),
+    "m2s": ("grids", "source"),             # the user's own M2S sub tab (personal/m2svid)
     "blend": ("depth",),
     "merging": ("inpainted", "original", "mask"),
 }

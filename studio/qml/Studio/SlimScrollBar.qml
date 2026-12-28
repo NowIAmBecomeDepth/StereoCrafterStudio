@@ -15,8 +15,9 @@ ScrollBar {
 
     contentItem: Rectangle {
         implicitWidth: bar.hovered || bar.pressed ? 8 : 4
-        radius: width / 2
-        color: bar.pressed ? Theme.accent : (bar.hovered ? Theme.fgMuted : Theme.fgFaint)
+        implicitHeight: bar.horizontal ? implicitWidth : 0        // sideways it is as thin (user, 2026-12-28)
+        radius: Math.min(width, height) / 2
+        color: bar.pressed ? Theme.accent : (bar.hovered ? Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null))
         opacity: bar.active || bar.hovered ? 1 : (bar.alwaysShow && bar.size < 1 ? 0.55 : 0)
         Behavior on implicitWidth { NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
         Behavior on color { ColorAnimation { duration: Theme.dur(160) } }

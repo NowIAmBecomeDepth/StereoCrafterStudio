@@ -585,8 +585,8 @@ def _save_output_to_disk(video_data: np.ndarray, save_path: str, out_format: str
         elif out_format == "mp4":
             dc_utils.save_video(video_data, save_path, fps=fps_val, output_format="mp4", crf=crf, preset=preset)
             _logger.debug(f"Successfully saved MP4: {save_path}")
-        elif out_format == "main10_mp4":
-            dc_utils.save_video(video_data, save_path, fps=fps_val, output_format="main10_mp4", crf=crf, preset=preset)
+        elif out_format in ("main10_mp4", "main10_lossless_mp4"):
+            dc_utils.save_video(video_data, save_path, fps=fps_val, output_format=out_format, crf=crf, preset=preset)
             _logger.debug(f"Successfully saved HEVC Main10 MP4: {save_path}")
         else:
             _logger.error(f"Unknown output format for saving: {out_format}")
@@ -775,7 +775,7 @@ if __name__ == "__main__":
     parser.add_argument("--percentile_norm", action="store_true", help="Use percentile clipping for normalization.")
     parser.add_argument("--norm_low_perc", type=float, default=0.1, help="Low percentile.")
     parser.add_argument("--norm_high_perc", type=float, default=99.9, help="High percentile.")
-    output_format_choices = ["mp4", "main10_mp4", "png_sequence", "exr_sequence", "exr"]
+    output_format_choices = ["mp4", "main10_mp4", "main10_lossless_mp4", "png_sequence", "exr_sequence", "exr"]
     parser.add_argument(
         "--output_format", type=str, default="mp4", choices=output_format_choices, help="Output format."
     )

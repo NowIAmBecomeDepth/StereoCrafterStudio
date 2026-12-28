@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manuale di StereoCrafter Studio</title>
+<link rel="stylesheet" href="../manual.css">
+</head>
+<body>
+
+<div class="caption">
+  <img src="../../../assets/StereoCrafter.ico" alt="">
+  <span>StereoCrafter Studio · Manuale</span> <span class="where">Indice</span>
+</div>
+
+<nav class="tabs">
+  <a href="index.html" class="current">Indice</a> <a href="part1.html"><span class="n">1.</span>Per iniziare</a> <a href="part2.html"><span class="n">2.</span>La pipeline</a> <a href="part3.html"><span class="n">3.</span>Editor profondità</a> <a href="part4.html"><span class="n">4.</span>Eseguire i lavori</a> <a href="part5.html"><span class="n">5.</span>Personalizzare</a> <a href="appendices.html">Appendici</a>
+</nav>
+
+<main class="page">
+
+<header class="hero">
+  <div class="kicker">Il manuale</div>
+  <h1>StereoCrafter Studio</h1>
+  <p>Trasforma i video 2D in 3D, un passo alla volta. Se è la prima volta, parti dalla Parte 1; dopo, ogni fase ha un capitolo suo, da leggere quando ci arrivi.</p>
+</header>
+
+<section class="section">
+  <h2>Indice</h2>
+  <div class="toc">
+    <div class="part ready">
+      <h3>1 · Per iniziare</h3>
+      <ol>
+        <li><a href="part1.html#what">Cosa fa Studio</a></li>
+        <li><a href="part1.html#install">Installare e avviare Studio</a></li>
+        <li><a href="part1.html#tour">Un giro della finestra</a></li>
+        <li><a href="part1.html#project">La cartella del progetto</a></li>
+        <li><a href="part1.html#beginner">Modalità principiante</a></li>
+      </ol>
+    </div>
+    <div class="part ready">
+      <h3>2 · La pipeline</h3>
+      <ol start="6">
+        <li><a href="part2.html#scenecut">Taglio scene</a></li>
+        <li><a href="part2.html#depthcrafter">DepthCrafter</a></li>
+        <li><a href="part2.html#splatting">Splatting</a></li>
+        <li><a href="part2.html#inpainting">Inpainting</a></li>
+        <li><a href="part2.html#merging">Unione</a></li>
+      </ol>
+    </div>
+    <div class="part ready">
+      <h3>3 · Editor profondità</h3>
+      <ol start="11">
+        <li><a href="part3.html#when">Quando correggere una mappa di profondità</a></li>
+        <li><a href="part3.html#sam3">Preparare SAM 3</a></li>
+        <li><a href="part3.html#masking">Mascherare gli oggetti</a></li>
+        <li><a href="part3.html#changing">Cambiare la profondità dentro una maschera</a></li>
+        <li><a href="part3.html#rendering">Render e cronologia delle modifiche</a></li>
+      </ol>
+    </div>
+    <div class="part ready">
+      <h3>4 · Eseguire i lavori</h3>
+      <ol start="16">
+        <li><a href="part4.html#queue">La coda dei lavori e l'avanzamento</a></li>
+        <li><a href="part4.html#stopping">Fermarsi in sicurezza</a></li>
+        <li><a href="part4.html#gpu">Memoria della GPU</a></li>
+        <li><a href="part4.html#unattended">Lavorare senza sorveglianza</a></li>
+        <li><a href="part4.html#automode">Modalità Auto: un film intero in un colpo solo</a></li>
+      </ol>
+    </div>
+    <div class="part ready">
+      <h3>5 · Personalizzare</h3>
+      <ol start="21">
+        <li><a href="part5.html#themes">Impostazioni e temi</a></li>
+        <li><a href="part5.html#saving">Salvare e caricare le impostazioni</a></li>
+      </ol>
+    </div>
+    <div class="part ready">
+      <h3>Appendici</h3>
+      <ol type="A">
+        <li><a href="appendices.html#cards">Impostazioni consigliate per scheda grafica</a></li>
+        <li><a href="appendices.html#files">Nomi dei file</a></li>
+        <li><a href="appendices.html#troubleshooting">Risoluzione dei problemi e file di log</a></li>
+        <li><a href="appendices.html#views">Viste dell'anteprima</a></li>
+        <li><a href="appendices.html#glossary">Glossario</a></li>
+        <li><a href="appendices.html#credits">Riconoscimenti</a></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<nav class="foot">
+  <span></span> <a class="next" href="part1.html">Parte 1 · Per iniziare ›</a>
+</nav>
+
+</main>
+<a class="to-top" href="#" aria-label="Torna su" title="Torna su"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+<script>(function () {  // the back-to-top button: shown once the page is scrolled down
+  var b = document.querySelector(".to-top");
+  function f() { b.classList.toggle("show", window.scrollY > 400); }
+  addEventListener("scroll", f, { passive: true }); f();
+  b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+})();</script>
+<script>window.MANUAL_TEXT = {"On this page": "In questa pagina", "Search the manual": "Cerca nel manuale", "Nothing found for": "Nessun risultato per", "Backdrop": "Sfondo", "Dark blue backdrop": "Sfondo blu scuro", "Red backdrop": "Sfondo rosso", "Rainbow backdrop": "Sfondo arcobaleno", "offline copy": "copia offline", "StereoCrafter Studio Manual": "Manuale di StereoCrafter Studio", "StereoCrafter Studio · Manual": "StereoCrafter Studio · Manuale", "Back to top": "Torna su", "Contents": "Indice", "Appendices": "Appendici", "Getting started": "Per iniziare", "The pipeline": "La pipeline", "Depth Map Editor": "Editor profondità", "Running jobs": "Eseguire i lavori", "Customising": "Personalizzare"};</script>
+<script src="../manual.js"></script>
+<script src="../glass.js"></script>
+<script src="search_index.js"></script>
+<script src="../search.js"></script>
+</body>
+</html>

@@ -605,7 +605,7 @@ class DepthCrafterRunnerTest(unittest.TestCase):
                 R.DepthCrafterRunner(base.opts(), TR.RecordingHooks(), threading.Event()).run_batch(specs, 42)
                 base.clip("c.mp4")
                 specs, _ = R.discover_sources(str(base.inp))
-                R.DepthCrafterRunner(base.opts(use_tensorrt_var=True, use_tensorrt_unet_var=True, window_size=120,
+                R.DepthCrafterRunner(base.opts(use_tensorrt_var=True, window_size=60,
                                                cpu_offload="none"),
                                      TR.RecordingHooks(), threading.Event()).run_batch(specs, 42)
         finally:
@@ -615,15 +615,15 @@ class DepthCrafterRunnerTest(unittest.TestCase):
         self.assertEqual((window, sage, offload), (120, True, "none"))
         self.assertIs(kw["kind"], T.DepthCrafterTensorRT)
         self.assertEqual(kw["stage"], "DepthCrafter")
-        self.assertIs(kw["trt_unet"], False, "TensorRT VAE alone: the UNet stays PyTorch (user, 2026-10-29)")
-        self.assertIs(seen[1][1]["trt_unet"], True, "UNet Too on")
+        self.assertTrue(all(k["trt_unet"] is True for _a, k in seen), "the UNet follows the one switch (user, 2026-12-21)")
 
-    def test_unet_box_off_by_default_and_under_the_vae_box(self):
+    def test_one_switch_for_vae_and_unet(self):
         from studio.stages.depthcrafter import settings as S
-        self.assertIs(S.DEFAULTS["use_tensorrt_unet_var"], False)
+        self.assertIs(S.DEFAULTS["use_tensorrt_var"], False)
+        self.assertNotIn("use_tensorrt_unet_var", S.DEFAULTS)
         qml = (REPO / "studio/qml/Studio/DepthCrafterPage.qml").read_text("utf8")
-        self.assertIn('key: "use_tensorrt_unet_var"', qml)
-        self.assertIn("shown: !!page.st.use_tensorrt_var", qml)
+        self.assertIn('key: "use_tensorrt_var"; text: "TensorRT"', qml)
+        self.assertNotIn("use_tensorrt_unet_var", qml)
 
 
 class ResumeSignatureTest(unittest.TestCase):
@@ -646,7 +646,7 @@ class ResumeSignatureTest(unittest.TestCase):
         from studio.stages.inpainting import settings as S
         self.assertIs(S.DEFAULTS["use_tensorrt"], False)
         self.assertIs(S.normalise({})["use_tensorrt"], False)
-        self.assertIn('key: "use_tensorrt"', (REPO / "studio/qml/Studio/InpaintingPage.qml").read_text("utf8"))
+        self.assertIn('key: "use_tensorrt"', (REPO / "studio/qml/Studio/V1Settings.qml").read_text("utf8"))
 
 
 if __name__ == "__main__":

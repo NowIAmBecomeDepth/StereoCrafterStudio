@@ -62,7 +62,7 @@ import sys
 import time
 from typing import Any, List, Optional
 
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QObject, QTimer, Signal, Slot
 
 logger = logging.getLogger("studio.job_stats")
 
@@ -174,14 +174,27 @@ class DcEta:
             self.raw = self.queue.pop(0) if self.queue else 0
             self.later = list(self.queue)
         self.frames, self.steps, self.wins, self.key = 0, 0, [], ""
+        self.engines: List[str] = []    # TensorRT engines this clip will build first (timing.engine()'s names)
+        self.engine_folder: Optional[str] = None
         self.t_clip, self.t_denoise, self.t_tail = now, None, None
         self.window, self.step_n, self.window_t0 = 0, 0, None
         self.samples: List[float] = []
         self.overhead = 0.0
 
-    def plan(self, frames: int, steps: int, window: int, overlap: int, key: str) -> None:
+    def plan(self, frames: int, steps: int, window: int, overlap: int, key: str, engines=()) -> None:
         self.frames, self.steps = max(0, int(frames)), max(1, int(steps))
         self.wins, self.key = dc_windows(frames, window, overlap), str(key)
+        self.engines = [str(e) for e in (engines or ())]
+
+    def builds_left(self) -> float:
+        """Seconds of the clip's TensorRT builds still to come (user, 2026-12-19: Studio mode's time left as Auto
+        Convert's estimate counts them): each missing engine its timing.ENGINE_BUILD_S, less what the one building
+        has had; an engine whose file is there now drops out."""
+        if not self.engines:
+            return 0.0
+        from studio.autoconvert import timing
+        self.engines, left = timing.builds_left(self.engines, self.engine_folder)
+        return left
 
     def window_started(self, index: int, now: float) -> None:
         if self.t_denoise is None:
@@ -230,7 +243,12 @@ class DcEta:
         return self.later_frames() * (head + self.steps * r + tail)
 
     def eta(self, now: float):
-        """(seconds left in the clip or -1 when unknown, partial: the head or tail not known yet)."""
+        """(seconds left in the clip or -1 when unknown, partial: the head or tail not known yet), with the
+        TensorRT builds still to come."""
+        left, partial = self._eta(now)
+        return (left + self.builds_left() if left >= 0 else left), partial
+
+    def _eta(self, now: float):
         if not self.wins or self.frames <= 0:
             return -1.0, False
         head, tail, r = self.known("head"), self.known("tail"), self.rate()
@@ -254,10 +272,12 @@ class DcEta:
         after = sum(self.steps * r * f for f in self.wins[i:]) + self.overhead * (len(self.wins) - i)
         return running + after + tail_s + later_s, partial
 
-    def clip_done(self, now: float) -> dict:
-        """The clip is saved: its head, tail and r, half into what was kept for its size."""
+    def clip_done(self, now: float, learn: bool = True) -> dict:
+        """The clip is saved: its head, tail and r, half into what was kept for its size. `learn` False (a
+        TensorRT engine was built during the clip, user 2026-12-18): nothing kept -- the build's minutes would
+        pass for the size's speed."""
         took = {}
-        if self.frames > 0 and self.key:
+        if learn and self.frames > 0 and self.key:
             if self.t_clip is not None and self.t_denoise is not None:
                 took["head"] = (self.t_denoise - self.t_clip) / self.frames
             if self.t_tail is not None:
@@ -280,6 +300,7 @@ class JobStats(QObject):
     _sigPhase = Signal(str, int, int)
     _sigMerge = Signal(str, float, str)
     _sigTail = Signal(float)
+    _sigEngines = Signal(object)
     _sigDc = Signal(str, object)
     _sigBatch = Signal(str, object)
     _sigBatchClip = Signal(str, str)
@@ -324,6 +345,14 @@ class JobStats(QObject):
         self._sigPhase.connect(self._on_phase)
         self._sigMerge.connect(self._on_merge)
         self._sigTail.connect(self._on_tail)
+        self._sigEngines.connect(self._on_engines)
+        # while the clip waits for an engine nothing else reports: the time left followed on its own, told only when
+        # what it reads changes (a minute, or the build running over; user, 2026-12-22)
+        self._build_timer = QTimer(self)
+        self._build_timer.setInterval(15000)
+        self._build_timer.timeout.connect(self._build_tick)
+        self._engines: List[str] = []       # Inpainting V1: the TensorRT engines its clip waits for
+        self.engine_folder: Optional[str] = None
         self._dc: Optional[DcEta] = None    # DepthCrafter's ETA, while a DepthCrafter job runs
         self._sigDc.connect(self._on_dc)
         self._batch_reset()
@@ -346,6 +375,10 @@ class JobStats(QObject):
     steps = Property(int, lambda self: self._steps, notify=changed)
     frames = Property(int, lambda self: self._frames, notify=changed)
     framesDone = Property(int, lambda self: self._frames_done, notify=changed)
+    #: DepthCrafter's clip in hand, in frames, from its plan (Auto Mode's "120 of 343 frames", 2026-11-19);
+    #: kept apart from `frames`, Inpainting's chunk count the action bar shows for any stage
+    dcFrames = Property(int, lambda self: int(self._dc.frames) if getattr(self, "_dc", None) is not None else 0,
+                        notify=changed)
     rangeFrom = Property(int, lambda self: self._range[0], notify=changed)
     rangeTo = Property(int, lambda self: self._range[1], notify=changed)
     phase = Property(str, lambda self: self._phase, notify=changed)
@@ -360,6 +393,8 @@ class JobStats(QObject):
     etaPartial = Property(bool, lambda self: self._eta_partial, notify=changed)
     #: the whole batch: seconds until its last clip is done, -1 while unknown or with no
     #: clip after this one (partial as etaPartial); and how many clips come after this one
+    #: the clip's engine is still building past the time it was expected to take: `eta` is what follows the build
+    etaLate = Property(bool, lambda self: self._eta_late, notify=changed)
     batchEta = Property(float, lambda self: self._batch_eta, notify=changed)
     batchClips = Property(int, lambda self: len(self._batch), notify=changed)
 
@@ -403,6 +438,7 @@ class JobStats(QObject):
         self._merge_phase, self._merge_pct, self._merge_clip, self._merge_last = "", 0.0, "", None
         self._eta_reset()
         self._eta_tail_per_frame = 0.0
+        self._engines = []
         self._dc = DcEta(self._dc_rates_load()) if stage == "depthcrafter" else None
         self._pushed_steps = False
         self._batch_reset()
@@ -439,6 +475,7 @@ class JobStats(QObject):
     def _eta_reset(self) -> None:
         self._eta = -1.0
         self._eta_partial = False
+        self._eta_late = False
         self._eta_t0 = None         # when the running chunk began (None: not timed)
         self._eta_sum = 0.0         # its steps' s/it, summed,
         self._eta_n = 0             # ...and counted
@@ -493,8 +530,28 @@ class JobStats(QObject):
             self._eta_sum, self._eta_n = 0.0, 0
             self._eta_first = 0.0
 
+    def _waiting_for(self) -> List[str]:
+        """The TensorRT engines the running clip has still to build."""
+        return list(self._dc.engines if self._stage == "depthcrafter" and self._dc is not None else self._engines)
+
+    def _build_tick(self) -> None:
+        def reads():
+            return round(self._eta / 60), round(self._batch_eta / 60), self._eta_late
+        before = reads()
+        self._eta_update()
+        if reads() != before:
+            self.changed.emit()
+
     def _eta_update(self) -> None:
         self._eta_update_clip()
+        waiting = self._waiting_for() if getattr(self, "_live", False) else []
+        if waiting:
+            from studio.autoconvert import timing
+            self._eta_late = timing.build_late(waiting)
+        else:
+            self._eta_late = False
+        if QCoreApplication.instance() is not None and bool(waiting) != self._build_timer.isActive():
+            self._build_timer.start() if waiting else self._build_timer.stop()
         self._batch_update()
 
     def _eta_update_clip(self) -> None:
@@ -520,7 +577,7 @@ class JobStats(QObject):
         timed = self._eta_chunk_s > 0
         per_chunk = self._eta_chunk_s if timed else self._per_chunk * mean
         current = steps_left * mean + (self._eta_overhead if timed and not last else 0.0)
-        self._eta = current + (self._chunks - self._chunk) * per_chunk + tail
+        self._eta = current + (self._chunks - self._chunk) * per_chunk + tail + self._builds_left()
 
     @Slot(str)
     def end(self, stage: str) -> None:
@@ -529,6 +586,7 @@ class JobStats(QObject):
         a Splatting render after DepthCrafter -- moved them)."""
         if stage == self._stage:
             self._live = False
+            self._build_timer.stop()
 
     # ---- the batch's ETA (user, 2026-10-21) --------------------------------------------
     @staticmethod
@@ -643,6 +701,24 @@ class JobStats(QObject):
         latest chunk's frames (-1, -1: none yet)."""
         self._sigFrames.emit(int(total), int(done), int(first), int(last))
 
+    def engines_event(self, names: List[str]) -> None:
+        """Inpainting V1, from its worker: the TensorRT engines (timing.engine()'s names) its clip will build
+        (user, 2026-12-19: Studio mode's time left counts the builds, as Auto Convert's estimate does)."""
+        self._sigEngines.emit(list(names or []))
+
+    @Slot(object)
+    def _on_engines(self, names) -> None:
+        self._engines = [str(n) for n in (names or [])]
+        self._eta_update()
+        self.changed.emit()
+
+    def _builds_left(self) -> float:
+        if not self._engines:
+            return 0.0
+        from studio.autoconvert import timing
+        self._engines, left = timing.builds_left(self._engines, self.engine_folder)
+        return left
+
     def tail_rate(self, seconds_per_frame: float) -> None:
         """Inpainting: what the hi-res blend + encode take per frame (0: not known yet)."""
         self._sigTail.emit(float(seconds_per_frame))
@@ -683,13 +759,16 @@ class JobStats(QObject):
             self._clear_clip()      # not the clip before's full bar until its first window
         elif kind == "plan" and isinstance(data, dict):
             dc.plan(data.get("frames", 0), data.get("steps", 1), data.get("window", 0),
-                    data.get("overlap", 0), data.get("key", ""))
+                    data.get("overlap", 0), data.get("key", ""), data.get("engines") or ())
             self._batch_frames = dc.frames
             self._batch_later = dc.later_frames()
         elif kind == "segments" and isinstance(data, (list, tuple)):
             dc.segments_planned(list(data))
         elif kind == "done":
-            rates = dc.clip_done(now)
+            built = isinstance(data, dict) and bool(data.get("built"))
+            rates = dc.clip_done(now, learn=not built)
+            if built:
+                logger.info("DepthCrafter's ETA: an engine was built during this clip; its times aren't kept.")
             try:
                 from studio import settings_store
                 settings_store.save(self._DC_RATES_OWNER, {name: rates[k] for k, name in self._DC_RATE_KEYS.items()})
@@ -839,9 +918,28 @@ class InpaintingChunks:
     calls (module-level names the generated engine looks up at call time) and
     reports each chunk to JobStats. ``restore()`` puts them back."""
 
+    def _tell_engines(self, a, kw) -> None:
+        """At the clip's first chunk: the TensorRT engines it will build (its frame and tile count give their
+        sizes, as spatial_tiled_process cuts them; a network that failed runs in PyTorch)."""
+        if self._engines_told:
+            return
+        self._engines_told = True
+        if self._trt is None:
+            return
+        cond = kw.get("cond_frames", a[0] if a else None)
+        tiles = int(kw.get("tile_num", a[3] if len(a) > 3 else 1) or 1)
+        h, w = int(cond.shape[2]), int(cond.shape[3])
+        from studio.autoconvert import timing
+        nets = getattr(self._trt, "nets", {}) or {}
+        names = [n for n in timing.v1_engines(w, h, tiles)
+                 if not getattr(nets.get(n.split("_")[1]), "off", False)]
+        self._stats.engines_event(timing.missing_engines(names))
+
     def __init__(self, engine_module, stats: JobStats):
         self._E = engine_module
         self._stats = stats
+        self._trt = None            # the clip's pipeline.tensorrt (None: TensorRT off)
+        self._engines_told = True
         self._index = 0
         self._total = 0
         self._frames = 0            # the clip's frames, as the loop counts them
@@ -872,6 +970,8 @@ class InpaintingChunks:
 
         def process_single_video(eng, *a, **kw):
             try:
+                me._trt = getattr(kw.get("pipeline", a[0] if a else None), "tensorrt", None)
+                me._engines_told = False
                 me._index = 0
                 me._placed = False
                 me._done_frames = me._end = 0
@@ -897,6 +997,10 @@ class InpaintingChunks:
             return orig_single(eng, *a, **kw)
 
         def spatial_tiled_process(*a, **kw):
+            try:
+                me._tell_engines(a, kw)
+            except Exception:
+                logger.debug("Could not tell the clip's engines", exc_info=True)
             try:
                 if not me._placed:
                     # no log line seen: the chunk after the last one
@@ -1157,7 +1261,7 @@ class InpaintingV2Chunks:
             new = length if done == 0 else length - (done - start)
             if new <= 0:
                 break
-            out.append((start, start + length, done))
+            out.append((start, min(start + length, total), done))  # a padded last chunk ends at the clip's end
             done += new
         return out
 
@@ -1203,6 +1307,32 @@ class InpaintingV2Chunks:
             self._saved = None
 
 
+def _engines_to_build(demo: Any, w: int, h: int) -> List[str]:
+    """The TensorRT engines this DepthCrafter run uses (pipe.tensorrt: the VAE's, the UNet's with its own box; a
+    network that failed runs in PyTorch) with no file at w x h yet; [] without TensorRT."""
+    trt = getattr(getattr(demo, "pipe", None), "tensorrt", None)
+    if trt is None:
+        return []
+    try:
+        from studio.autoconvert import timing
+        nets = getattr(trt, "nets", {}) or {}
+        names = [timing.engine(f"dc_{k}", w, h) for k in ("vaeenc", "vaedec", "unet")
+                 if not getattr(nets.get(k), "off", False) and (k != "unet" or getattr(trt, "trt_unet", True))]
+        return timing.missing_engines(names)
+    except Exception:
+        logger.debug("DepthCrafter ETA: couldn't tell which engines are built", exc_info=True)
+        return []
+
+
+def _engine_builds() -> int:
+    """TensorRT builds begun so far in this process (core.common.trt_progress); 0 when it can't be read."""
+    try:
+        from core.common import trt_progress
+        return trt_progress.builds()
+    except Exception:
+        return 0
+
+
 class DepthCrafterTimeline:
     """For one DepthCrafter run: wraps DepthCrafterDemo's per-clip call (a clip
     starts; it is saved) and its inference call (the clip's frames, steps, window,
@@ -1224,10 +1354,11 @@ class DepthCrafterTimeline:
 
         def _internal_infer(demo, *a, **kw):
             stats.dc_event("clip")
+            before = _engine_builds()
             try:
                 return infer(demo, *a, **kw)
             finally:
-                stats.dc_event("done")
+                stats.dc_event("done", {"built": _engine_builds() != before})
 
         def _perform_inference(demo, *a, **kw):
             try:
@@ -1236,9 +1367,13 @@ class DepthCrafterTimeline:
                 window, overlap = int(b["pipe_call_window_size"]), int(b["pipe_call_overlap"])
                 if b.get("segment_job_info"):
                     window, overlap = frames, 0         # _perform_inference runs a segment whole
-                stats.dc_event("plan", {"frames": frames, "steps": int(b["num_denoising_steps"]),
-                                        "window": window, "overlap": overlap,
-                                        "key": f"{int(b['actual_processed_width'])}x{int(b['actual_processed_height'])}"})
+                w, h = int(b["actual_processed_width"]), int(b["actual_processed_height"])
+                plan = {"frames": frames, "steps": int(b["num_denoising_steps"]), "window": window,
+                        "overlap": overlap, "key": f"{w}x{h}"}
+                engines = _engines_to_build(demo, w, h)
+                if engines:
+                    plan["engines"] = engines
+                stats.dc_event("plan", plan)
             except Exception:
                 logger.debug("DepthCrafter ETA: could not read the clip's plan", exc_info=True)
             return perform(demo, *a, **kw)
@@ -1312,6 +1447,18 @@ class VramMonitor(QObject):
         if moved or round(total, 1) != round(self._total, 1):
             self._used, self._total = used, total
             self.changed.emit()
+
+    @Slot(result=float)
+    def freeNow(self) -> float:
+        """Free VRAM now, in GB, read straight from NVML (the readout's coarse steps aside; nothing redrawn) --
+        a tooltip opening during a job asks it once (user, 2026-12-05: glass tooltips while a job runs, only with
+        VRAM to spare). -1 unknown."""
+        if not self._ok:
+            return -1.0
+        mem = _NvMemory()
+        if self._nvml.nvmlDeviceGetMemoryInfo(self._handle, ctypes.byref(mem)) != 0:
+            return -1.0
+        return (mem.total - mem.used) / 2 ** 30
 
     def _set_coarse(self, on: bool) -> None:
         self._coarse = bool(on)

@@ -47,6 +47,7 @@ class FolderCase(unittest.TestCase):
         self.default = self.tmp / "repo_weights"
         self.chosen.mkdir()
         self.default.mkdir()
+        self._bundled, WP.BUNDLED = WP.BUNDLED, self.tmp / "bundled"      # none, unless a test makes it
         self._saved = (WP._root, WP._fallback, WP.DEFAULT, list(WP._listeners), os.environ.pop(WP.ENV, None))
         WP.DEFAULT = self.default
         WP._listeners[:] = []
@@ -54,6 +55,7 @@ class FolderCase(unittest.TestCase):
 
     def tearDown(self):
         WP._root, WP._fallback, WP.DEFAULT, listeners, env = self._saved
+        WP.BUNDLED = self._bundled
         WP._listeners[:] = listeners
         if env is not None:
             os.environ[WP.ENV] = env
@@ -153,6 +155,17 @@ class CatalogTest(FolderCase):
         self.assertEqual(C.status(svd)["tip"], svd.tip)
         self.assertEqual({m.key for m in C.MODELS if m.gated}, {"svd", "sam3", "dinov3"})
         self.assertEqual(set(C.MODELS_BY_KEY), {m.key for m in C.MODELS})
+        # every model under exactly one stage's heading (2026-12-27): one left out of STAGES would vanish from the page
+        self.assertEqual({m.key for m in C._ALL}, set(C.MODELS_BY_KEY))
+        self.assertEqual(len(C.MODELS), len(C._ALL))
+        # ...and each says whether it's needed; Required = the main pipeline's, or Auto Mode's (user)
+        self.assertEqual(set(C.NEED), set(C.MODELS_BY_KEY))
+        self.assertEqual({k for k, t in C.NEED.items() if t.startswith("Required")},
+                         {"svd", "depthcrafter", "stereocrafter", "auto3d", "vda_s",      # Auto Mode's
+                          "inpainting_v2", "distill_lora", "edge_lora"})        # V2's, there too
+        from studio.autoconvert import preflight      # what Auto Mode asks for before a run is never called Optional
+        for key, _why in preflight.needed_models({}):
+            self.assertFalse(C.NEED[key].startswith("Optional"), key)
 
     def test_a_complete_copy_anywhere_counts_else_the_chosen_folder(self):
         part = C.DEPTHCRAFTER
@@ -236,10 +249,12 @@ class CatalogTest(FolderCase):
 
     def test_rows_for_models_not_downloaded_here(self):
         auto = C.status(C.MODELS_BY_KEY["autoshot"])
-        self.assertEqual(auto["state"], "missing")
+        self.assertEqual(auto["state"], "installed", "in the repository (user, 2026-12-27)")
+        self.assertIn("dependency", auto["where"])
         (self.default / "SceneCut").mkdir()
         (self.default / "SceneCut" / "ckpt_0_200_0.pth").write_bytes(b"1")
-        self.assertEqual(C.status(C.MODELS_BY_KEY["autoshot"])["state"], "installed")
+        self.assertEqual(C.status(C.MODELS_BY_KEY["autoshot"])["where"],
+                         str(self.default / "SceneCut" / "ckpt_0_200_0.pth"), "a copy of the user's own comes first")
         tn = C.status(C.MODELS_BY_KEY["transnetv2"])
         self.assertEqual(tn["state"], "installed", "the package's own copy")
         self.assertIn("transnetv2_pytorch", tn["where"])
@@ -261,6 +276,38 @@ class SceneCutDetectorsTest(FolderCase):
         from core.scenecut import detection as D
         self.assertTrue(D.DETECTORS["TransNetV2"].weights_path.endswith(
             os.path.join("transnetv2_pytorch", "transnetv2-pytorch-weights.pth")))
+
+    def test_autoshot_from_the_repository(self):
+        """No models folder needed (user, 2026-12-27): the shipped checkpoint, and the network takes all of it."""
+        from core.scenecut import detection as D
+        path = D.DETECTORS["AutoShot"].weights_path
+        self.assertEqual(path, str(D.AUTOSHOT_BUNDLED))
+        self.assertEqual(hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+                         "3e85290546ce6d32f4a3581ec2cae87aedd2402246a0d46b4d361a330b4b1fa6")
+        model, device = D._autoshot_load_model(path, "cpu")
+        self.assertEqual(str(device), "cpu")
+        self.assertFalse(model.training)
+
+    def test_the_models_that_come_with_studio(self):
+        """SEA-RAFT and AllTracker in the repository (user, 2026-12-27): there with the models folders empty, for
+        Rain and Edge Fill as for the Models window; the user's own copy first; not when only one folder is looked in."""
+        from core.removal import flow_fill, track_fill
+        WP.BUNDLED = self._bundled
+        for key, mod in (("sea_raft", flow_fill), ("alltracker", track_fill)):
+            part = C.PARTS[key]
+            shipped = self._bundled / part.folder / part.files[0][0]
+            self.assertEqual(shipped.stat().st_size, part.files[0][1], key)
+            self.assertTrue((shipped.parent / "LICENSE").is_file(), key)
+            self.assertLess(shipped.stat().st_size, 100 * 2 ** 20, "GitHub refuses a bigger file")
+            self.assertEqual(C.status(C.MODELS_BY_KEY[key])["state"], "installed", key)
+            self.assertEqual(Path(mod.weights_path()), shipped, key)
+            own = self.chosen / part.folder / part.files[0][0]
+            own.parent.mkdir()
+            own.write_bytes(b"1")
+            self.assertEqual(Path(mod.weights_path()), own, key)
+            own.unlink()
+        WP.set_root(self.chosen, fallback=False)
+        self.assertEqual(C.status(C.MODELS_BY_KEY["sea_raft"])["state"], "missing")
 
     def test_the_validators_folder_follows(self):
         from core.scenecut import cut_validator as V

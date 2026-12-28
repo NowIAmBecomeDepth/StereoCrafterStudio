@@ -103,7 +103,17 @@ Popup {
     }
 
     // New Folder: a name box over the list, in the folder shown
-    function beginNew() { createError = ""; search = ""; creatingIn = path }
+    function beginNew() { createError = ""; search = ""; creatingIn = path; newBegun() }
+    signal newBegun()
+    // the keys to the name box once a right-click menu has gone: on Windows a menu is a window of its
+    // own (Qt 6.8+), and handing the keys back as it closes took them from the box (user, 2026-12-09)
+    property bool newFromMenu: false   // New Folder came from a right-click menu: its name box gets the keys when that closes
+    function focusNewName() {
+        if (!newFromMenu) return
+        newFromMenu = false
+        if (creatingIn !== "") refocusNew()
+    }
+    signal refocusNew()
     function finishNew(name) {
         const res = Folders.makeDir(creatingIn, name)
         if (res.error) { createError = res.error; return false }
@@ -163,7 +173,8 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onVisibleChanged: Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
-    Overlay.modal: Rectangle { color: Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3) }
+    // no dimming under the glass: the glass shows the window as drawn and would sit in it like a hole
+    Overlay.modal: Rectangle { color: Theme.liquid && !Theme.calm ? "transparent" : Theme.alpha("#000000", Theme.isDark ? 0.55 : 0.3) }
 
     onAboutToShow: start()
     // Settings > Studio > Pick Folders with Windows Explorer (user, 2026-10-31; off by default):
@@ -184,21 +195,7 @@ Popup {
     }
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(120) } }
 
-    background: Rectangle {
-        PopupGrain { radius: 14 }
-        radius: 14
-        color: Theme.field
-        border.width: 1
-        border.color: Theme.borderStrong
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: "#000000"
-            shadowBlur: 1.0
-            shadowOpacity: Theme.isDark ? 0.6 : 0.2
-            shadowVerticalOffset: 8
-        }
-    }
+    background: GlassPopupBack { shown: picker.visible; glassName: "folderPickerGlass"; shadowOffset: 8 }
 
     // Explorer's keys (only while it's open; a text box keeps the keys it types with)
     Shortcut { enabled: picker.opened; sequences: ["Alt+Left", "Backspace"]; onActivated: picker.goBack() }
@@ -215,9 +212,9 @@ Popup {
     }
 
     // ---- pieces --------------------------------------------------------------------------------
-    component Glyph: Icon { color: Theme.fgMuted; size: 14 }
+    component Glyph: Icon { color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); size: 14 }
     component SmallHeading: Text {
-        color: Theme.fgFaint
+        color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.buttonFont
         font.pixelSize: Theme.smallSize
         font.weight: Font.Bold
@@ -247,16 +244,16 @@ Popup {
         Item {
             x: nr.indent; width: 16; height: parent.height
             visible: nr.expandable
-            Glyph { anchors.centerIn: parent; glyph: nr.expanded ? Theme.icon.down : Theme.icon.right; size: 9; color: Theme.fgFaint }
+            Glyph { anchors.centerIn: parent; glyph: nr.expanded ? Theme.icon.down : Theme.icon.right; size: 9; color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null) }
             TapHandler { onTapped: nr.toggled() }
         }
-        Glyph { id: ng; x: nr.indent + 18; anchors.verticalCenter: parent.verticalCenter; glyph: nr.glyph; size: 13; color: nr.on ? Theme.accentInk : Theme.fgMuted }
+        Glyph { id: ng; x: nr.indent + 18; anchors.verticalCenter: parent.verticalCenter; glyph: nr.glyph; size: 13; color: nr.on ? Theme.accentInk : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
         Text {
             anchors.left: ng.right; anchors.leftMargin: 8; anchors.right: parent.right; anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
-            text: nr.label
+            text: Tr.t(nr.label)
             elide: Text.ElideRight
-            color: nr.on ? Theme.accentInk : Theme.fg
+            color: nr.on ? Theme.accentInk : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
         }
@@ -266,7 +263,7 @@ Popup {
         leftPadding: 8
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
-        color: Theme.fgMuted
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize + 1
     }
@@ -328,8 +325,8 @@ Popup {
                 spacing: 10
 
                 Text {
-                    text: picker.title
-                    color: Theme.fg
+                    text: Tr.t(picker.title)
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.buttonFont
                     font.pixelSize: Theme.headingSize
                     font.weight: Font.Bold
@@ -359,10 +356,14 @@ Popup {
                         function edit() { editing = true; typed.text = picker.path; typed.forceActiveFocus(); typed.selectAll() }
                         Layout.fillWidth: true
                         implicitHeight: 32
-                        radius: 6
-                        color: Theme.surface
+                        // a text box as Studio's under Liquid Glass (user, 2026-12-05: "text boxes should match the
+                        // rest of studio"): frosted field glass, its corners
+                        radius: addressGlass.visible ? Theme.innerRadius : 6
+                        color: addressGlass.visible ? "transparent" : Theme.surface
                         border.width: 1
                         border.color: editing ? Theme.accent : Theme.border
+                        LiquidGlass { id: addressGlass; objectName: "pickerCrumbsGlass"; z: -1; variant: "field"
+                                      useWindow: true; radius: parent.radius; hoverable: false }
                         TapHandler { enabled: !address.editing; onTapped: address.edit() }
                         Item {
                             visible: !address.editing
@@ -390,13 +391,13 @@ Popup {
                                         Text {
                                             id: crumbText
                                             anchors.centerIn: parent
-                                            text: modelData.name
-                                            color: Theme.fg
+                                            text: Tr.t(modelData.name)
+                                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                             font.family: Theme.bodyFont
                                             font.pixelSize: Theme.bodySize
                                         }
                                     }
-                                    Glyph { glyph: Theme.icon.right; size: 9; color: Theme.fgFaint; anchors.verticalCenter: parent.verticalCenter; leftPadding: 2; rightPadding: 2 }
+                                    Glyph { glyph: Theme.icon.right; size: 9; color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null); anchors.verticalCenter: parent.verticalCenter; leftPadding: 2; rightPadding: 2 }
                                 }
                             }
                         }
@@ -407,12 +408,12 @@ Popup {
                             visible: address.editing
                             anchors.fill: parent
                             anchors.margins: 1
-                            color: Theme.fg
+                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont
                             font.pixelSize: Theme.bodySize
                             selectByMouse: true
                             selectionColor: Theme.alpha(Theme.accent, 0.4)
-                            selectedTextColor: Theme.fg
+                            selectedTextColor: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                             background: null
                             leftPadding: 10
                             Keys.onEscapePressed: (e) => { address.editing = false; e.accepted = true }
@@ -434,23 +435,25 @@ Popup {
                         function focusIt() { searchField.forceActiveFocus(); searchField.selectAll() }
                         implicitHeight: 32
                         implicitWidth: 230
-                        radius: 6
-                        color: Theme.surface
+                        radius: searchGlass.visible ? Theme.innerRadius : 6
+                        color: searchGlass.visible ? "transparent" : Theme.surface
                         border.width: 1
                         border.color: searchField.activeFocus ? Theme.accent : Theme.border
+                        LiquidGlass { id: searchGlass; objectName: "pickerSearchGlass"; z: -1; variant: "field"
+                                      useWindow: true; radius: parent.radius; hoverable: false }
                         Glyph { glyph: Theme.icon.search; size: 12; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter }
                         TextField {
                             id: searchField
                             objectName: "pickerSearch"
                             anchors.fill: parent
                             anchors.leftMargin: 26
-                            color: Theme.fg
-                            placeholderText: "Search " + picker.nameOf(picker.path)
-                            placeholderTextColor: Theme.fgFaint
+                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                            placeholderText: Tr.t("Search " + picker.nameOf(picker.path))
+                            placeholderTextColor: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont
                             font.pixelSize: Theme.bodySize
                             selectionColor: Theme.alpha(Theme.accent, 0.4)
-                            selectedTextColor: Theme.fg
+                            selectedTextColor: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                             background: null
                             selectByMouse: true
                             onTextChanged: searchWait.restart()
@@ -469,14 +472,16 @@ Popup {
                         objectName: "pickerNewFolder"
                         text: "New Folder"
                         kind: "outline"
+                        glassFace: true; windowGlass: true      // raised glass (2026-12-05)
                         enabled: picker.creatingIn === "" && picker.path !== ""
                         onClicked: picker.beginNew()
                         HoverTip { tip: "Make a folder in the one shown (Ctrl+Shift+N)." }
                     }
                     Item { width: 6 }
-                    Text { text: "Sort by"; color: Theme.fgMuted; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+                    Text { text: Tr.t("Sort by"); color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
                     Dropdown {
                         objectName: "pickerSort"
+                        windowGlass: true
                         boxWidth: 150
                         model: ["Name", "Date modified", "Type", "Size"]
                         currentIndex: ["name", "modified", "type", "size"].indexOf(picker.sortKey)
@@ -491,6 +496,7 @@ Popup {
                     Item { Layout.fillWidth: true }
                     SegmentedControl {
                         objectName: "pickerView"
+                        windowGlass: true                       // the bending glass grabber (2026-12-05)
                         model: ["Details", "Tiles", "Large icons"]
                         compact: true
                         currentIndex: ["details", "tiles", "icons"].indexOf(Shell.pickerView)
@@ -516,7 +522,11 @@ Popup {
                         Layout.preferredWidth: 230
                         Layout.fillHeight: true
                         radius: 8
-                        color: Theme.alpha(Theme.fg, 0.03)
+                        // a glass slab under Liquid Glass (user, 2026-12-05: "the file list drive list should be
+                        // glass slabs")
+                        color: navGlass.visible ? "transparent" : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.03)
+                        LiquidGlass { id: navGlass; objectName: "pickerNavGlass"; z: -1; variant: "regular"
+                                      useWindow: true; cornerSet: 16; hoverable: false; frostSet: 0.95 }
                         ListModel { id: tree }
                         function build() {
                             tree.clear()
@@ -582,7 +592,7 @@ Popup {
                                 objectName: "pickerShortcuts"
                                 Layout.fillWidth: true
                                 spacing: 1
-                                    SmallHeading { text: "Pinned"; leftPadding: 8; topPadding: 4; bottomPadding: 4 }
+                                    SmallHeading { text: Tr.t("Pinned"); leftPadding: 8; topPadding: 4; bottomPadding: 4 }
                                     NavRow {
                                         objectName: "pickerProjectChip"
                                         visible: Folders.isDir(Shell.projectFolder)
@@ -624,7 +634,7 @@ Popup {
                                         }
                                     }
                                     Rectangle { width: parent.width - 16; x: 8; height: 1; color: Theme.border }
-                                    SmallHeading { text: "This PC"; leftPadding: 8; topPadding: 6; bottomPadding: 4 }
+                                    SmallHeading { text: Tr.t("This PC"); leftPadding: 8; topPadding: 6; bottomPadding: 4 }
                                     // every drive, one click away (user, 2026-11-12): the tree below opens out to
                                     // the folder shown, which pushes the other drives out of sight
                                     Flow {
@@ -645,14 +655,14 @@ Popup {
                                                 height: 24
                                                 radius: 12
                                                 color: on ? Theme.alpha(Theme.accent, 0.22)
-                                                          : driveHover.hovered ? Theme.alpha(Theme.fg, 0.1) : Theme.alpha(Theme.fg, 0.05)
+                                                          : driveHover.hovered ? Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.1) : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.05)
                                                 border.width: 1
                                                 border.color: on ? Theme.alpha(Theme.accent, 0.7) : Theme.border
                                                 Text {
                                                     id: driveText
                                                     anchors.centerIn: parent
-                                                    text: driveChip.modelData.name
-                                                    color: driveChip.on ? Theme.accentInk : Theme.fg
+                                                    text: Tr.t(driveChip.modelData.name)
+                                                    color: driveChip.on ? Theme.accentInk : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                                     font.family: Theme.bodyFont
                                                     font.pixelSize: Theme.bodySize
                                                 }
@@ -698,6 +708,9 @@ Popup {
                         id: body
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        // a glass slab under Liquid Glass, as the drives' (2026-12-05)
+                        LiquidGlass { objectName: "pickerListGlass"; z: -1; variant: "regular"; useWindow: true
+                                      cornerSet: 16; hoverable: false; frostSet: 0.95 }
                         // right-click on the empty part: New Folder
                         TapHandler {
                             objectName: "pickerColumnMenuArea"
@@ -730,9 +743,9 @@ Popup {
                                             objectName: "pickerNewName"
                                             Layout.fillWidth: true
                                             text: "New folder"
-                                            color: Theme.fg
+                                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                             selectionColor: Theme.alpha(Theme.accent, 0.45)
-                                            selectedTextColor: Theme.fg
+                                            selectedTextColor: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                             font.family: Theme.bodyFont
                                             font.pixelSize: Theme.bodySize
                                             selectByMouse: true
@@ -740,6 +753,16 @@ Popup {
                                             padding: 2
                                             function prime() { text = "New folder"; selectAll(); forceActiveFocus() }
                                             onVisibleChanged: if (visible) Qt.callLater(prime)
+                                            Connections {
+                                                target: picker
+                                                function onNewBegun() { if (nameBox.visible) Qt.callLater(nameBox.prime) }
+                                                function onRefocusNew() {
+                                                    const w = nameBox.Window.window
+                                                    if (w) w.requestActivate()
+                                                    nameBox.forceActiveFocus()
+                                                    if (nameBox.text === "New folder") nameBox.selectAll()
+                                                }
+                                            }
                                             onTextEdited: picker.createError = ""
                                             Keys.onReturnPressed: (e) => { picker.finishNew(text); e.accepted = true }
                                             Keys.onEnterPressed: (e) => { picker.finishNew(text); e.accepted = true }
@@ -752,7 +775,7 @@ Popup {
                                 Text {
                                     visible: picker.createError !== ""
                                     Layout.fillWidth: true
-                                    text: picker.createError
+                                    text: Tr.t(picker.createError)
                                     color: Theme.danger
                                     font.family: Theme.bodyFont
                                     font.pixelSize: Theme.smallSize
@@ -789,8 +812,8 @@ Popup {
                                                 Text {
                                                     anchors.left: parent.left; anchors.leftMargin: index === 0 ? 34 : 8
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    text: modelData.key === "modified" && picker.search ? "Folder" : modelData.title
-                                                    color: picker.sortKey === modelData.key ? Theme.fg : Theme.fgMuted
+                                                    text: Tr.t(modelData.key === "modified" && picker.search ? "Folder" : modelData.title)
+                                                    color: picker.sortKey === modelData.key ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                                                     font.family: Theme.bodyFont
                                                     font.pixelSize: Theme.smallSize + 1
                                                     font.weight: picker.sortKey === modelData.key ? Font.DemiBold : Font.Normal
@@ -838,26 +861,26 @@ Popup {
                                                     Glyph {
                                                         id: ig; x: 10; anchors.verticalCenter: parent.verticalCenter; size: 14
                                                         glyph: row.modelData.isDir ? Theme.icon.folder : Theme.icon.video
-                                                        color: row.modelData.isDir ? (row.modelData.clips > 0 ? Theme.accentInk : Theme.fgMuted) : Theme.fgMuted
+                                                        color: row.modelData.isDir ? (row.modelData.clips > 0 ? Theme.accentInk : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                                                     }
                                                     Text {
                                                         anchors.left: ig.right; anchors.leftMargin: 10; anchors.right: parent.right; anchors.rightMargin: 8
                                                         anchors.verticalCenter: parent.verticalCenter
-                                                        text: row.modelData.name
+                                                        text: Tr.t(row.modelData.name)
                                                         elide: Text.ElideMiddle
-                                                        color: Theme.fg
+                                                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                                         font.family: Theme.bodyFont
                                                         font.pixelSize: Theme.bodySize
                                                         font.weight: row.on ? Font.DemiBold : Font.Normal
                                                     }
                                                 }
-                                                Cell { width: (head.width - 12) * 0.2; text: picker.search ? (row.modelData.where || "(here)") : row.modelData.modified }
+                                                Cell { width: (head.width - 12) * 0.2; text: Tr.t(picker.search ? (row.modelData.where || "(here)") : row.modelData.modified) }
                                                 Cell {
                                                     width: (head.width - 12) * 0.17
-                                                    text: row.modelData.isDir ? (row.modelData.clips ? picker.folderLine(row.modelData) : "File folder") : row.modelData.type
-                                                    color: row.modelData.isDir && row.modelData.clips ? Theme.accentInk : Theme.fgMuted
+                                                    text: Tr.t(row.modelData.isDir ? (row.modelData.clips ? picker.folderLine(row.modelData) : "File folder") : row.modelData.type)
+                                                    color: row.modelData.isDir && row.modelData.clips ? Theme.accentInk : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                                                 }
-                                                Cell { width: (head.width - 12) * 0.17; text: row.modelData.sizeText; horizontalAlignment: Text.AlignRight; rightPadding: 14 }
+                                                Cell { width: (head.width - 12) * 0.17; text: Tr.t(row.modelData.sizeText); horizontalAlignment: Text.AlignRight; rightPadding: 14 }
                                             }
                                         }
                                     }
@@ -902,23 +925,23 @@ Popup {
                                                 width: 60; height: 56
                                                 anchors.horizontalCenter: parent.horizontalCenter
                                                 Glyph { anchors.centerIn: parent; size: 46; glyph: cell.modelData.isDir ? Theme.icon.folder : Theme.icon.video
-                                                        color: cell.modelData.isDir ? Theme.accentInk : Theme.fgMuted }
+                                                        color: cell.modelData.isDir ? Theme.accentInk : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
                                                 Rectangle {
                                                     visible: cell.modelData.isDir && cell.modelData.clips > 0
                                                     anchors.right: parent.right; anchors.bottom: parent.bottom
                                                     width: badge.implicitWidth + 10; height: 18; radius: 9
                                                     color: Theme.accent
-                                                    Text { id: badge; anchors.centerIn: parent; text: cell.modelData.clips; color: Theme.bg; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize; font.weight: Font.Bold }
+                                                    Text { id: badge; anchors.centerIn: parent; text: Tr.t(cell.modelData.clips); color: Theme.bg; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize; font.weight: Font.Bold }
                                                 }
                                             }
                                             Text {
                                                 width: grid.cellWidth - 16
                                                 horizontalAlignment: Text.AlignHCenter
-                                                text: cell.modelData.name
+                                                text: Tr.t(cell.modelData.name)
                                                 wrapMode: Text.WrapAnywhere
                                                 maximumLineCount: 2
                                                 elide: Text.ElideRight
-                                                color: Theme.fg
+                                                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                                                 font.family: Theme.bodyFont
                                                 font.pixelSize: Theme.smallSize + 1
                                             }
@@ -929,14 +952,14 @@ Popup {
                                             x: 12
                                             spacing: 12
                                             Glyph { anchors.verticalCenter: parent.verticalCenter; size: 30; glyph: cell.modelData.isDir ? Theme.icon.folder : Theme.icon.video
-                                                    color: cell.modelData.isDir ? Theme.accentInk : Theme.fgMuted }
+                                                    color: cell.modelData.isDir ? Theme.accentInk : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
                                             Column {
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                Text { width: grid.cellWidth - 70; text: cell.modelData.name; elide: Text.ElideMiddle; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+                                                Text { width: grid.cellWidth - 70; text: Tr.t(cell.modelData.name); elide: Text.ElideMiddle; color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
                                                 Text {
                                                     width: grid.cellWidth - 70; elide: Text.ElideRight
-                                                    text: cell.modelData.isDir ? picker.folderLine(cell.modelData) : cell.modelData.type + "  ·  " + cell.modelData.sizeText
-                                                    color: Theme.fgMuted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize + 1
+                                                    text: Tr.t(cell.modelData.isDir ? picker.folderLine(cell.modelData) : cell.modelData.type + "  ·  " + cell.modelData.sizeText)
+                                                    color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize + 1
                                                 }
                                             }
                                         }
@@ -945,9 +968,9 @@ Popup {
                                 Text {
                                     anchors.centerIn: parent
                                     visible: picker.items.length === 0
-                                    text: picker.search ? "Nothing here matches “" + picker.search + "”."
-                                                        : (picker.allowFiles ? "No folders or clips in this folder." : "No folders in this folder.")
-                                    color: Theme.fgFaint
+                                    text: Tr.t(picker.search ? "Nothing here matches “" + picker.search + "”."
+                                                        : (picker.allowFiles ? "No folders or clips in this folder." : "No folders in this folder."))
+                                    color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                                     font.family: Theme.bodyFont
                                     font.pixelSize: Theme.bodySize
                                 }
@@ -963,7 +986,9 @@ Popup {
                         Layout.preferredWidth: 250
                         Layout.fillHeight: true
                         radius: 8
-                        color: Theme.alpha(Theme.fg, 0.03)
+                        color: paneGlass.visible ? "transparent" : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.03)
+                        LiquidGlass { id: paneGlass; objectName: "pickerPreviewGlass"; z: -1; variant: "regular"
+                                      useWindow: true; cornerSet: 16; hoverable: false; frostSet: 0.95 }
                         readonly property string what: picker.sel || picker.path
                         readonly property var d: (picker.rev, picker.opened && visible ? Folders.details(what) : ({}))
                         Column {
@@ -972,12 +997,12 @@ Popup {
                             spacing: 10
                             Rectangle {
                                 width: parent.width; height: width * 9 / 16; radius: 8
-                                color: Theme.alpha(Theme.fg, 0.05)
+                                color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.05)
                                 border.width: 1; border.color: Theme.border
                                 clip: true
                                 Glyph { anchors.centerIn: parent; size: 44; visible: thumb.status !== Image.Ready
                                         glyph: pane.d.dir === false ? Theme.icon.video : Theme.icon.folder
-                                        color: pane.d.dir === false ? Theme.fgMuted : Theme.accentInk }
+                                        color: pane.d.dir === false ? Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) : Theme.accentInk }
                                 // a clip's first frame (Studio's own thumbnails, as the job lists show)
                                 Image {
                                     id: thumb
@@ -989,9 +1014,9 @@ Popup {
                                     source: pane.d.dir === false ? "image://clipthumb/" + encodeURIComponent(pane.what) : ""
                                 }
                             }
-                            Text { width: parent.width; text: pane.d.name || ""; wrapMode: Text.WrapAnywhere; maximumLineCount: 3; elide: Text.ElideRight
-                                   color: Theme.fg; font.family: Theme.buttonFont; font.pixelSize: Theme.headingSize; font.weight: Font.DemiBold }
-                            Text { width: parent.width; text: pane.d.kind || ""; color: Theme.fgMuted; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+                            Text { width: parent.width; text: Tr.t(pane.d.name || ""); wrapMode: Text.WrapAnywhere; maximumLineCount: 3; elide: Text.ElideRight
+                                   color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.buttonFont; font.pixelSize: Theme.headingSize; font.weight: Font.DemiBold }
+                            Text { width: parent.width; text: Tr.t(pane.d.kind || ""); color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
                             Rectangle { width: parent.width; height: 1; color: Theme.border; visible: !!pane.d.name }
                             Repeater {
                                 model: {
@@ -1012,8 +1037,8 @@ Popup {
                                 Column {
                                     required property var modelData
                                     width: parent.width
-                                    Text { text: modelData[0]; color: Theme.fgFaint; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize }
-                                    Text { width: parent.width; text: modelData[1]; wrapMode: Text.WrapAnywhere; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+                                    Text { text: Tr.t(modelData[0]); color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize }
+                                    Text { width: parent.width; text: Tr.t(modelData[1]); wrapMode: Text.WrapAnywhere; color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
                                 }
                             }
                         }
@@ -1021,11 +1046,11 @@ Popup {
                 }
 
                 Text {
-                    text: (picker.allowFiles
+                    text: Tr.t((picker.allowFiles
                           ? "Double-click a folder to go in, a clip to pick it. Select picks what is highlighted, or the folder you're in."
                           : "Double-click a folder to go in. Select Folder picks the one highlighted, or the folder you're in.")
-                          + " Right-click for New Folder, or to move a folder or clip to the Recycle Bin. Drop a folder or clip here to go to it."
-                    color: Theme.fgFaint
+                          + " Right-click for New Folder, or to move a folder or clip to the Recycle Bin. Drop a folder or clip here to go to it.")
+                    color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize
                     wrapMode: Text.WordWrap
@@ -1038,9 +1063,9 @@ Popup {
                     spacing: 10
                     Text {
                         objectName: "pickerStatus"
-                        text: picker.items.length + (picker.items.length === 1 ? " item" : " items")
-                              + (picker.search ? " found" : "")
-                        color: Theme.fgFaint
+                        text: Tr.t(picker.items.length + (picker.items.length === 1 ? " item" : " items")
+                              + (picker.search ? " found" : ""))
+                        color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.smallSize + 1
                     }
@@ -1048,8 +1073,8 @@ Popup {
                     Icon { glyph: picker.choice !== "" && Folders.isFile(picker.choice) ? Theme.icon.video : Theme.icon.folder; size: 13; color: Theme.accentInk }
                     Text {
                         objectName: "pickerChosen"
-                        text: picker.choice || "Pick a folder"
-                        color: picker.choice ? Theme.fg : Theme.fgFaint
+                        text: Tr.t(picker.choice || "Pick a folder")
+                        color: picker.choice ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.bodySize
                         elide: Text.ElideMiddle
@@ -1061,6 +1086,7 @@ Popup {
                         objectName: "pickerWindows"
                         text: "Windows Explorer…"
                         kind: "outline"
+                        glassFace: true; windowGlass: true      // raised glass (2026-12-05)
                         // a field that takes a clip too: which one Windows' dialog picks
                         onClicked: picker.allowFiles ? winMenu.popup(winBtn, 0, -winMenu.implicitHeight - 4) : winFolderDlg.open()
                         HoverTip { tip: "Pick with Windows' own dialog instead, if this picker won't do." }
@@ -1070,6 +1096,7 @@ Popup {
                         objectName: "pickerSelect"
                         text: picker.choice !== "" && Folders.isFile(picker.choice) ? "Select Clip" : "Select Folder"
                         kind: "filled"
+                        windowGlass: true                       // the accent glass (2026-12-05)
                         enabled: picker.choice !== ""
                         onClicked: picker.pick(picker.choice)
                     }
@@ -1083,20 +1110,22 @@ Popup {
         id: newMenu
         parent: picker.contentItem   // where it opens (it lives outside the window, see body)
         objectName: "pickerNewMenu"
-        MenuItem { text: "New Folder"; onTriggered: picker.beginNew() }
+        onClosed: Qt.callLater(picker.focusNewName)
+        MenuItem { text: "New Folder"; onTriggered: { picker.newFromMenu = true; picker.beginNew() } }
     }
     // a folder's or clip's own menu
     StudioMenu {
         id: itemMenu
         parent: picker.contentItem   // where it opens (it lives outside the window, see body)
         objectName: "pickerItemMenu"
+        onClosed: Qt.callLater(picker.focusNewName)
         property string target: ""
         property bool isDir: false
         property int dirs: 0
         property int clips: 0
         MenuItem { text: itemMenu.isDir ? "Open" : "Select"; onTriggered: itemMenu.isDir ? picker.go(itemMenu.target) : picker.pick(itemMenu.target)
                    enabled: itemMenu.isDir || picker.allowFiles }
-        MenuItem { text: "New Folder"; onTriggered: picker.beginNew() }
+        MenuItem { text: "New Folder"; onTriggered: { picker.newFromMenu = true; picker.beginNew() } }
         MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: Theme.border } }
         MenuItem {
             objectName: "pickerRecycle"
@@ -1131,7 +1160,7 @@ Popup {
         // the app's window, said outright: with this picker unshown (Pick Folders with Windows
         // Explorer) the dialog found none of its own and never opened (2026-10-31)
         parentWindow: picker.parent ? picker.parent.Window.window : null
-        title: picker.title
+        title: Tr.t(picker.title)
         currentFolder: Folders.toUrl(picker.folderNow)
         onAccepted: picker.pick(Folders.toPath(selectedFolder))
     }
@@ -1139,7 +1168,7 @@ Popup {
         id: winFileDlg
         objectName: "pickerWindowsFile"
         parentWindow: picker.parent ? picker.parent.Window.window : null
-        title: picker.title
+        title: Tr.t(picker.title)
         currentFolder: Folders.toUrl(picker.folderNow)
         nameFilters: ["Clips (" + (picker.fileTypes.length ? picker.fileTypes : Folders.videoTypes())
                                   .map(t => "*." + t).join(" ") + ")", "All files (*)"]

@@ -140,8 +140,8 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: zone.modelData.label
-                            color: Theme.fg; font.family: Theme.buttonFont; font.pixelSize: Theme.bodySize + 1
+                            text: Tr.t(zone.modelData.label)
+                            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.buttonFont; font.pixelSize: Theme.bodySize + 1
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
@@ -149,8 +149,8 @@ Item {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             visible: parent.parent.height >= 44
-                            text: zone.flash ? "Set" : !zone.good ? dz.why(zone.modelData) : dz.hint(zone.modelData)
-                            color: zone.flash ? Theme.success : !zone.good ? Theme.danger : Theme.fgMuted
+                            text: Tr.t(zone.flash ? "Set" : !zone.good ? dz.why(zone.modelData) : dz.hint(zone.modelData))
+                            color: zone.flash ? Theme.success : !zone.good ? Theme.danger : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize + 1
                             elide: Text.ElideRight
                         }

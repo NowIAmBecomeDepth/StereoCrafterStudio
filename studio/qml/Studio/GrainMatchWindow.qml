@@ -27,7 +27,7 @@ Window {
     readonly property int total: Math.max(1, s.frames || 1)
     readonly property var titles: s.titles || ["", "", ""]
 
-    title: s.title || "Grain Match Preview"
+    title: Tr.t(s.title || "Grain Match Preview")
     // v1: open wide (the crop row needs it), height fitted to the controls,
     // never past the screen.
     // this window's screen, not the whole desktop (two screens side by side or
@@ -125,30 +125,37 @@ Window {
         onTriggered: win.pv.grainOp("seek", [Math.round(scrub.value)])
     }
 
+    // Liquid Glass (user, 2026-12-04): the window's own backdrop, which the glass in it bends
+    // (not while dimmed: the dark room for judging grain stays black)
+    property Item glassBackdrop: Theme.liquid && !win.dim ? ownBackdrop : null
+    GlassBackdrop { id: ownBackdrop; visible: Theme.liquid && !win.dim }
     PromptDialog { id: msgDlg }
 
     component Caption: Text {
-        color: win.dim ? "#8a8a8a" : Theme.fg
+        color: win.dim ? "#8a8a8a" : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         Layout.alignment: Qt.AlignVCenter
     }
-    component Muted: Caption { color: win.dim ? "#5f5f5f" : Theme.fgMuted; wrapMode: Text.Wrap }
+    component Muted: Caption { color: win.dim ? "#5f5f5f" : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); wrapMode: Text.Wrap }
     // Held: every change renders at once, newest wins (preview.py) -- live.
     component GSlider: SliderRow {
         store: win.st; labelWidth: 110; valueWidth: 60
         onPressedChanged: win.pv.setDragging(pressed)
     }
     component Stepper: AccentButton { kind: "outline"; implicitWidth: 28 }
+    // on the bare backdrop: the ink each one's own spot asks for (Theme.inkOn; user, 2026-12-28)
+    component InkFlow: Flow { id: inkFlow; readonly property string localInk: Theme.inkOn(inkFlow, win.glassBackdrop) }
+    component SpotCaption: Caption { id: spot; readonly property string localInk: Theme.inkOn(spot, win.glassBackdrop); color: win.dim ? "#8a8a8a" : Theme.fgIn(spot) }
     component CropPane: ColumnLayout {
         id: pane
         property string name
         property string heading
         spacing: 2
-        Caption { text: pane.heading; elide: Text.ElideRight; Layout.maximumWidth: 290 }
+        SpotCaption { text: Tr.t(pane.heading); elide: Text.ElideRight; Layout.maximumWidth: 290 }
         Rectangle {
             implicitWidth: 284; implicitHeight: 284
-            color: win.dim ? "#000000" : Theme.alpha(Theme.fg, 0.04)
+            color: win.dim ? "#000000" : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.04)
             Image {
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectFit
@@ -172,10 +179,10 @@ Window {
             Layout.preferredWidth: 400
             spacing: 6
             // Wraps rather than widening the column (v1's minimum is 1100 wide).
-            Flow {
+            InkFlow {
                 Layout.fillWidth: true
                 spacing: 8
-                Caption { text: "Crop zoom:"; height: 30; verticalAlignment: Text.AlignVCenter }
+                Caption { text: Tr.t("Crop zoom:"); height: 30; verticalAlignment: Text.AlignVCenter }
                 SegmentedControl {
                     objectName: "grainZoom"
                     compact: true
@@ -183,7 +190,7 @@ Window {
                     currentIndex: Math.max(0, model.indexOf(win.s.cropZoom || "1.5x"))
                     onActivated: (i) => win.pv.grainOp("set_zoom", [model[i]])
                 }
-                Caption { text: "Eye:"; visible: !!win.s.dualEye; height: 30; verticalAlignment: Text.AlignVCenter }
+                Caption { text: Tr.t("Eye:"); visible: !!win.s.dualEye; height: 30; verticalAlignment: Text.AlignVCenter }
                 SegmentedControl {
                     visible: !!win.s.dualEye
                     compact: true
@@ -196,7 +203,7 @@ Window {
                     onToggled: win.dim = checked
                 }
                 Muted {
-                    text: "Resize the window to scale the preview • click image to place the crop • right-click for auto"
+                    text: Tr.t("Resize the window to scale the preview • click image to place the crop • right-click for auto")
                     width: Math.min(implicitWidth, parent.width); height: 30; verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.NoWrap; elide: Text.ElideRight
                 }
@@ -237,13 +244,13 @@ Window {
                     }
                 }
             }
-            Flow {
+            InkFlow {
                 Layout.fillWidth: true
                 spacing: 8
                 AccentButton { objectName: "grainSave"; text: "Save Grain to Sidecar"; onClicked: win.pv.grainOp("save_sidecar", []) }
                 AccentButton { text: "Close"; kind: "outline"; onClicked: win.close() }
                 Muted {
-                    text: "Grain settings persist globally; Save writes a per-clip override."
+                    text: Tr.t("Grain settings persist globally; Save writes a per-clip override.")
                     width: Math.min(implicitWidth, parent.width); height: 34; verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.NoWrap; elide: Text.ElideRight
                 }
@@ -265,8 +272,8 @@ Window {
                 CropPane { name: "before"; heading: win.titles[1] }
                 CropPane { name: "after"; heading: win.titles[2] }
             }
-            Caption { objectName: "grainSigma"; text: win.s.sigmaText || ""; font.bold: true; Layout.topMargin: 4; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.preferredWidth: 860 }
-            Caption { text: "Match fill σ to master σ, then confirm by eye on the crop." }
+            SpotCaption { objectName: "grainSigma"; text: Tr.t(win.s.sigmaText || ""); font.bold: true; Layout.topMargin: 4; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.preferredWidth: 860 }
+            SpotCaption { text: Tr.t("Match fill σ to master σ, then confirm by eye on the crop.") }
 
             Section {
                 title: "Grain Controls"
@@ -276,7 +283,7 @@ Window {
                     Layout.fillWidth: true
                     CheckField { store: win.st; key: "grain_enable"; text: "Enable grain on render" }
                     Item { Layout.fillWidth: true }
-                    Muted { text: win.st.grain_enable ? "grain WILL be applied on render" : "preview only — enable to apply on render"; wrapMode: Text.NoWrap }
+                    Muted { text: Tr.t(win.st.grain_enable ? "grain WILL be applied on render" : "preview only — enable to apply on render"); wrapMode: Text.NoWrap }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -298,7 +305,7 @@ Window {
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.topMargin: 6
-                    Caption { text: "Fill Color Correction"; font.bold: true }
+                    Caption { text: Tr.t("Fill Color Correction"); font.bold: true }
                     Item { Layout.fillWidth: true }
                     AccentButton {
                         text: "Reset to Default"; kind: "outline"
@@ -325,7 +332,7 @@ Window {
                 RowLayout {
                     Layout.topMargin: 6
                     spacing: 6
-                    Caption { text: "Seed (-1 = random):" }
+                    Caption { text: Tr.t("Seed (-1 = random):") }
                     TextBox {
                         store: win.st; key: "grain_seed"; boxWidth: 64
                         HoverTip { tip: "Fixed seed reproduces the exact grain pattern between runs.\n-1 draws fresh grain each run." }
@@ -343,8 +350,8 @@ Window {
                                         + "reading stays honest and Amount follows." }
                     }
                 }
-                Muted { objectName: "grainAutoStatus"; text: win.s.automatchStatus || ""; visible: text.length > 0; Layout.maximumWidth: 420 }
-                Muted { text: win.s.fillStatus || ""; visible: text.length > 0; Layout.maximumWidth: 420 }
+                Muted { objectName: "grainAutoStatus"; text: Tr.t(win.s.automatchStatus || ""); visible: text.length > 0; Layout.maximumWidth: 420 }
+                Muted { text: Tr.t(win.s.fillStatus || ""); visible: text.length > 0; Layout.maximumWidth: 420 }
             }
 
             Section {
@@ -355,7 +362,7 @@ Window {
                     spacing: 4
                     Muted {
                         visible: !!win.s.scanning || (win.s.suggestions || []).length === 0
-                        text: win.s.scanning ? "Scanning the clip…" : "No frames with fill found."
+                        text: Tr.t(win.s.scanning ? "Scanning the clip…" : "No frames with fill found.")
                         wrapMode: Text.NoWrap
                     }
                     Repeater {
@@ -388,7 +395,7 @@ Window {
                     width: 8; height: 18; radius: 3; color: Theme.knob; border.width: 2; border.color: Theme.accent
                 }
             }
-            Caption { text: "Frame " + (scrub.pressed ? Math.round(scrub.value) : win.frameNo) + " / " + (win.total - 1); font.features: { "tnum": 1 } }
+            SpotCaption { text: Tr.t("Frame " + (scrub.pressed ? Math.round(scrub.value) : win.frameNo) + " / " + (win.total - 1)); font.features: { "tnum": 1 } }
         }
     }
 }

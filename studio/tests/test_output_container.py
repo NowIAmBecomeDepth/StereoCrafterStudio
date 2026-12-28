@@ -55,8 +55,10 @@ class ContainerTest(unittest.TestCase):
 
 class NoDnxhrByDefaultTest(unittest.TestCase):
     def test_the_presets_leave_dnxhr_off(self):
-        from core.ui.encoding_settings import ENCODING_PRESETS
-        for name, preset in ENCODING_PRESETS.items():
+        # the presets as shipped: the user's own encoding_presets_custom.json is theirs to set (it turned the
+        # 8-bit preset's DNxHR on here, and the test read it -- 2026-12-04)
+        from core.ui.encoding_settings import BUILTIN_PRESETS
+        for name, preset in BUILTIN_PRESETS.items():
             self.assertIs(preset.get("dnxhr_fullres_split"), False, name)
 
     def test_no_stage_defaults_to_dnxhr(self):

@@ -47,7 +47,7 @@ Window {
     // flattened selections (Flatten Layers): saved, shown, no longer edited
     readonly property var flat: s.flat || []
 
-    title: s.title || "Subtitle Mask"
+    title: Tr.t(s.title || "Subtitle Mask")
     width: 1180
     height: 820
     minimumWidth: 860
@@ -155,6 +155,9 @@ Window {
         }
     }
 
+    // Liquid Glass (user, 2026-12-04): the window's own backdrop, which the glass in it bends
+    property Item glassBackdrop: Theme.liquid ? ownBackdrop : null
+    GlassBackdrop { id: ownBackdrop }
     PromptDialog { id: alertDlg }
 
     // v1's <Left>/<Right>/<Shift-...> bindings; not while typing, and only
@@ -171,8 +174,10 @@ Window {
     Shortcut { enabled: win.keysLive && !win.rendering; sequence: "I"; onActivated: win.pv.editorOp("submask", "mark_in", []) }
     Shortcut { enabled: win.keysLive && !win.rendering; sequence: "O"; onActivated: win.pv.editorOp("submask", "mark_out", []) }
 
+    // a row on the bare backdrop: its text in the ink its own spot asks for (Theme.inkOn)
+    component InkRow: RowLayout { id: inkRow; readonly property string localInk: Theme.inkOn(inkRow, win.glassBackdrop) }
     component Note: Text {
-        color: Theme.fg
+        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         Layout.alignment: Qt.AlignVCenter
@@ -190,6 +195,7 @@ Window {
             clip: true
             Image {
                 id: pic
+                objectName: "submaskPicture"
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectFit
                 smooth: true
@@ -240,11 +246,11 @@ Window {
         }
 
         // nav: v1's frame label and scrubber
-        RowLayout {
+        InkRow {
             Layout.fillWidth: true
             spacing: 6
             Note {
-                text: "Frame: " + (win.s.frame !== undefined ? win.s.frame : "-") + " / " + Math.max(0, win.frames - 1)
+                text: Tr.t("Frame: " + (win.s.frame !== undefined ? win.s.frame : "-") + " / " + Math.max(0, win.frames - 1))
                 Layout.preferredWidth: 130
                 font.features: { "tnum": 1 }
             }
@@ -288,7 +294,7 @@ Window {
                         Text {
                             id: bubble
                             anchors.centerIn: parent
-                            text: Math.round(scrub.value)
+                            text: Tr.t(Math.round(scrub.value))
                             color: Theme.accentFg
                             font.family: Theme.bodyFont
                             font.pixelSize: Theme.smallSize + 1
@@ -311,7 +317,7 @@ Window {
                             required property int index
                             x: parent.width * index / Math.max(1, win.frames - 1) - 0.5
                             width: 1; height: 3
-                            color: Theme.alpha(Theme.fg, 0.3)
+                            color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.3)
                         }
                     }
                 }
@@ -334,7 +340,7 @@ Window {
                             width: Math.max(3, parent.width * (modelData.to - modelData.from) / span + 2)
                             height: 4
                             radius: 1
-                            color: Theme.alpha(Theme.fg, 0.18)
+                            color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.18)
                         }
                     }
                     Repeater {
@@ -345,7 +351,7 @@ Window {
                             required property int index
                             readonly property real span: Math.max(1, win.frames - 1)
                             readonly property real len: Math.max(1, modelData.to - modelData.from)
-                            readonly property color full: index === win.current ? Theme.accent : Theme.alpha(Theme.fg, 0.4)
+                            readonly property color full: index === win.current ? Theme.accent : Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.4)
                             x: parent.width * modelData.from / span - 1
                             width: Math.max(3, parent.width * (modelData.to - modelData.from) / span + 2)
                             height: 4
@@ -371,10 +377,10 @@ Window {
         }
 
         // the selections: one chip each (its frames), + Add, Remove
-        RowLayout {
+        InkRow {
             Layout.fillWidth: true
             spacing: 6
-            Note { text: "Selections:" }
+            Note { text: Tr.t("Selections:") }
             Flow {
                 Layout.fillWidth: true
                 spacing: 6
@@ -438,12 +444,12 @@ Window {
         // loses the detection, so hold the mask of a frame where it is caught
         // well, at full strength, for the whole selection (fades were removed:
         // a fading mask let the warped depth back onto the letters)
-        RowLayout {
+        InkRow {
             Layout.fillWidth: true
             enabled: win.hasSel && !win.rendering   // not while Save renders (bug sweep 2026-10-09)
             spacing: 6
             readonly property int hold: win.s.hold !== undefined ? win.s.hold : -1
-            Note { text: "Freeze:" }
+            Note { text: Tr.t("Freeze:") }
             AccentButton {
                 objectName: "submaskFreeze"
                 text: parent.hold >= 0 ? "Frozen on " + parent.hold + "  ✕" : "Freeze Here"
@@ -456,7 +462,7 @@ Window {
         }
 
         // row 1: Core, Mask, Invert, Hard/Soft, colour
-        RowLayout {
+        InkRow {
             Layout.fillWidth: true
             enabled: win.hasSel && !win.rendering   // not while Save renders (bug sweep 2026-10-09)
             spacing: 8
@@ -471,7 +477,7 @@ Window {
         }
 
         // row 2: Refine + Edge, R, Zoom Rect / Fit / Clear
-        RowLayout {
+        InkRow {
             Layout.fillWidth: true
             enabled: win.hasSel && !win.rendering   // not while Save renders (bug sweep 2026-10-09)
             spacing: 8
@@ -481,7 +487,7 @@ Window {
                 from: 0; to: 255; step: 1; decimals: 0; defaultValue: 165
                 enabled: local.refine
             }
-            Note { text: "R" }
+            Note { text: Tr.t("R") }
             AccentButton { text: "−"; kind: "outline"; implicitWidth: 28; onClicked: local.r = Math.max(0, win.rValue() - 1) }
             TextBox {
                 id: rBox
@@ -501,14 +507,14 @@ Window {
         }
 
         // row 3: From / To, the render's progress, Save / Cancel
-        RowLayout {
+        InkRow {
             Layout.fillWidth: true
             Layout.bottomMargin: 4
             spacing: 6
             Note {
-                text: win.hasSel ? "Selection " + (win.current + 1) + "   From:"
+                text: Tr.t(win.hasSel ? "Selection " + (win.current + 1) + "   From:"
                       : win.flat.length ? "No selections: " + win.flat.length + " flattened, in the mask. + Add for more."
-                      : "No selections: Save removes the mask."
+                      : "No selections: Save removes the mask.")
             }
             TextBox {
                 id: fromBox; objectName: "submaskFrom"; boxWidth: 60; text: "0"
@@ -516,7 +522,7 @@ Window {
                 enabled: !win.rendering
                 onEditingFinished: win.pv.editorOp("submask", "set_range", [fromBox.text, toBox.text])
             }
-            Note { text: "To:"; visible: win.hasSel }
+            Note { text: Tr.t("To:"); visible: win.hasSel }
             TextBox {
                 id: toBox; objectName: "submaskTo"; boxWidth: 60; text: "0"
                 visible: win.hasSel
@@ -553,7 +559,7 @@ Window {
                     color: Theme.accent
                 }
             }
-            Note { objectName: "submaskStatus"; text: win.statusText; Layout.preferredWidth: 230; elide: Text.ElideRight }
+            Note { objectName: "submaskStatus"; text: Tr.t(win.statusText); Layout.preferredWidth: 230; elide: Text.ElideRight }
             AccentButton {
                 objectName: "submaskSave"
                 text: win.hasSel || win.flat.length ? "Save" : "Remove Mask"

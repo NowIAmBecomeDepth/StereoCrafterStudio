@@ -79,7 +79,7 @@ for i, name in enumerate(names):
                     continue            # a filled button's glow (MultiEffect's padded proxy), not content
                 if n.startswith("ChapterPicker") and c.property("currentText") == ch:
                     pickers += 1
-                if n.startswith("AccentButton") and str(c.property("text")).startswith("Import from"):
+                if n.startswith(("AccentButton", "ImportButton")) and str(c.property("text")).startswith("Import from"):
                     imports += 1
                 p = c.mapToItem(sec, QPointF(c.width(), 0))
                 if p.x() - right > worst:

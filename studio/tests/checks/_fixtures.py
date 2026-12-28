@@ -6,7 +6,7 @@ built from ffmpeg's test sources instead:
 
 * ``small``: clipA / clipB, 640x360, 24 fps, 2 s (48 frames), H.264; the
   depth is a bright disc drifting side to side, so a warp has edges and
-  therefore disocclusion holes (Hole Shift and Vertical Warp Fix need some).
+  therefore disocclusion holes (Fill Reach needs some).
 * ``hd``: one 1920x1080 clip with a 10-bit HEVC depth map -- the format the
   fast decode / GPU depth parity checks exist for.
 * ``merge``: what Merging reads, for two 320x180 clips (48 frames): the
@@ -14,6 +14,11 @@ built from ffmpeg's test sources instead:
   layout ([mask|warp] + the original beside it), mB the quad one
   ([left|depth] over [mask|warp]). The mask is a drifting disc, so the fill
   moves and a mask slider visibly changes the blend.
+* ``ramp10``: grey ramps, 256x64, 6 frames, lossless: src/ramp10.mp4 (10-bit HEVC,
+  codes 300..331, 1 code per 8 px) and src/ramp8.mp4 (8-bit H.264, 60..91); each
+  frame a step brighter than the last, so a seek to the wrong frame shows; depth/ holds a
+  flat depth for each. For the previews' 10-bit read and view (test_preview_10bit,
+  test_hibit_display).
 
 Built once into ``%TEMP%/studio_check_fixtures/<kind>`` and reused;
 ``copy()`` hands each check its own copy under its temp dir, because checks
@@ -29,6 +34,9 @@ import tempfile
 import threading
 import uuid
 from pathlib import Path
+
+# H3 as not set up (h3_env.missing), whatever this PC has: Studio starts on H3 where it is, on DC elsewhere (check_h3.py has both)
+os.environ.setdefault("STUDIO_NO_H3", "1")
 
 CACHE = Path(tempfile.gettempdir()) / "studio_check_fixtures"
 
@@ -109,11 +117,33 @@ def _build_sam3_two(root: Path) -> None:
     _square_clip(root / "src" / "two_objects.mp4", 300, 1920, 1038, two=True)
 
 
+def _ramp(path: Path, ten: bool, w: int = 256, h: int = 64, n: int = 6) -> None:
+    import numpy as np
+    codes = (300 if ten else 60) + np.arange(w) // 8
+    y = np.tile(codes, (h, 1)).astype(np.uint16 if ten else np.uint8)
+    chroma = np.full(w * h * 2, 512 if ten else 128, y.dtype)
+    frames = b"".join(np.concatenate([(y + k * (4 if ten else 1)).ravel(), chroma]).tobytes() for k in range(n))
+    fmt = "yuv444p10le" if ten else "yuv444p"
+    enc = (["-c:v", "libx265", "-x265-params", "lossless=1:log-level=error"] if ten
+           else ["-c:v", "libx264", "-qp", "0"])
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", fmt, "-s", f"{w}x{h}",
+                    "-r", "24", "-i", "-", *enc, "-pix_fmt", fmt, "-color_range", "tv", "-colorspace", "bt709",
+                    str(path)], input=frames, check=True)
+
+
+def _build_ramp10(root: Path) -> None:
+    _ramp(root / "src" / "ramp10.mp4", True)
+    _ramp(root / "src" / "ramp8.mp4", False)
+    for name in ("ramp10", "ramp8"):              # a flat mid-grey depth: the Splatting preview loads them
+        _ffmpeg("-f", "lavfi", "-i", "color=c=0x808080:size=256x64:rate=24:duration=0.25",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", str(root / "depth" / f"{name}_depth.mp4"))
+
+
 _BUILDERS = {"small": _build_small, "hd": _build_hd, "merge": _build_merge,
-             "sam3_square": _build_sam3_square, "sam3_two": _build_sam3_two}
+             "sam3_square": _build_sam3_square, "sam3_two": _build_sam3_two, "ramp10": _build_ramp10}
 #: Built up front by run_all (checks side by side would build them over one
 #: another); the SAM 3 clips are built by their own checks, which run alone.
-PREBUILT = ("small", "hd", "merge")
+PREBUILT = ("small", "hd", "merge", "ramp10")
 
 
 def path(kind: str = "small") -> Path:

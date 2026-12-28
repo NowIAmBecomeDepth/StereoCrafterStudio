@@ -38,6 +38,15 @@ from .render_processor import RenderProcessor, resolve_subtitle_mask
 logger = logging.getLogger(__name__)
 
 
+def _fill_reach_with_subjects(data, sidecar_path):
+    """The sidecar's Fill Reach with its subject masks' file named (core/common/fill_reach.with_subjects_file)."""
+    try:
+        from core.common.fill_reach import with_subjects_file
+        return with_subjects_file(data, sidecar_path)
+    except Exception:
+        return data
+
+
 @dataclass
 class ProcessingTask:
     """Represents a single video processing task configuration.
@@ -155,6 +164,7 @@ class ProcessingSettings:
     rain_spacing: float = 1.0
     rain_conv: float = 0.0
     rain_flow: str = "dis"
+    rain_wide: bool = False
     submask_grow: float = 0.0           # the Detect Text mask's own grow / soften (px)
     submask_soften: float = 0.0
     submask_clean: float = 0.0          # Text Clean: the text taken out of the depth (px)
@@ -174,6 +184,12 @@ class ProcessingSettings:
     auto_strength_mid: float = 40.0
     auto_strength_max: float = 80.0
     auto_strength_every: int = 6
+    # Auto 3D's gamma (Auto Convert, 2026-11-16): the clip's depth gamma from the same closeness as its
+    # Disparity -- far shots auto_gamma_min, a typical one _mid, a single close subject _max
+    auto_gamma: bool = False
+    auto_gamma_min: float = 1.40
+    auto_gamma_mid: float = 1.70
+    auto_gamma_max: float = 1.95
     enable_sidecar_gamma: bool = True
     enable_sidecar_blur_dilate: bool = True
     single_finished_source_folder: Optional[str] = None
@@ -763,6 +779,21 @@ class BatchProcessor:
                     f"keyframe(s) for {video_name}."
                 )
 
+            _reach = vid_settings.get("fill_reach")
+            if isinstance(_reach, dict) and _reach.get("keyframes"):
+                # Only into the splat the inpainter reads (user, 2026-11-24: "i want merging to not use fill reach
+                # holes ... so it covers over the extra inpaint hole"): with a low-res splat made too, the hi-res one
+                # -- Merging's mask -- keeps the original holes, and the merge shows the inpaint only there (V2's line
+                # along the grown edge, deliverus00131646, is covered by the real picture). Hi-res alone: it is the
+                # one inpainted, so it takes the reach.
+                if task.is_low_res or not settings.enable_low_resolution:
+                    boost_kwargs["fill_reach"] = _reach
+                    self.logger.info(f"[FILL REACH] {len(_reach.get('keyframes', []))} keyframe(s) of boxes for "
+                                     f"{video_name} ({task.name}).")
+                else:
+                    self.logger.info(f"[FILL REACH] {task.name}: the original holes, for Merging (the reach is in "
+                                     f"the low-res splat the inpainter reads).")
+
             # --- Rain pass-through (core.splatting.rain): only when on, as the others ---
             _rain = vid_settings.get("rain") or {}
             if str(_rain.get("mode", "off")).lower() in ("moving", "static"):
@@ -966,6 +997,13 @@ class BatchProcessor:
             self.logger.info(f"Auto 3D: {os.path.basename(video_path)} -> Disparity {value} (from its "
                              f"{'sidecar' if has_sidecar else 'record'})")
             vid_settings["max_disparity_percentage"] = value
+            g = self._auto_gamma(settings, prev.get("closeness"), vid_settings, name)
+            if g is not None and has_sidecar and not _same(data.get("gamma"), g):
+                try:
+                    data["gamma"] = g
+                    write_json_atomic(sidecar, data, indent=4)
+                except Exception as e:
+                    self.logger.warning(f"Auto 3D: {name}: its gamma not kept ({e})")
             return
         r = auto_estimate.auto_strength_for_clip(video_path, vid_settings.get("actual_depth_map_path"), lo, mid, hi,
                                                  every=every, stop_event=self.stop_event)
@@ -973,6 +1011,7 @@ class BatchProcessor:
             return
         value = float(r["strength"])
         vid_settings["max_disparity_percentage"] = value
+        g = self._auto_gamma(settings, r.get("closeness"), vid_settings, name)
         rec = {"min": lo, "max": hi, "typical": mid, "every": every, "value": value,
                "closeness": r["closeness"], "model": r["model"], "clip": clip_id}
         try:
@@ -980,11 +1019,29 @@ class BatchProcessor:
                 est = data.get("auto_estimate") if isinstance(data.get("auto_estimate"), dict) else {}
                 data["auto_estimate"] = dict(est, auto_strength=rec)
                 data["max_disparity"] = value
+                if g is not None:
+                    data["gamma"] = g
                 write_json_atomic(sidecar, data, indent=4)
             elif settings.sidecar_folder and os.path.isdir(settings.sidecar_folder):
                 write_json_atomic(cache, {"auto_strength": rec}, indent=4)
         except Exception as e:
             self.logger.warning(f"Auto 3D: {name}: not kept ({e}); it is estimated again next time")
+
+    def _auto_gamma(self, settings, closeness, vid_settings: dict, name: str):
+        """Auto 3D's gamma for the clip (settings.auto_gamma): its closeness through the far / typical /
+        close curve, into vid_settings; the value, or None when off or unknown."""
+        if not getattr(settings, "auto_gamma", False) or closeness is None:
+            return None
+        from core.splatting import auto_estimate
+        lo, mid, hi = (float(settings.auto_gamma_min), float(settings.auto_gamma_mid),
+                       float(settings.auto_gamma_max))
+        if not (hi > lo) or not all(math.isfinite(v) for v in (lo, mid, hi)):
+            return None
+        g = round(auto_estimate.strength_curve(float(closeness), lo, mid, hi), 2)
+        vid_settings["depth_gamma"] = g
+        self.logger.info(f"Auto 3D: {name} -> gamma {g} ({lo:g}..{hi:g} around {mid:g})")
+        return g
+
 
     def _get_video_specific_settings(
         self, video_path: str, settings: ProcessingSettings, is_single_file_mode: bool
@@ -1042,6 +1099,9 @@ class BatchProcessor:
             "depth_max_raw": float(sidecar_data.get("depth_max_raw", 1.0) or 1.0),
             # Localized Dilate regions travel verbatim from the sidecar.
             "dilate_regions": sidecar_data.get("dilate_regions"),
+            # Fill Reach's boxes (core/common/fill_reach.py), likewise
+            # ...its subject boxes' tracked masks named in the copy the render reads (fill_reach.with_subjects_file)
+            "fill_reach": _fill_reach_with_subjects(sidecar_data.get("fill_reach"), sidecar_path),
             # a sidecar that never saved Rain (None, or no key) leaves the GUI's setting standing
             "rain": {
                 "mode": _saved_or(sidecar_data, "rain_mode", settings.rain_mode),
@@ -1062,6 +1122,7 @@ class BatchProcessor:
                 "spacing": _saved_or(sidecar_data, "rain_spacing", settings.rain_spacing),
                 "conv": _saved_or(sidecar_data, "rain_conv", settings.rain_conv),
                 "flow": _saved_or(sidecar_data, "rain_flow", settings.rain_flow),
+                "wide": _saved_or(sidecar_data, "rain_wide", settings.rain_wide),
             },
             "depth_dilate_size_x": sidecar_data.get("depth_dilate_size_x", settings.depth_dilate_size_x)
             if settings.enable_sidecar_blur_dilate

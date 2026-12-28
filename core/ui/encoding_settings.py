@@ -87,6 +87,9 @@ ENCODING_PRESETS = {
         "dnxhr_profile": DNXHR_PROFILE_10BIT,
     },
 }
+# the presets as shipped, before a saved customization (encoding_presets_custom.json) is laid over them below:
+# what the tests check the defaults against, whatever the user has saved
+BUILTIN_PRESETS = json.loads(json.dumps(ENCODING_PRESETS))
 
 # Fields a preset owns, split by the coercion needed to compare them safely.
 # CRF is deliberately absent: quality is a per-project choice independent of

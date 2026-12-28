@@ -13,6 +13,8 @@ import tempfile
 _TMP = tempfile.mkdtemp(prefix="studio-tests-")
 os.environ.setdefault("STEREOCRAFTER_TEST_CONFIG_DIR", os.path.join(_TMP, "config"))
 os.environ.setdefault("STEREOCRAFTER_TEST_RECORD_PATH", os.path.join(_TMP, "last_jobs.json"))
+# and no test reaches the internet: Auto Convert's movie lookup (Wikipedia) stands down
+os.environ.setdefault("STEREOCRAFTER_OFFLINE", "1")
 
 #: The retired Prototype's sources (splatting_gui.py and the rest) and the generators that build Studio's
 #: engines from them (studio/tools/gen_*.py): on the developer's PC only -- they don't ship (release,

@@ -437,20 +437,71 @@ def rain_of(ext, frame_u8: torch.Tensor, bg: torch.Tensor) -> Tuple[np.ndarray, 
     med = ops.median(aniso)
     noise = 1.4826 * ops.median((aniso - med).abs())
     mask = (aniso > max(ext.floor, ext.k * noise)) & (th > 0)
+    keep = torch.ones_like(mask)                        # what the kept-out tests leave (Wide drops too)
     if ext.s.strands:
-        mask &= ~strands(ops, frame_u8, ext.scale)
+        keep &= ~strands(ops, frame_u8, ext.scale)
     if getattr(ext.s, "lights", True):                  # the CPU's R.lights: one blur and an opening
-        mask &= ~torch.from_numpy(R.lights(frame_u8.cpu().numpy(), ext.scale)).to(ops.dev)
+        keep &= ~torch.from_numpy(R.lights(frame_u8.cpu().numpy(), ext.scale)).to(ops.dev)
     tex = getattr(ext, "last_texture", None)
     if R.TEXTURE and tex is not None:                   # Keep texture out (R.RainExtractor._rain)
-        mask &= ops.resize(tex, mask.shape) < R.TEXTURE_FROM
+        keep &= ops.resize(tex, mask.shape) < R.TEXTURE_FROM
+    mask &= keep
     mask = _open_vertical3(mask)
+    if getattr(ext.s, "wide", False):                   # Wide drops (R.RainExtractor.wide_alpha)
+        a = wide_alpha(ext, g, bg.mean(-1)) * keep
+        a = torch.where(a > 0.05, a, torch.zeros_like(a))
+        on = mask | (a > 0)
+        rain = (res * torch.maximum(mask.float(), a)[..., None]).cpu().numpy().astype(np.float32)
+        ext.last_src = res
+        m = on.cpu().numpy()
+        length = R._streak_lengths(m)
+        length[~m] = 0
+        return rain, length
     rain = (res * mask[..., None]).cpu().numpy().astype(np.float32)
     ext.last_src = res
     m = mask.cpu().numpy()
     length = R._streak_lengths(m)
     length[~m] = 0
     return rain, length
+
+
+def _area(x: torch.Tensor, hw) -> torch.Tensor:
+    """cv2.resize(x, INTER_AREA) down to hw: a plain mean when it divides evenly."""
+    H, W = x.shape
+    h, w = hw
+    if H % h == 0 and W % w == 0:
+        return F.avg_pool2d(x[None, None], (H // h, W // w))[0, 0]
+    return F.interpolate(x[None, None], (h, w), mode="area")[0, 0]
+
+
+def wide_alpha(ext, g: torch.Tensor, bgg: torch.Tensor) -> torch.Tensor:
+    """R.RainExtractor.wide_alpha on the GPU: the wide drops' alpha [H, W] in 0..1."""
+    ops = ext.ops
+    H, W = g.shape
+    hw = (max(1, round(H / R.WIDE_DOWN)), max(1, round(W / R.WIDE_DOWN)))
+    q, bq = _area(g, hw), _area(bgg, hw)
+    sc = ext.scale / R.WIDE_DOWN
+    th = ops.tophat(q, R._odd(R.WIDE_THIN * sc))
+    line, short = R._odd(R.WIDE_LINE * sc), R._odd(R.WIDE_SHORT * sc)
+    if ext.s.any_direction:
+        specs = [(a, line) for a in range(0, 180, 15)] + [(a + 90, short) for a in range(0, 180, 15)]
+        resp = ops.along_many(th, specs)
+        n = len(specs) // 2
+        aniso = (resp[:n] - resp[n:]).amax(0)
+    else:
+        resp = ops.along_many(th, [(ext.angle, line), (ext.angle + 90, short)])
+        aniso = resp[0] - resp[1]
+    if ext.relative:
+        light = ops.gauss(bq, 40 * sc)
+        ref = ops.median(light)
+        aniso = aniso * (ref / light.clamp(min=0.25 * ref + 1e-6))
+    med = ops.median(aniso)
+    noise = 1.4826 * ops.median((aniso - med).abs())
+    m = ((aniso > max(ext.floor, R.WIDE_K * noise)) & (th > 0)).float()
+    k = R._odd(R.WIDE_MIN * sc)
+    m = ops.dilate(ops.erode(m, k), k)
+    a = ops.gauss(m, R.WIDE_FEATHER)
+    return (ops.resize(a, (H, W)) * R.WIDE_GAIN).clamp(0, 1)
 
 
 def box(ops: "Ops", x: torch.Tensor, k: int) -> torch.Tensor:

@@ -76,7 +76,9 @@ check("...Rain picked: the clip is Rain, and the choice goes", ctl._map.value("r
       and not drop[0].isVisible(), str(ctl._map.value("rain_particle")))
 
 ctl._set("rain_particle", "web"); pump(0.6)
-check("a Web clip (personal/): Rain and Web", list(drop[0].property("model")) == ["Rain", "Web"],
+from core.splatting.rain import web_available        # personal/ only: the release has no Web
+check("a Web clip: Rain and Web with personal/, Rain alone without",
+      list(drop[0].property("model")) == (["Rain", "Web"] if web_available() else ["Rain"]),
       str(drop[0].property("model")))
 ctl._set("rain_particle", "rain"); pump(0.3)
 

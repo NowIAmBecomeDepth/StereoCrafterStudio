@@ -19,6 +19,7 @@ Everything QML sees is set as a context property here:
     DepthEdit    the Depth Map Editor, on the Extra tab               stages/depthedit/controller.py
     EdgeFill     Edge Fill, on the Extra tab                          stages/edgefill/controller.py
     Beginner     Studio > Use Beginner Mode                            beginner.py
+    Lang         Settings > Appearance > Language (Tr.qml)             i18n.py
     Splatting    the Splatting stage                                  stages/splatting/controller.py
 """
 
@@ -27,6 +28,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,6 +38,11 @@ HERE = Path(__file__).resolve().parent
 from . import no_console as _no_console  # noqa: E402
 
 _no_console.install()
+
+# Qt's garbage collector in one go, not a slice per frame (Qt 6.11): sliced, it threw away the data of objects still
+# being made -- a panel of Scene Cut left without its spring ("QML GlassPull: Cannot find member data", 2026-12-28).
+# About 45 ms, every several seconds at most. Read when the QML engine is made
+os.environ.setdefault("QV4_GC_TIMELIMIT", "0")
 
 
 def _missing_dependency(exc: BaseException) -> None:
@@ -77,6 +84,7 @@ from .shell import StudioShell  # noqa: E402
 from .stages.depthcrafter.controller import DepthCrafterController  # noqa: E402
 from .stages.vda.controller import VdaController  # noqa: E402
 from .stages.dvd.controller import DvdController  # noqa: E402
+from .stages.h3.controller import H3Controller  # noqa: E402
 from .stages.blend.controller import BlendController  # noqa: E402
 from .stages.inpainting.controller import InpaintingController  # noqa: E402
 from .stages.inpainting_v2.controller import InpaintingV2Controller  # noqa: E402
@@ -85,6 +93,7 @@ from .stages.scenecut.controller import SceneCutController  # noqa: E402
 from .stages.edgefill.controller import EdgeFillController  # noqa: E402
 from .stages.depthedit.controller import DepthEditController  # noqa: E402
 from .beginner import Beginner  # noqa: E402
+from .i18n import Language  # noqa: E402
 from .stages.splatting.controller import SplattingController  # noqa: E402
 
 logger = logging.getLogger("studio")
@@ -115,7 +124,7 @@ def _setup_logging(model: LogHub) -> None:
     install_stream_tee(model)
 
 
-def build(app: QGuiApplication):
+def build(app: QGuiApplication, defer_pages: bool = False):
     """Create the engine and every object QML expects. Split out of main() so
     a check script can drive the same window without calling exec()."""
     # The UI thread answers Windows (the title bars' hit-test is Python, every
@@ -134,6 +143,8 @@ def build(app: QGuiApplication):
     _setup_logging(logs)
 
     shell = StudioShell()
+    language = Language(shell.language, shell)
+    shell.changed.connect(lambda: language.use(shell.language))
     # the models folder (Settings > Studio > Models, 2026-10-20): before any stage looks for a model
     from .models_controller import ModelsController, apply_saved_folder
     apply_saved_folder(shell)
@@ -144,11 +155,14 @@ def build(app: QGuiApplication):
     # the open project, for code with no shell (the Depth Map Editor's Pick From Last DepthCrafter Job)
     from core.ui import job_handoff as _job_handoff
     _job_handoff.set_project_provider(lambda: shell.projectFolder)
+    # a job outside every project (a scratch drive) is importable; another project's is not
+    _job_handoff.set_foreign_provider(shell.foreignProject)
     backdrop = Backdrop()
     depthcrafter = DepthCrafterController(shell)
     vda = VdaController(shell)          # DepthCrafter's VDA tab (user, 2026-10-25)
     dvd = DvdController(shell)          # ...and its DVD tab (user, 2026-11-07)
     blend = BlendController(shell)      # ...and its Blend tab: the two maps into one (user, 2026-10-26)
+    h3 = H3Controller(shell)
     inpainting = InpaintingController(shell)
     inpainting_v2 = InpaintingV2Controller(shell, sibling=inpainting)
     inpainting.sibling = inpainting_v2
@@ -161,6 +175,7 @@ def build(app: QGuiApplication):
     merging.splatting = splatting        # its Depth Maps: each clip's Frame Break is in its depth map's sidecar
     vda.splatting = splatting            # a re-run clip is shown afresh there when its new map lands
     dvd.splatting = splatting
+    h3.splatting = splatting
     blend.splatting = splatting          # its folder (Same as Splatting), its list after a blend
     edgefill = EdgeFillController(shell)
     depthcrafter.merging = merging       # its 2D Full SBS (end credits): Merging's folder, name and encoder
@@ -206,6 +221,10 @@ def build(app: QGuiApplication):
                                 ("merging", "Merging", merging), ("scenecut", "Scene Cut", scenecut),
                                 ("depthedit", "Depth Map Editor", depthedit), ("edgefill", "Edge Fill", edgefill)):
         jobs.register(stage_id, name, ctl)
+    jobs.register("depthcrafter_h3", "H3", h3)
+    # Tidy Finished Folders (Settings > Projects): never while a stage runs, and the previews let go first
+    shell.jobs = jobs
+    shell.file_holders = [splatting.preview, merging.preview]
     if inpainting_m2s is not None:
         # its own id: GpuJobs keeps it from running beside V1 / V2, and has them let go of the card
         jobs.register("inpainting_m2s", "Inpainting M2S", inpainting_m2s)
@@ -242,6 +261,9 @@ def build(app: QGuiApplication):
     for _sid, _name, ctl in jobs._stages:
         ctl.stateChanged.connect(_active_job)
     vram = VramMonitor()
+    # the Depth Map stage's VRAM / time estimate, and its jobs' real figures (user, 2026-12-21)
+    from .depth_cost import DepthCost
+    depth_cost = DepthCost({"depthcrafter": depthcrafter, "vda": vda, "dvd": dvd}, vram, job_stats)
     frame = WindowFrame()
     console_frame = WindowFrame()
     from .updater import Updater
@@ -252,9 +274,12 @@ def build(app: QGuiApplication):
     # a Stop (user, 2026-10-21; the editor's own ran in-process and couldn't be stopped)
     depthedit.models = models
     # a download waits for a job; the folder can't change during one (the busy flag, as Main shows it)
+    models.changed.connect(inpainting_v2.distillLoraChanged)   # V2's Fewer-Steps LoRA switch, once downloaded
     models.job_running = lambda: next((name for _sid, name, c in jobs._stages if c.property("busy")), "")
     from .folder_browser import FolderBrowser
     folders = FolderBrowser()            # the Columns folder picker's disk (FolderPicker.qml)
+    from .folder_stats import FolderStats
+    folder_stats = FolderStats()         # the path boxes' clip count / done / size / free space (2026-12-03)
 
     # what the picker's Move to Recycle Bin must leave alone (user, 2026-10-14): the open project
     # (or a folder holding it), and every folder a running job uses -- or anything in one
@@ -279,15 +304,48 @@ def build(app: QGuiApplication):
     # Glasses-Free 3D: the previews woven for an SR display (user, 2026-10-11)
     from .sr_display import GlassesFree3D
     glasses = GlassesFree3D(shell)
+    # the previews shown at 10 bits: a 10-bit swap chain over the picture (user, 2026-12-12)
+    from .hibit_display import HiBitDisplay
+    hibit = HiBitDisplay()
+    # Meta Quest: the previews on a movie screen in the headset (user, 2026-11-07)
+    from .quest_display import QuestHub
+    quest = QuestHub(shell)
+    # Auto Convert: one movie through every stage, unattended (2026-11-16). Not registered with GpuJobs:
+    # it runs no job itself, the stages do. Its adapters are built once and put onto each run's project.
+    from .autoconvert import adapters as _ac_adapters
+    from .autoconvert.controller import AutoConvert
+    _ac_stages = {"scenecut": scenecut, "depthcrafter": depthcrafter, "splatting": splatting,
+                  "inpainting": inpainting, "inpainting_v2": inpainting_v2, "merging": merging}
+    _ac = _ac_adapters.build(_ac_stages, shell, "", {})
+    _ac_adapters.borrowed.open()        # a run cut off last time: the pages' own settings back
+    from studio.autoconvert import relief as _ac_relief
+    autoconvert = AutoConvert(_ac, busy_fn=lambda: (jobs.running() or ("", ""))[1], relief_fn=_ac_relief.build,
+                              retarget_fn=lambda project, options: _ac_adapters.retarget(_ac, project, options),
+                              settings_fn=lambda options: _ac_adapters.settings_checks(_ac_stages, options, shell))
+    # the next stage queued behind the one running, and the depth pages' Run Through to Merging (user, 2026-12-24)
+    from .stage_queue import StageQueue
+    stage_queue = StageQueue(shell, jobs)
+    for _key, _name, _ctl in (("depthcrafter", "DepthCrafter", depthcrafter), ("depthcrafter_vda", "Video Depth Anything", vda),
+                              ("depthcrafter_dvd", "DVD", dvd), ("depthcrafter_h3", "H3", h3),
+                              ("depthcrafter_blend", "Blend", blend), ("splatting", "Splatting", splatting),
+                              ("inpainting", "Inpainting", inpainting), ("inpainting_v2", "Inpainting V2", inpainting_v2),
+                              ("inpainting_m2s", "Inpainting M2S", inpainting_m2s), ("merging", "Merging", merging)):
+        if _ctl is not None:
+            stage_queue.register(_key, _name, _ctl)
+    stage_queue.autoconvert = autoconvert
+    shell.chapterHeld = stage_queue.holds
+    autoconvert.runChanged.connect(stage_queue.refresh)
     objects = {"Shell": shell, "Backdrop": backdrop, "WinFrame": frame, "ConsoleFrame": console_frame,
                "ConsoleBackdrop": console_backdrop,
                "Log": logs.tab("all"), "Logs": logs, "Updater": updater,
                "DepthCrafter": depthcrafter, "VDA": vda, "DVD": dvd, "Blend": blend, "Inpainting": inpainting, "InpaintingV2": inpainting_v2,
                "Splatting": splatting, "Merging": merging, "SceneCut": scenecut,
-               "DepthEdit": depthedit, "EdgeFill": edgefill, "Beginner": beginner, "GpuJobs": jobs,
-               "JobStats": job_stats, "EngineBuild": engine_build, "Vram": vram, "Folders": folders, "Glasses3D": glasses, "Models": models}
+               "DepthEdit": depthedit, "EdgeFill": edgefill, "Beginner": beginner, "Lang": language, "GpuJobs": jobs, "StageQueue": stage_queue,
+               "JobStats": job_stats, "EngineBuild": engine_build, "Vram": vram, "DepthCost": depth_cost, "Folders": folders, "FolderStats": folder_stats, "Glasses3D": glasses, "HiBit": hibit, "Quest": quest, "Models": models,
+               "AutoConvert": autoconvert}
     if inpainting_m2s is not None:
         objects["InpaintingM2S"] = inpainting_m2s
+    objects["H3"] = h3
 
     # Real per-pixel alpha, so the tint over the glass is translucent.
     QQuickWindow.setDefaultAlphaBuffer(True)
@@ -300,6 +358,7 @@ def build(app: QGuiApplication):
     # a still per clip for lists (Merging's Upcoming Jobs)
     from studio.clip_thumbs import ClipThumbProvider
     engine.addImageProvider("clipthumb", ClipThumbProvider())
+    engine.addImageProvider("relief", _ac_relief.provider())    # the Convergence popup's 3D picture
     # ...and Fill Edges' grid: one eye at the frame its strip is widest
     from studio.clip_thumbs import EdgeThumbProvider
     engine.addImageProvider("edgethumb", EdgeThumbProvider())
@@ -312,6 +371,9 @@ def build(app: QGuiApplication):
     ctx = engine.rootContext()
     for name, obj in objects.items():
         ctx.setContextProperty(name, obj)
+    # the stages not showing are made after the first frame (Main's page Loaders; 2026-12-04): the app's own
+    # start only -- checks build with every page made at once
+    ctx.setContextProperty("DeferPages", bool(defer_pages))
     engine.loadFromModule("Studio", "Main")
     roots = engine.rootObjects()
     if roots:
@@ -332,7 +394,7 @@ def build(app: QGuiApplication):
 
 
 #: Each job stage's Stop now slot (audit #13): the one the page's Stop runs.
-_STOP_NOW = {"DepthCrafter": "cancel", "VDA": "stop", "DVD": "stop", "Blend": "stop", "SceneCut": "abort", "Splatting": "stop", "Inpainting": "stop",
+_STOP_NOW = {"DepthCrafter": "cancel", "VDA": "stop", "DVD": "stop", "H3": "stop", "Blend": "stop", "SceneCut": "abort", "Splatting": "stop", "Inpainting": "stop",
              "InpaintingV2": "stop", "InpaintingM2S": "stop", "Merging": "stop", "EdgeFill": "stop"}
 
 
@@ -403,7 +465,8 @@ def _start_exit_watchdog(seconds: float = EXIT_WATCHDOG_S) -> None:
         try:
             logging.shutdown()
         finally:
-            os._exit(0)
+            from studio.child_procs import end_process
+            end_process(0)
 
     threading.Thread(target=run, name="exit-watchdog", daemon=True).start()
 
@@ -419,6 +482,31 @@ def quit_with_main_window(app, engine) -> None:
     visible."""
     win = engine.rootObjects()[0]
     win.visibleChanged.connect(lambda shown: None if shown else app.exit(0))
+
+
+#: The line Studio prints once its window has drawn its first frame: "StereoCrafter Studio.exe" (tools/launcher)
+#: closes its splash on it (user, 2026-12-04: a splash at once on start, gone the instant the window is up).
+WINDOW_SHOWN_MARKER = "[studio] window shown"
+
+
+def _tell_launcher_when_shown(win) -> None:
+    """Print WINDOW_SHOWN_MARKER once, at the window's first swapped frame -- its first picture on screen, so
+    the splash never gives way to a blank window. frameSwapped comes from the render thread: one print, once."""
+    done = []
+
+    def shown():
+        if done:
+            return
+        done.append(True)
+        try:
+            win.frameSwapped.disconnect(shown)
+        except Exception:
+            pass
+        try:
+            print(WINDOW_SHOWN_MARKER, flush=True)
+        except Exception:
+            pass
+    win.frameSwapped.connect(shown)
 
 
 def main() -> int:
@@ -440,10 +528,16 @@ def main() -> int:
     if icon.exists():
         app.setWindowIcon(QIcon(str(icon)))
 
-    engine, objects = build(app)
+    engine, objects = build(app, defer_pages=True)
     if not engine.rootObjects():
         return 1
     taskbar_win.set_window_properties(int(engine.rootObjects()[0].winId()), objects["Shell"].app_icon_path())
+    _tell_launcher_when_shown(engine.rootObjects()[0])
+    # Auto Convert's run on the taskbar button (user, 2026-11-17): its bar, and a flash when it ends or needs you
+    _ac = objects["AutoConvert"]
+    _ac.taskbarChanged.connect(lambda: taskbar_win.set_progress(_ac.taskbarState, _ac.taskbarValue))
+    for _sig in (_ac.finished, _ac.attention, _ac.trialReady, _ac.sceneFailed):
+        _sig.connect(lambda *_a: taskbar_win.flash())
 
     # Quit while a job runs is a forced stop (audit #13, user 2026-09-29): the
     # window asked first. The job is told to stop NOW and its encoders are
@@ -469,7 +563,7 @@ def main() -> int:
         # every stage after it, and the shell's own save
         # Edge Fill first: it waits for its fill (ROSE ended, the clip's files as they were), well
         # inside the exit watchdog, before the slower stages' shutdowns (bug sweep 2026-10-14b)
-        for name in ("EdgeFill", "Vram", "DepthCrafter", "VDA", "DVD", "Blend", "Inpainting", "InpaintingV2", "InpaintingM2S", "Splatting",
+        for name in ("EdgeFill", "DepthCost", "Vram", "DepthCrafter", "VDA", "DVD", "H3", "Blend", "Inpainting", "InpaintingV2", "InpaintingM2S", "Splatting",
                      "Merging", "SceneCut", "DepthEdit", "Models"):
             if name not in objects:         # a personal/ engine this install doesn't have
                 continue
@@ -484,6 +578,19 @@ def main() -> int:
 
     app.aboutToQuit.connect(_shutdown)
     quit_with_main_window(app, engine)
+    # torch no longer loads at the start (user, 2026-12-04: "make ... startup faster" -- it was ~3.5 s before
+    # the window): it loads here, on a thread, once the window is up, so the first preview or job doesn't wait
+    # for it. Measured: the window's thread keeps its pace meanwhile (no gap over 17 ms on a 10 ms timer).
+    from PySide6.QtCore import QTimer as _QTimer
+
+    def _preload_torch():
+        def run():
+            try:
+                import torch  # noqa: F401
+            except Exception:
+                logger.debug("torch preload failed", exc_info=True)
+        threading.Thread(target=run, name="torch-preload", daemon=True).start()
+    _QTimer.singleShot(2500, _preload_torch)
     code = app.exec()
     if forced:
         # A cut-off job's thread may still be inside CUDA or a pipe: don't let
@@ -494,15 +601,17 @@ def main() -> int:
     # every non-daemon thread -- a stage's worker, a torch.compile pool -- and
     # one that never ended kept Studio alive, hidden, after the window closed.
     # Everything that must happen at quit has (the stages' shutdown, the
-    # settings saved); nothing relies on atexit. Name what was left, for the log.
-    import threading
+    # settings saved); nothing relies on atexit. Name what was left, for the log. (threading is the module's:
+    # an `import threading` here made it a local of main(), and the torch preload's thread above then raised
+    # "cannot access free variable 'threading'" -- the preload never ran; seen 2026-12-05)
     left = [t.name for t in threading.enumerate()
             if t is not threading.main_thread() and t.is_alive() and not t.daemon]
     if left:
         logger.info("Closing with threads still running (ended with the process): %s", ", ".join(left))
     logger.info("Studio closed.")
     logging.shutdown()
-    os._exit(code)
+    from studio.child_procs import end_process
+    end_process(code)               # (not os._exit: PySide crashed in the DLLs' clean-up)
 
 
 if __name__ == "__main__":

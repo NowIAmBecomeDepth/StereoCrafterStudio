@@ -27,8 +27,8 @@ Item {
         width: row.labelWidth
         height: Theme.rowHeight
         verticalAlignment: Text.AlignVCenter
-        text: row.label
-        color: row.enabled ? Theme.fg : Theme.fgFaint
+        text: Tr.t(row.label)
+        color: row.enabled ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
         elide: Text.ElideRight
@@ -36,6 +36,7 @@ Item {
     }
     Item {
         id: slot
+        objectName: "fieldSlot"       // a Dropdown in it keeps inside it
         x: row.labelWidth + 8
         width: row.width - x
         height: childrenRect.height

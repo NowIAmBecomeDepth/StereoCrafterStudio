@@ -81,12 +81,10 @@ DEFAULTS: Dict[str, Any] = {
     "robust_output_suffix": "_clipped_depth",
     "is_depth_far_black": True,
     "use_sageattention_var": True,
-    # TensorRT (the boxes under CPU Offload Mode, 2026-10-29): the VAE as TensorRT FP16 engines, built once per
-    # size into trt_engines/ -- as close to exact as the normal path. Installed from Settings > Studio > Models.
+    # TensorRT (the boxes under CPU Offload Mode, 2026-10-29): the VAE and the UNet as TensorRT FP16 engines, built
+    # once per size into trt_engines/: ~1.8x on a real clip, the depth ~1.7 codes from exact (mostly a uniform lift).
+    # One switch for both (user, 2026-12-21; the UNet had its own, use_tensorrt_unet_var). Installed from Settings > Studio > Models.
     "use_tensorrt_var": False,
-    # ...and the UNet too (user, 2026-10-29: split in two): ~1.8x on a real clip, but the depth ~1.7 codes
-    # from exact (mostly a uniform lift), against the VAE's 0.25
-    "use_tensorrt_unet_var": False,
     # Resume (user, 2026-10-25: "like the other stages so any stage can turn off using finished folders"):
     # on, a finished clip's source moves into <input>/finished (a failed one into failed/) and the next
     # Start skips it, as before; off, the sources stay where they are
@@ -102,7 +100,8 @@ DEFAULTS = _localize(DEFAULTS)
 #: OpenEXR imports, exactly as v1 does.
 CHOICES: Dict[str, list] = {
     "cpu_offload": ["model", "sequential", "none"],
-    "merge_output_format_var": ["mp4", "main10_mp4", "png_sequence"],
+    # no 8-bit "mp4" (user, 2026-12-19: "8 is definitively worse and creates banding even in 10 bit source videos")
+    "merge_output_format_var": ["main10_mp4", "main10_lossless_mp4", "png_sequence"],   # lossless: user, 2026-12-23
     "keep_intermediate_segment_visual_format_var": ["png_sequence", "mp4", "main10_mp4", "none"],
     "merge_alignment_method_var": ["Shift & Scale", "Linear Blend"],
     "stabilize_ref_mode_var": ["auto", "manual"],
@@ -236,6 +235,8 @@ def normalise(data: Dict[str, Any]) -> Dict[str, Any]:
     for key, value in (data or {}).items():
         if key in DEFAULTS:
             out[key] = coerce(key, value)
+    if out.get("merge_output_format_var") == "mp4":   # 8-bit maps gone (2026-12-19): a saved one becomes 10-bit
+        out["merge_output_format_var"] = "main10_mp4"
     return out
 
 

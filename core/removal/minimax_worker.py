@@ -14,6 +14,9 @@ frames: (F, h, w, 3) uint8; masks: (F, h, w) uint8, nonzero = paint; F is 4n+1, 
 strip and the band it fades over). stdout lines: "SAGE on|off", "VAE tiles|whole", "CHUNK k K",
 "STEP s S", "DONE k ...", "ERROR text", "VRAM cap x|none". "vae_tiling": false in the job decodes each
 chunk in one piece; "vram_cap" (default 0.88, 0 = none) is the share of the card it may use.
+"light_vae": {"module": ".../core/common/light_vae.py", "path": ".../LightVAE/<file>", "variant": "pro"|"lite"}
+decodes with LightVAE instead of the Wan VAE's own decoder (prints "VAE light pro|lite"); its module is loaded
+from that file, so the worker still imports nothing of Studio's packages.
 
 Its transformer's attention runs through SageAttention where Studio has it (user, 2026-11-03: "lets try sage
 attention"; prototypes/minimax_remover/speed.py, a 49-frame 384x784 window: the transformer 24.0 s -> 11.7 s,
@@ -92,6 +95,38 @@ def vae_tiles(pipe, job, free=None):
             setattr(pipe.vae, name, freed)
 
 
+def light_decoder(pipe, job):
+    """LightVAE (user, 2026-12-04; core/common/light_vae.py) for the Wan VAE's decode, when the job names one:
+    a 81-frame 800x448 chunk's decode 20.2 s -> 8.0 s with Pro (44.2 dB from Wan's), 2.0 s with Lite (softer).
+    The pipeline hands decode raw latents, as LightVAE takes them. Out of memory: Wan's own decode, this call.
+    Prints "VAE light pro|lite"."""
+    spec = job.get("light_vae")
+    if not spec:
+        return
+    import importlib.util
+    import torch
+    loader = importlib.util.spec_from_file_location("light_vae", spec["module"])
+    light_vae = importlib.util.module_from_spec(loader)
+    loader.loader.exec_module(light_vae)
+    dec = light_vae.LightDecoder(spec["path"], device="cuda:0")
+    wan_decode = pipe.vae.decode
+
+    def decode(z, return_dict=True, **k):
+        try:
+            out = dec.decode(z).to(z.dtype)
+        except torch.OutOfMemoryError:
+            torch.cuda.empty_cache()
+            print("LightVAE ran out of graphics memory: Wan's own decode for this chunk.", file=sys.stderr,
+                  flush=True)
+            return wan_decode(z, return_dict=return_dict, **k)
+        if return_dict:
+            from diffusers.models.autoencoders.vae import DecoderOutput
+            return DecoderOutput(sample=out)
+        return (out,)
+    pipe.vae.decode = decode
+    say("VAE", "light", spec.get("variant", "pro"))
+
+
 def cap_vram(job, set_fraction):
     """At most "vram_cap" of the card (default 0.88; 0 = no cap) for this worker (user, 2026-11-26: "i dont
     want vram spill"). Windows lets CUDA run on into shared system memory, which crawls; at the cap PyTorch
@@ -125,6 +160,7 @@ def main(job_path):
         vae=AutoencoderKLWan.from_pretrained(f"{d}/vae", torch_dtype=torch.float16),
         scheduler=UniPCMultistepScheduler.from_pretrained(f"{d}/scheduler")).to("cuda:0")
     pipe.set_progress_bar_config(disable=True)
+    light_decoder(pipe, job)                     # before vae_tiles: its cache-freeing wraps this decode too
     vae_tiles(pipe, job, free=torch.cuda.empty_cache)
     steps = int(job.get("steps", 6))
     count = {"s": 0}

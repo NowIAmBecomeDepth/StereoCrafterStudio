@@ -85,8 +85,8 @@ ColumnLayout {
 
     Text {
         visible: !sh.seg.ok
-        text: "Shaper: put the playhead in a span that ends on a dynamic keyframe."
-        color: Theme.fgMuted
+        text: Tr.t("Shaper: put the playhead in a span that ends on a dynamic keyframe.")
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize + 1
         wrapMode: Text.WordWrap
@@ -95,7 +95,7 @@ ColumnLayout {
     RowLayout {
         visible: sh.seg.ok
         spacing: 6
-        Text { text: "Shape"; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize + 1 }
+        Text { text: Tr.t("Shape"); color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize + 1 }
         Dropdown {
             objectName: "keyShape"
             boxWidth: 108
@@ -110,7 +110,7 @@ ColumnLayout {
             }
             HoverTip { tip: "How the values travel from the keyframe before to this dynamic one: a straight ramp, an ease, an LFO swinging between the two looks, or Custom points. Every shape lands on this keyframe." }
         }
-        Text { visible: sh.lfo; text: "Cycles"; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize + 1 }
+        Text { visible: sh.lfo; text: Tr.t("Cycles"); color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize + 1 }
         TextField {
             id: cyc
             objectName: "keyCycles"
@@ -119,12 +119,12 @@ ColumnLayout {
             implicitWidth: 44
             implicitHeight: Theme.rowHeight
             text: shownCycles
-            color: Theme.fg
+            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
             horizontalAlignment: TextInput.AlignHCenter
             validator: IntValidator { bottom: 0; top: 64 }
-            background: Rectangle { radius: 6; color: Theme.field; border.width: 1; border.color: cyc.activeFocus ? Theme.accent : Theme.border }
+            background: FieldBack { focused: cyc.activeFocus }
             onEditingFinished: if (text !== shownCycles) sh.commit({ shape: sh.curve.shape, cycles: Number(text) })
             onShownCyclesChanged: text = shownCycles
             HoverTip { tip: "Full swings back and forth between the two keyframes before it lands on this one (0: a single sweep)." }
@@ -156,7 +156,7 @@ ColumnLayout {
             ctx.lineWidth = 1
             for (const v of [0, 0.5, 1]) { ctx.beginPath(); ctx.moveTo(pad, py(v)); ctx.lineTo(width - pad, py(v)); ctx.stroke() }
             if (sh.playT >= 0) {
-                ctx.strokeStyle = Theme.fgMuted
+                ctx.strokeStyle = Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 ctx.beginPath(); ctx.moveTo(px(sh.playT), pad); ctx.lineTo(px(sh.playT), height - pad); ctx.stroke()
             }
             const s = samples
@@ -182,7 +182,7 @@ ColumnLayout {
                 if (i === sh.hoverSeg) { ctx.fillStyle = handleColour; ctx.fill() }
                 else { ctx.strokeStyle = handleColour; ctx.stroke() }
             }
-            ctx.fillStyle = Theme.fgMuted
+            ctx.fillStyle = Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             ctx.font = "10px sans-serif"
             ctx.fillText(String(sh.seg.from + 1), pad + 2, height - pad - 3)
             ctx.fillText(String(sh.seg.to + 1), width - pad - 26, pad + 10)
@@ -308,10 +308,10 @@ ColumnLayout {
     }
     Text {
         visible: sh.seg.ok
-        text: "Frames " + (sh.seg.from + 1) + " – " + (sh.seg.to + 1)
+        text: Tr.t("Frames " + (sh.seg.from + 1) + " – " + (sh.seg.to + 1)
               + (sh.custom ? "  ·  " + sh.pts.length + (sh.pts.length === 1 ? " point" : " points")
-                 + (sh.bends.some(b => b !== null) ? ", " + sh.bends.filter(b => b !== null).length + " bent" : "") : "")
-        color: Theme.fgMuted
+                 + (sh.bends.some(b => b !== null) ? ", " + sh.bends.filter(b => b !== null).length + " bent" : "") : ""))
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.smallSize + 1
     }

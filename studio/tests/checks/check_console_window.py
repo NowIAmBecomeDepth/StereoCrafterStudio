@@ -96,6 +96,19 @@ splat_page = stage.property("pages").property(1).toQObject()
 open_btn = find(splat_page, lambda c: c.objectName() == "openConsole")
 _fixtures.fake_busy(objs["Splatting"], True); pump(0.4)
 check("Open Console stays enabled during a Splatting job", open_btn is not None and open_btn.isEnabled())
+# in the progress slab, at its right end (one row since 2026-12-22, as Merging's)
+from PySide6.QtCore import QPointF
+_bar = open_btn.parentItem() if open_btn is not None else None
+while _bar is not None and _bar.objectName() != "actionBar":
+    _bar = _bar.parentItem()
+if open_btn is not None and _bar is not None:
+    _b = open_btn.mapToItem(_bar, QPointF(open_btn.width(), 0))
+    _end = _bar.width() - _bar.property("padX")
+    check("...at the progress slab's right end",
+          open_btn.isVisible() and _end - 30 < _b.x() <= _end + 1,
+          f"right {_b.x():.0f} of {_bar.width():.0f}, top {_b.y():.0f} of {_bar.height():.0f}")
+else:
+    check("...at the progress slab's right end", False, "not inside the action bar")
 _fixtures.fake_busy(objs["Splatting"], False); pump(0.3)
 con.setProperty("open", True); pump(0.8)
 check("Open Console on Splatting: the window shows, on the Splatting tab",
@@ -241,8 +254,8 @@ _on = any(s.virtualGeometry().intersects(con.geometry()) for s in QGuiApplicatio
 check("a saved place off every screen: it opens where a screen shows it", con.isVisible() and _on,
       f"{con.x()},{con.y()}")
 
-# Scene Cut and Edge Fill have Open Console too (user, 2026-10-18): on Run Process's heading and
-# under Fill Settings, live during a job, opening the Extra tab; Scene Cut's run drawn as a bar there
+# Scene Cut and Edge Fill have Open Console too (user, 2026-10-18): on Run Process's / Fill's heading
+# (since 2026-12-05 the progress slab's corner), live during a job, opening the Extra tab; Scene Cut's run drawn as a bar there
 con.close(); pump(0.5)
 QMetaObject.invokeMethod(stage, "show", Q_ARG("QVariant", 4), Q_ARG("QVariant", True)); pump(0.8)
 extra = stage.property("pages").property(4).toQObject()

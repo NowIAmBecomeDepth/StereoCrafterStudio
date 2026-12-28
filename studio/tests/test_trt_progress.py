@@ -113,6 +113,34 @@ class EngineBuildPropertyTests(unittest.TestCase):
         self.assertEqual(eb.property("state"), {})
 
 
+class SetTests(unittest.TestCase):
+    def test_a_sets_time_left_counts_the_ones_to_come(self):
+        """User, 2026-12-24: "add the eta to dvd's tensor builds"."""
+        from core.common import trt_progress as P
+        from studio.autoconvert import timing
+        from studio.engine_build import EngineBuild
+        from studio.tests._qt import app
+        app()
+        eb = EngineBuild()
+        self.addCleanup(eb.shutdown)
+        self.addCleanup(P.engine_set)
+        self.addCleanup(P.end)
+        names = [f"dvd_vae1_{p}_{s}_624x656_X_trt1.engine" for p in ("enc", "dec") for s in ("first", "second", "steady")]
+        with mock.patch.object(timing, "_kept_builds", lambda: {}), mock.patch.object(timing, "learn_build"), \
+                redirect_stdout(io.StringIO()):
+            P.engine_set(names)
+            P.begin("DVD's VAE encoder", names[1])
+            P._STATE["started"] -= 41.0
+            eb._on_state(P.state())
+            s = eb.property("state")
+            self.assertEqual((s["index"], s["count"]), (2, 6))
+            self.assertAlmostEqual(s["left"], 101 - 41 + 98 + 33 + 56 + 39, delta=1.0)
+            P.begin("UNet", "dc_unet_768x448_x.engine")
+            eb._on_state(P.state())
+            s = eb.property("state")
+            self.assertEqual((s["index"], s["count"], s["left"]), (0, 0, -1.0))
+
+
 class RoseBuildTests(unittest.TestCase):
     """ROSE builds in its own Python: its worker says "TRT building", "TRTP <fraction> <phase>", "TRT built"."""
 

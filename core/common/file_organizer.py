@@ -76,6 +76,12 @@ def _unique_destination(dest_path: str) -> str:
     return f"{stem} ({int(time.time())}){ext}"
 
 
+#: "1" while a Resolve marker colour's run redoes its clips (studio/marker_run.py): an older, different copy already in
+#: finished/ goes to the Recycle Bin and the new one takes its name, in place of "name (2)" beside it. An environment
+#: variable, so a stage's own worker process (started while it is set) follows it too.
+REPLACE_ENV = "STEREOCRAFTER_FINISHED_REPLACE"
+
+
 #: a splat's Frame Break mask: <splat stem> + this (core.common.video_io.FRAME_BREAK_SUFFIX; not imported --
 #: video_io pulls in numpy and the readers)
 _FRAME_BREAK_SUFFIX = "_framebreak.mkv"
@@ -137,6 +143,18 @@ def _move_one(
                 # final output may be needed back (user, 2026-11-18). Not recyclable: archived as a different one.
                 from core.common import recycle_bin
                 same = _looks_identical(src_path, dest_path)
+                # A redo (a Resolve marker colour's run sets REPLACE_ENV; user, 2026-12-05: "the whole point of the
+                # resolve markers is to redo a bad clip so theres no point in keeping the old one. it can move to
+                # recycle bin"): the OLDER copy in finished/ goes to the Recycle Bin -- never deleted for good -- and
+                # the new one takes its name. Not recyclable: kept beside it under a free name, as below.
+                if not same and os.environ.get(REPLACE_ENV) == "1" and \
+                        recycle_bin.send_to_recycle_bin(dest_path, may_delete_for_good=False) and \
+                        not os.path.exists(dest_path):
+                    shutil.move(src_path, dest_path)
+                    if logger:
+                        logger.info(f"{os.path.basename(src_path)}: replaced the older copy in finished/ "
+                                    f"(that one is in the Recycle Bin).")
+                    return True, None
                 if same and recycle_bin.send_to_recycle_bin(src_path, may_delete_for_good=False) and \
                         not os.path.exists(src_path):
                     if logger:
@@ -223,6 +241,11 @@ def move_files_to_finished(
 
         if success:
             moved_count += 1
+            # a splat's convergence shift goes where the splat goes (core.common.grid_shift)
+            from core.common.grid_shift import path_for
+            companion = path_for(src_path)
+            if companion != src_path and os.path.isfile(companion):
+                move_single_file(companion, dest_folder, logger, max_retries, retry_delay)
         else:
             failed_files.append((os.path.basename(src_path), error_msg))
 

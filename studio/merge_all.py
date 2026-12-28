@@ -17,7 +17,9 @@ A scene without one is "missing": scan() says which stage it still needs (the
 first of DepthCrafter, Splatting, Inpainting, Merging with no output for it),
 send_plan() is what loads it there, and the merge can go ahead anyway with a
 black clip of the scene's own length in its place, so the soundtrack (the
-movie file picked in the settings) still lines up.
+movie file picked in the settings) still lines up. Auto Convert asks for the
+scene's own 2D picture in both eyes instead (opts "missing": "2d") and for
+the movie's subtitles, chapter marks and tags (opts "carry").
 
 Two ways to build, chosen per run:
 
@@ -57,7 +59,7 @@ logger = logging.getLogger("studio.merge_all")
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".mxf"}
 #: Folders a walk never goes into: the editor's / Erase's kept originals, and
 #: the stages' own working folders (_inpaint_resume, ...).
-SKIP_DIRS = {"edit_history"}
+SKIP_DIRS = {"edit_history", "replaced"}      # "replaced": old copies set aside (send_back, autoconvert.again)
 WALK_DEPTH = 6
 
 #: A merged output: <clip>_<width>_merged_<kind>[_L|_R].<ext>
@@ -75,7 +77,11 @@ STAGE_INDEX = {"depthcrafter": 0, "splatting": 1, "inpainting": 2, "merging": 3}
 INTRA_CODECS = {"dnxhd", "prores", "ffv1", "mjpeg", "rawvideo", "utvideo", "huffyuv"}
 
 LAYOUTS = ("Full SBS", "Full SBS Cross-eye", "Double SBS", "Half SBS", "L and R files", "Anaglyph",
-           "Anaglyph Half-Color", "Right Eye")
+           "Anaglyph Half-Color", "Right Eye",
+           # Auto Convert's 3D output cards (user, 2026-11-16): FFmpeg's stereo3d does each from the Full SBS
+           "Full TB", "Half TB", "Anaglyph Dubois", "Anaglyph Amber-Blue")
+#: stereo3d's output for the layouts it makes from a full side-by-side (left eye first)
+STEREO3D_OUT = {"Full TB": "tbl", "Anaglyph Dubois": "arcd", "Anaglyph Amber-Blue": "aybd"}
 #: The movie takes Merging's Output Format (user, 2026-11-09: a cross-eye Merging joined as parallel SBS);
 #: a format not listed here is Full SBS.
 LAYOUT_OF = {"Full SBS (Left-Right)": "Full SBS", "Full SBS Cross-eye (Right-Left)": "Full SBS Cross-eye",
@@ -418,9 +424,27 @@ def _same_format(a: Dict, b: Dict) -> bool:
     return all(a.get(k) == b.get(k) for k in ("codec", "profile", "pix_fmt", "w", "h", "fps"))
 
 
-def plan_build(info: Dict, probes: Dict[str, Dict], override: bool) -> Dict:
+def _sbs_size(kind: str, w: int, h: int) -> Tuple[int, int]:
+    """A piece's picture as one Full SBS frame (both eyes side by side, unsqueezed): its width and height."""
+    return (2 * w, h) if kind in ("lr", "half") else (w, h)
+
+
+def _even(x: float) -> int:
+    return max(2, int(round(x / 2.0)) * 2)
+
+
+def _eye_of(kind: str, probe: Dict) -> Tuple[int, int]:
+    """One eye's picture as shown, from a piece's probe: half the frame for Full SBS, the whole frame of an
+    L / R file, a Half SBS eye unsqueezed."""
+    w, h = int(probe.get("w") or 0), int(probe.get("h") or 0)
+    return (w, h) if kind in ("lr", "half") else (w // 2, h)
+
+
+def plan_build(info: Dict, probes: Dict[str, Dict], override: bool, pad_16_9: bool = False) -> Dict:
     """How to build: the movie's picture (eye size, fps), the way (concat or pipe)
-    and each scene's piece. {"error"} when it can't be built."""
+    and each scene's piece. {"error"} when it can't be built. `pad_16_9` (Auto Convert's black bars, user
+    2026-12-19): the movie's eye 16:9 at the widest scene's width, each scene at its own size in the middle of
+    it (scaled down only if it is bigger) -- an Auto-Cropped scene gets its bars back, not a stretch."""
     real = [s for s in info["scenes"] if s["kind"]]
     if not real:
         return {"error": "No scene has a merged output yet."}
@@ -439,7 +463,28 @@ def plan_build(info: Dict, probes: Dict[str, Dict], override: bool) -> Dict:
         eye_w, eye_h = ref["w"] // 2 * 2, ref["h"]
     else:
         eye_w, eye_h = ref["w"] // 2, ref["h"]
+    # Scenes of other shapes (an IMAX-style full frame in a letterboxed movie, Auto Crop's per-scene sizes) keep
+    # their shape: each is scaled to the movie's width and padded top and bottom, the movie as tall as its
+    # tallest scene. They were scaled to the main size and came out squashed (Auto Convert's test movie,
+    # 2026-11-19: its 16:9 part at 74 % height).
+    fitted = {}
+    for s in real:
+        sw, sh = _sbs_size(s["kind"], probes[s["files"][0]]["w"], probes[s["files"][0]]["h"])
+        fitted[s["stem"]] = _even(2 * eye_w * sh / max(1, sw)) if sw > 0 and sh > 0 else eye_h
+    eye_h = max([eye_h] + list(fitted.values()))
+    native: Dict[str, Tuple[int, int]] = {}
+    if pad_16_9:
+        eyes = {s["stem"]: _eye_of(s["kind"], probes[s["files"][0]]) for s in real}
+        top_w = max(w for w, _h in eyes.values())
+        top_h = max(h for _w, h in eyes.values())
+        eye_w = max(_even(top_w), _even(top_h * 16 / 9))
+        eye_h = _even(eye_w * 9 / 16)
+        for stem, (w, h) in eyes.items():
+            k = min(1.0, eye_w / max(1, w), eye_h / max(1, h))
+            native[stem] = (_even(w * k), _even(h * k))
     uniform = all(s["kind"] == kind and all(_same_format(probes[f], ref) for f in s["files"]) for s in real)
+    if pad_16_9 and any(v != (eye_w, eye_h) for v in native.values()):
+        uniform = False                         # a scene to pad: the pipe way, never a stream copy
     way = "concat" if uniform and ref["codec"] in INTRA_CODECS else "pipe"
     fps = ref["fps"]
     pieces = []
@@ -449,7 +494,11 @@ def plan_build(info: Dict, probes: Dict[str, Dict], override: bool) -> Dict:
             if frames <= 0:
                 # dropped silently, the sound drifted after it (bug sweep 2026-10-14c)
                 return {"error": f"Can't tell how many frames {os.path.basename(s['files'][0])} has."}
-            pieces.append({"stem": s["stem"], "kind": s["kind"], "files": list(s["files"]), "frames": frames})
+            piece = {"stem": s["stem"], "kind": s["kind"], "files": list(s["files"]), "frames": frames,
+                     "fit_h": min(eye_h, fitted[s["stem"]])}
+            if s["stem"] in native:
+                piece["eye_wh"] = native[s["stem"]]
+            pieces.append(piece)
         else:
             src = probes.get(s["source"]) or {}
             n = int(src.get("frames") or 0)
@@ -457,7 +506,8 @@ def plan_build(info: Dict, probes: Dict[str, Dict], override: bool) -> Dict:
                 n = int(round(n * _fps_float(fps) / _fps_float(src["fps"])))
             if n <= 0:
                 return {"error": f"Can't tell how long {os.path.basename(s['source'])} is, for its black clip."}
-            pieces.append({"stem": s["stem"], "kind": "black", "files": [], "frames": n})
+            # "source": the scene's own clip, for a 2D filler instead of black (opts "missing": "2d")
+            pieces.append({"stem": s["stem"], "kind": "black", "files": [], "frames": n, "source": s["source"]})
     return {"kind": kind, "ref": ref, "eye": (eye_w, eye_h), "fps": fps, "way": way, "pieces": pieces,
             "frames": sum(p["frames"] for p in pieces), "black": len(missing)}
 
@@ -539,6 +589,10 @@ def _layout_graph(src: str, layout: str) -> Tuple[str, List[str]]:
         # Merging's two: red from the left eye (Half-Color: its grey), green + blue from the right
         mode = "arcc" if layout == "Anaglyph" else "arch"
         return f"{src}stereo3d=sbsl:{mode},setsar=1[v0]", ["[v0]"]
+    if layout == "Half TB":                # the full top-bottom squeezed to one eye's height (stereo3d's tb2l
+        return (f"{src}stereo3d=sbsl:tbl,scale=iw:ih/2:flags=lanczos,setsar=1[v0]", ["[v0]"])  # keeps it full)
+    if layout in STEREO3D_OUT:             # top-bottom at full height and the Dubois anaglyphs
+        return f"{src}stereo3d=sbsl:{STEREO3D_OUT[layout]},setsar=1[v0]", ["[v0]"]
     if layout == "Right Eye":
         return f"{src}crop=iw/2:ih:iw/2:0,setsar=1[v0]", ["[v0]"]
     if layout == "L and R files":
@@ -548,13 +602,106 @@ def _layout_graph(src: str, layout: str) -> Tuple[str, List[str]]:
 
 
 def _audio_args(opts: Dict, index: int, ext: str) -> Tuple[List[str], List[str]]:
-    """(input args, per-output map / codec args) for the movie's soundtrack."""
+    """(input args, per-output map / codec args) for the movie's soundtrack. opts "audio_start" /
+    "audio_duration" (seconds; Auto Convert's start / end time): only that part of it."""
     path = str(opts.get("audio_file") or "").strip()
     if not path:
         return [], []
-    codec = ["-c:a", "aac", "-b:a", "320k"] if opts.get("audio_codec") == "AAC" else ["-c:a", "copy"]
+    span = _audio_span(opts)
+    # a part of the movie: the sound re-encoded, so it is cut where the scenes are -- a copied soundtrack can
+    # only be cut at the movie's video keyframes (measured 2026-11-17: 0.4 s early, then long)
+    aac = opts.get("audio_codec") == "AAC" or bool(span)
+    codec = ["-c:a", "aac", "-b:a", "320k"] if aac else ["-c:a", "copy"]
     extra = ["-strict", "-2"] if ext == ".mp4" else []
-    return ["-i", path], ["-map", f"{index}:a?"] + codec + extra
+    return span + ["-i", path], ["-map", f"{index}:a?"] + codec + extra
+
+
+def _audio_span(opts: Dict) -> List[str]:
+    """-ss / -t before the movie's input: the part of the movie the scenes cover."""
+    out: List[str] = []
+    try:
+        start = float(opts.get("audio_start") or 0)
+        dur = float(opts.get("audio_duration") or 0)
+    except (TypeError, ValueError):
+        return out
+    if start > 0:
+        out += ["-ss", f"{start:.3f}"]
+    if dur > 0:
+        out += ["-t", f"{dur:.3f}"]
+    return out
+
+
+#: Matroska's StereoMode for each layout (opts "stereo_tag", Auto Convert): a player reads the 3D layout from
+#: the file. A layout not here has no such value (Amber/Blue, the L / R pair): left untagged.
+STEREO_MODES = {"Full SBS": "left_right", "Half SBS": "left_right", "Double SBS": "left_right",
+                "Full SBS Cross-eye": "right_left", "Full TB": "top_bottom", "Half TB": "top_bottom",
+                "Anaglyph": "anaglyph_cyan_red", "Anaglyph Half-Color": "anaglyph_cyan_red",
+                "Anaglyph Dubois": "anaglyph_cyan_red"}
+#: opts "color_tags" (Auto Convert): the finished video's colour tags. Merge All's pieces come through raw
+#: frames, which carry none.
+TAGS = {"bt709": {"primaries": "bt709", "trc": "bt709", "space": "bt709"}}
+
+
+def _tag_args(opts: Dict, ext: str, layout: str) -> List[str]:
+    """Per-output: the colour tags (opts "color_tags") and the MKV's 3D layout (opts "stereo_tag")."""
+    out: List[str] = []
+    tags = TAGS.get(str(opts.get("color_tags") or ""))
+    if tags:
+        out += ["-color_primaries", tags["primaries"], "-color_trc", tags["trc"], "-colorspace", tags["space"]]
+    mode = STEREO_MODES.get(layout)
+    if opts.get("stereo_tag") and mode and ext == ".mkv":
+        out += ["-metadata:s:v:0", f"stereo_mode={mode}"]
+    return out
+
+
+#: Subtitles that are text: an MP4 / MOV takes them as mov_text. Pictures (PGS, DVD) only go in an MKV.
+TEXT_SUBS = {"subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"}
+#: FFmpeg's words when a subtitle track is what stopped the encoder: the build runs once more without them
+SUB_ERRORS = ("subtitle", "could not write header", "not currently supported in container")
+
+
+def subtitle_codecs(path: str) -> List[str]:
+    """The codec of each subtitle track of `path`, in order; [] when it has none or can't be read."""
+    try:
+        r = _run(["ffprobe", "-v", "error", "-select_streams", "s", "-show_entries", "stream=codec_name",
+                  "-of", "csv=p=0", path], timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if r.returncode != 0:
+        return []
+    return [line.strip().strip(",") for line in (r.stdout or "").splitlines() if line.strip()]
+
+
+def _carry_args(opts: Dict, index: int, ext: str, subs: bool = True) -> Tuple[List[str], int]:
+    """(per-output args, subtitle tracks taken) for what else the movie file has (opts "carry", Auto
+    Convert's): its tags (the title), its chapter marks and its subtitles -- as they are in an MKV, text
+    ones as mov_text in an MP4 / MOV (picture subtitles can't go there: left out, and logged)."""
+    path = str(opts.get("audio_file") or "").strip()
+    if not path or not opts.get("carry"):
+        return [], 0
+    # a part of the movie: no chapter marks (timed from the movie's start) and no subtitles -- a subtitle track
+    # taken from the trimmed movie breaks FFmpeg's seek in it, and the sound came out of step (measured
+    # 2026-11-17); the title and tags still go
+    trimmed = bool(_audio_span(opts))
+    if trimmed and subs:
+        logger.info("Merge All: a part of the movie -- its subtitles and chapter marks are left out.")
+        subs = False
+    args = ["-map_metadata", str(index), "-map_chapters", "-1" if trimmed else str(index)]
+    taken = 0
+    if subs:
+        mp4 = ext in (".mp4", ".mov")
+        left_out = []
+        for i, codec in enumerate(subtitle_codecs(path)):
+            if mp4 and codec not in TEXT_SUBS:
+                left_out.append(codec)
+                continue
+            to = "mov_text" if mp4 else ("srt" if codec == "mov_text" else "copy")
+            args += ["-map", f"{index}:s:{i}", f"-c:s:{taken}", to]
+            taken += 1
+        if left_out:
+            logger.warning("Merge All: %d picture subtitle track(s) (%s) can't go in an %s; choose MKV to keep them.",
+                           len(left_out), ", ".join(sorted(set(left_out))), ext.lstrip(".").upper())
+    return args, taken
 
 
 def _drain(stream, sink: Optional[List[bytes]] = None) -> None:
@@ -613,6 +760,8 @@ class Build:
         self._stop = threading.Event()
         self._procs: List[subprocess.Popen] = []
         self._lock = threading.Lock()
+        self._subs = True                     # the movie's subtitles go along (opts "carry")
+        self.subtitles = 0                    # how many did
 
     def stop(self) -> None:
         self._stop.set()
@@ -648,10 +797,13 @@ class Build:
         self.short = []                       # scenes that decoded short (black-filled)
         tmp = tempfile.mkdtemp(prefix="_mergeall_", dir=os.path.dirname(finals[0]))
         try:
-            if self.plan["way"] == "concat":
-                err = self._run_concat(tmp, parts)
-            else:
-                err = self._run_pipe(parts)
+            err = self._build(tmp, parts)
+            if err and not self.stopped and self.subtitles and any(k in err.lower() for k in SUB_ERRORS):
+                # a subtitle track the container won't take must not cost the movie: once more, without them
+                logger.warning("Merge All: the encoder refused the subtitles; building without them. (%s)",
+                               " ".join(err.split())[-300:])
+                self._subs = False
+                err = self._build(tmp, parts)
             if self.stopped:
                 return {"stopped": True}
             if err:
@@ -660,12 +812,33 @@ class Build:
                 if not partial_output.publish(part, final, keep_old=True):
                     return {"error": f"Could not finish {final}."}
             return {"outputs": finals, "frames": self.plan["frames"], "black": self.plan["black"],
-                    "way": self.plan["way"], "short": list(self.short)}
+                    "way": self.plan["way"], "short": list(self.short), "subtitles": self.subtitles}
         finally:
             for part in parts:
                 if os.path.exists(part):
                     partial_output.discard(part)
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def _build(self, tmp: str, parts: List[str]) -> str:
+        self.short = []
+        if self.plan["way"] == "concat":
+            return self._run_concat(tmp, parts)
+        return self._run_pipe(parts)
+
+    # -- a missing scene: black, or its own 2D picture in both eyes --
+    def _flat(self, piece: Dict) -> bool:
+        """This missing scene is filled with its own clip, the same picture for both eyes."""
+        return (self.opts.get("missing") == "2d" and piece.get("kind") == "black"
+                and bool(piece.get("source")) and os.path.isfile(piece["source"]))
+
+    def _flat_graph(self, w: int, h: int, both: bool) -> str:
+        """The scene's clip at the movie's rate and one eye's size (w x h), its last frame held so it
+        never ends early; `both`: the two eyes side by side."""
+        # its own shape inside the eye (black around it), not stretched to it
+        g = (f"[0:v]fps=fps={self.plan['fps']},scale={w}:{h}:force_original_aspect_ratio=decrease:"
+             f"force_divisible_by=2:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,"
+             f"tpad=stop_mode=clone:stop=-1")
+        return g + (",split=2[fa][fb];[fa][fb]hstack=2" if both else "")
 
     # -- the encoder's command, shared by both ways --
     def _encode_cmd(self, inputs: List[str], picture: str, parts: List[str]) -> List[str]:
@@ -673,11 +846,26 @@ class Build:
         ext = partial_output.final_ext(parts[0])
         n_inputs = sum(1 for a in inputs if a == "-i")
         a_in, a_map = _audio_args(self.opts, n_inputs, ext)
-        graph, labels = _layout_graph(picture, self.opts.get("layout") or "Full SBS")
+        if a_in:
+            more, self.subtitles = _carry_args(self.opts, n_inputs, ext, self._subs)
+            a_map = a_map + more
+        layout = self.opts.get("layout") or "Full SBS"
+        graph, labels = _layout_graph(picture, layout)
+        tags = TAGS.get(str(self.opts.get("color_tags") or ""))
+        if tags:
+            # FFmpeg 7.1+ takes primaries / transfer from the frames (core.common.color_tags): on each output
+            sp = f",setparams=color_primaries={tags['primaries']}:color_trc={tags['trc']}"
+            for label in labels:
+                graph = graph.replace(label, sp + label)
         cmd = ["ffmpeg", "-hide_banner", "-nostats", "-loglevel", "error", "-y"] + inputs + a_in
         cmd += ["-filter_complex", graph, "-progress", "pipe:1"]
+        # a part of the movie: the output never longer than its picture
+        cap = []
+        if a_in and _audio_span(self.opts):
+            cap = ["-t", f"{self.plan['frames'] / max(1e-6, _fps_float(self.plan['fps'])):.3f}"]
         for label, part in zip(labels, parts):
-            cmd += ["-map", label] + video + a_map + partial_output.ffmpeg_output_args(part)
+            cmd += (["-map", label] + video + _tag_args(self.opts, ext, layout) + a_map + cap
+                    + partial_output.ffmpeg_output_args(part))
         return cmd
 
     def _canvas(self) -> Tuple[int, int]:
@@ -699,6 +887,26 @@ class Build:
             return None
         return path
 
+    def _flat_piece(self, tmp: str, piece: Dict, i: int, w: int, h: int) -> Optional[str]:
+        """The missing scene's own clip in the pieces' format: a file of w x h as theirs are (one eye for
+        an L / R pair, both side by side otherwise). None when it can't be made."""
+        ref = self.plan["ref"]
+        ext = ".mov" if ref["codec"] in ("dnxhd", "prores") else ".mkv"
+        path = os.path.join(tmp, f"flat_{i:05d}_{w}x{h}{ext}")
+        pair = self.plan["kind"] == "lr"
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", piece["source"], "-an", "-filter_complex",
+               self._flat_graph(w if pair else w // 2, h, not pair), "-frames:v", str(piece["frames"])]
+        cmd += _matching_args(ref) + [path]
+        p = self._popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        _out, err = p.communicate()
+        self._done(p)
+        if p.returncode != 0 or not os.path.isfile(path):
+            if not self.stopped:
+                logger.warning("Merge All: %s couldn't be put in as 2D (black instead): %s", piece["stem"],
+                               (err or b"").decode("utf-8", "replace")[-400:])
+            return None
+        return path
+
     def _run_concat(self, tmp: str, parts: List[str]) -> str:
         kind, ref = self.plan["kind"], self.plan["ref"]
         lists = [[], []] if kind == "lr" else [[]]
@@ -709,8 +917,15 @@ class Build:
                 return ""
             if piece["kind"] == "black":
                 made += 1
-                self.status(f"Making black clip {made} of {len(blacks)}...")
-                path = self._black_piece(tmp, piece["frames"], i, ref["w"], ref["h"])
+                path = None
+                if self._flat(piece):
+                    self.status(f"Making 2D clip {made} of {len(blacks)}...")
+                    path = self._flat_piece(tmp, piece, i, ref["w"], ref["h"])
+                    if self.stopped:
+                        return ""
+                if path is None:
+                    self.status(f"Making black clip {made} of {len(blacks)}...")
+                    path = self._black_piece(tmp, piece["frames"], i, ref["w"], ref["h"])
                 if path is None:
                     return "Could not make a black clip for a missing scene (see the console)."
                 for lst in lists:
@@ -755,12 +970,42 @@ class Build:
         return ""
 
     # -- pipe: one decoder per scene, raw frames into the one encoder --
+    def _native_graph(self, piece: Dict) -> str:
+        """Black bars round each eye (pad_16_9): the eye at its own size (eye_wh; scaled only when it was
+        bigger) in the middle of the movie's eye. "" when it fills it already or the piece isn't two eyes."""
+        ew, eh = self.plan["eye"]
+        w, h = piece["eye_wh"]
+        k = piece["kind"]
+        if (w, h) == (ew, eh) or k not in ("sbs", "sbsx", "lr"):
+            return ""
+        fit = f"scale={w}:{h}:flags=lanczos,pad={ew}:{eh}:(ow-iw)/2:(oh-ih)/2:black,setsar=1"
+        if k == "lr":
+            return f"[0:v]{fit}[l];[1:v]{fit}[r];[l][r]hstack=2"
+        left, right = ("iw/2", "0") if k == "sbsx" else ("0", "iw/2")   # Cross-eye: the right eye first
+        return (f"[0:v]split=2[a][b];[a]crop=iw/2:ih:{left}:0,{fit}[l];"
+                f"[b]crop=iw/2:ih:{right}:0,{fit}[r];[l][r]hstack=2")
+
     def _piece_cmd(self, piece: Dict, raw: str) -> List[str]:
         cw, ch = self._canvas()
+        if piece.get("eye_wh") and piece["kind"] != "black":
+            graph = self._native_graph(piece)
+            if graph:
+                ins = [a for f in piece["files"][:2 if piece["kind"] == "lr" else 1] for a in ("-i", f)]
+                return (["ffmpeg", "-hide_banner", "-loglevel", "error"] + ins
+                        + ["-filter_complex", graph, "-frames:v", str(piece["frames"]),
+                           "-f", "rawvideo", "-pix_fmt", raw, "pipe:1"])
         fit = f"scale={cw}:{ch}:flags=lanczos,setsar=1"
+        fh = int(piece.get("fit_h") or ch)
+        if fh < ch:
+            # another shape: the movie's width, its own height, black above and below (both eyes alike)
+            fit = f"scale={cw}:{fh}:flags=lanczos,pad={cw}:{ch}:0:{(ch - fh) // 4 * 2}:black,setsar=1"
         base = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
         out = ["-f", "rawvideo", "-pix_fmt", raw, "pipe:1"]
         k, files = piece["kind"], piece["files"]
+        if self._flat(piece):
+            ew, eh = self.plan["eye"]
+            return base + ["-i", piece["source"], "-an", "-filter_complex", self._flat_graph(ew, eh, True),
+                           "-frames:v", str(piece["frames"])] + out
         if k == "black":
             return base + ["-f", "lavfi", "-i", f"color=black:s={cw}x{ch}:r={self.plan['fps']}",
                            "-frames:v", str(piece["frames"])] + out

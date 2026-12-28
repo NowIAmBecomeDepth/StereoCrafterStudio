@@ -14,7 +14,7 @@ import Studio
 Window {
     id: con
     objectName: "consoleWindow"
-    title: "StereoCrafter Console"
+    title: Tr.t("StereoCrafter Console")
     // its own top-level window, never kept above Studio's
     transientParent: null
     // frosted as Studio's own window when the glass is on (user, 2026-10-01):
@@ -159,6 +159,12 @@ Window {
     onWidthChanged: if (visible) glassRefit.restart()
     onHeightChanged: if (visible) glassRefit.restart()
 
+    // Liquid Glass (user, 2026-12-04: "give the console the liquid glass treatment too"): the window's own
+    // backdrop (GlassBackdrop; LiquidGlass and the title bar's frost find it through glassBackdrop), and the log
+    // on a frosted glass panel
+    property Item glassBackdrop: Theme.liquid ? consoleBackdrop : null
+    GlassBackdrop { id: consoleBackdrop }
+
     TitleBar {
         id: titleBar
         visible: con.customFrame
@@ -188,8 +194,8 @@ Window {
             onActivated: (i) => con.current = i
         }
         Text {
-            text: con.model ? con.model.count + " lines" : ""
-            color: Theme.fgFaint
+            text: Tr.t(con.model ? con.model.count + " lines" : "")
+            color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.smallSize
             Layout.alignment: Qt.AlignVCenter
@@ -225,7 +231,8 @@ Window {
             size: 30
             onClicked: if (!con.copySelection()) copier.copyAll()
             HoverTip { tip: copied.running ? "Copied"
-                            : (con.hasSelection ? "Copy the selected text (Ctrl+C)."
+                            : (Tr.on ? "In another language the copy is still in English, as the log file is.\n\n" : "")
+                            + (con.hasSelection ? "Copy the selected text (Ctrl+C)."
                                                 : "Copy all: every line of this tab, to the clipboard. "
                                                   + "Drag across lines to pick part of them.") }
         }
@@ -247,10 +254,13 @@ Window {
         height: parent.height - y - 10
         // v1's console: the log straight on the palette's ground (with the
         // glass on, thinned a little less than the window around it)
-        radius: 10
-        color: Theme.alpha(Theme.bg, 1 - Theme.glass * 0.4)
-        border.width: Theme.outlineWidth
+        radius: bodyGlass.visible ? 18 : 10
+        color: bodyGlass.visible ? "transparent" : Theme.alpha(Theme.bg, 1 - Theme.glass * 0.4)
+        border.width: bodyGlass.visible ? 0 : Theme.outlineWidth
         border.color: Theme.outline
+        // frosted well past the sections' dial: a log is dense text
+        LiquidGlass { id: bodyGlass; objectName: "consoleGlass"; z: -1; radius: body.radius; frostSet: 0.85
+                      hoverable: false }
 
         ListView {
             id: lines
@@ -260,6 +270,10 @@ Window {
             clip: true
             model: con.model
             boundsBehavior: Flickable.StopAtBounds
+            // no current item: the list kept row 0 alive as one, thousands of lines above the view, and placed it
+            // again every frame -- the console redrew at 60 fps while open, a job running or not (2026-12-10)
+            currentIndex: -1
+            highlightFollowsCurrentItem: false
             ScrollBar.vertical: SlimScrollBar {}
             onCountChanged: if (follow.checked) Qt.callLater(positionViewAtEnd)
             onModelChanged: if (follow.checked) Qt.callLater(positionViewAtEnd)
@@ -277,7 +291,7 @@ Window {
                 required property var bar
                 readonly property bool isBar: !!bar && bar.length === 3
                 readonly property color ink: level >= 40 ? Theme.danger : (level >= 30 ? Theme.warning
-                                             : (level <= 10 ? Theme.fgFaint : Theme.fg))
+                                             : (level <= 10 ? Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null) : Theme.fgIn(typeof parent !== "undefined" ? parent : null)))
                 width: ListView.view.width - 12
                 height: isBar ? barRow.height : plain.implicitHeight
                 readonly property alias textItem: plain
@@ -310,8 +324,8 @@ Window {
                     activeFocusOnPress: false
                     persistentSelection: true
                     selectionColor: Theme.alpha(Theme.accent, 0.45)
-                    selectedTextColor: Theme.fg
-                    text: entry.prefix + entry.line
+                    selectedTextColor: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                    text: entry.prefix + Tr.log(entry.line)
                     color: entry.ink
                     font.family: Theme.monoFont
                     font.pixelSize: con.fontSize
@@ -325,9 +339,9 @@ Window {
                     spacing: con.fontSize * 0.6
                     Text {
                         id: barLeft
-                        text: entry.isBar ? entry.bar[0] : ""
+                        text: Tr.log(entry.isBar ? entry.bar[0] : "")
                         visible: text !== ""
-                        color: Theme.fg
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         elide: Text.ElideRight
                         Layout.maximumWidth: barRow.width * 0.45
                         font.family: Theme.monoFont
@@ -348,9 +362,9 @@ Window {
                         }
                     }
                     Text {
-                        text: entry.isBar ? entry.bar[2] : ""
+                        text: Tr.log(entry.isBar ? entry.bar[2] : "")
                         visible: text !== ""
-                        color: Theme.fg
+                        color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.monoFont
                         font.pixelSize: con.fontSize
                     }
@@ -428,8 +442,8 @@ Window {
         Text {
             anchors.centerIn: parent
             visible: lines.count === 0
-            text: "Nothing logged here yet."
-            color: Theme.fgFaint
+            text: Tr.t("Nothing logged here yet.")
+            color: Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
         }

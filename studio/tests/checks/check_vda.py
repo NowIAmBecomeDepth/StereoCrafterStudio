@@ -29,6 +29,8 @@ if not _real.is_file():
 W = tmp / "weights" / "VideoDepthAnything"; W.mkdir(parents=True)
 shutil.copy2(_real, W / _real.name)
 os.environ["STEREOCRAFTER_WEIGHTS"] = str(tmp / "weights")
+_edge = tmp / "weights" / "v2-clean-edges"; _edge.mkdir(parents=True)     # there: V2's page asks for it when it opens
+(_edge / "v2_clean_edges_r16.safetensors").write_bytes(b"x")
 FIX = tmp / "fx"; _fixtures.copy("small", FIX)
 from studio.legacy import install; install()
 import studio.settings_store as ss; ss.CONFIG_DIR = tmp / "config"
@@ -89,14 +91,16 @@ pump(0.3)
 # ---- the tab ------------------------------------------------------------------------------
 show(0)
 dcpage = stage.property("pages").property(0).toQObject()
-_dm = ["DepthCrafter", "VDA", "DVD"] + (["Blend"] if os.path.isfile("studio/qml/Studio/BlendPage.qml") else [])  # Blend: the user's copy
+_dm = ["DC"] + (["H3"] if "H3" in objs else []) + ["VDA", "DVD"] + (["Blend"] if os.path.isfile("studio/qml/Studio/BlendPage.qml") else [])  # Blend: the user's copy
 check("DepthCrafter's page has the " + " | ".join(_dm) + " strip",
       one("dcEngineSwitch") is not None and one("dcEngineSwitch").property("model").toVariant() == _dm
       if one("dcEngineSwitch") is not None else False)
 check("...DepthCrafter's tab first", dcpage.property("engine") == 0 and one("vdaPage") is None and one("pageContent") is not None)
 dcpage.setProperty("engine", 1); pump(0.8)
 check("...the second shows VDA's page and hides DepthCrafter's", one("vdaPage") is not None and one("pageContent") is None)
-check("...with its own Input and Output boxes", one("vdaInput") is not None and one("vdaOutput") is not None)
+# Input and Output: Depth Map's shared boxes, DC's, VDA's and DVD's alike (user, 2026-12-03)
+check("...with the shared Input and Output boxes over it", one("dmInputBox") is not None and one("dmOutputBox") is not None
+      and one("sharedInputSource") is not None)
 from studio.stages.vda import settings as VS
 # Input Size (user, 2026-10-25): typed, or picked from the sizes the model takes
 isz = one("vdaInputSize")

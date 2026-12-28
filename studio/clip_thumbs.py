@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 from collections import OrderedDict
 from typing import Optional, Tuple
@@ -32,6 +33,19 @@ def _blank() -> QImage:
     image = QImage(2, 1, QImage.Format.Format_ARGB32)
     image.fill(0)
     return image
+
+
+def holes_panel(path: str, w: int, h: int) -> Optional[Tuple[int, int, int, int]]:
+    """(x, y, width, height) of a splat's warped frame with its holes, or None for a clip that isn't a splat
+    (user, 2026-12-10: "always show the real frames with splat holes section"). Every layout has it at the bottom
+    right (core/splatting/render_processor): _splatted2 [mask | right warp]; _splatted4 [left | depth] over
+    [mask | right warp]; _splatted2D [L mask | L warp] over [R mask | R warp] -- the right eye's warp."""
+    from studio.clip_queue import splat_panels
+    across, down = splat_panels(path)
+    if (across, down) == (1, 1):
+        return None
+    pw, ph = w // across, h // down
+    return (across - 1) * pw, (down - 1) * ph, pw, ph
 
 
 def _grab_cv2(path: str, height: int, frame_no: int = -1, part: str = "whole") -> Optional[QImage]:
@@ -56,7 +70,11 @@ def _grab_cv2(path: str, height: int, frame_no: int = -1, part: str = "whole") -
         cap.release()
     if not ok or frame is None:
         return None
-    if part in ("left", "right"):                 # one eye of a side-by-side
+    panel = holes_panel(path, frame.shape[1], frame.shape[0]) if part in ("whole", "right") else None
+    if panel is not None:                         # a splat: its warped frame with the holes, whatever was asked
+        x, y, pw, ph = panel
+        frame = frame[y:y + ph, x:x + pw]
+    elif part in ("left", "right"):               # one eye of a side-by-side
         half = frame.shape[1] // 2
         frame = frame[:, :half] if part == "left" else frame[:, half:2 * half]
     h, w = frame.shape[:2]
@@ -79,13 +97,33 @@ def grab(path: str, height: int = THUMB_HEIGHT, frame_no: int = -1, part: str = 
 class ClipThumbProvider(QQuickImageProvider):
     def __init__(self):
         super().__init__(QQuickImageProvider.ImageType.Image)
-        self._cache: "OrderedDict[Tuple[str, float], QImage]" = OrderedDict()
+        # one decode at a time: QML asks for many at once (a carousel, a list) and OpenCV readers opened in
+        # parallel came back empty now and then (seen 2026-11-16 in Auto Convert's finished scenes)
+        self._decode = threading.Lock()
+        self._cache: "OrderedDict[tuple, QImage]" = OrderedDict()
         self._last: "OrderedDict[str, QImage]" = OrderedDict()   # by path, whatever its time
         self._lock = threading.Lock()
 
     def requestImage(self, image_id, size, requested_size):  # noqa: N802 (Qt API)
-        path = unquote(str(image_id))
-        asked = os.path.normcase(os.path.abspath(path))
+        # ``h<height>/<path>``: a taller frame than the list's (Auto Convert's Cinema mode fills the
+        # window with one, user 2026-11-16); cached apart from the small ones. ``h<height>/f<frame>/<path>``:
+        # that frame rather than the one 40 % in (Cinema mode's picked frame, user 2026-11-16)
+        # ``h<height>/right/<path>``: only the right half (a splatted clip's warped eye -- its left half is
+        # mostly black; Liquid Glass's folder faces, user 2026-12-07)
+        image_id, height, frame_no, part = str(image_id), THUMB_HEIGHT, -1, "whole"
+        m = re.match(r"h(\d{2,4})/", image_id)
+        if m:
+            height = max(16, min(2160, int(m.group(1))))
+            image_id = image_id[m.end():]
+            f = re.match(r"f(\d{1,9})/", image_id)
+            if f:
+                frame_no = int(f.group(1))
+                image_id = image_id[f.end():]
+            if image_id.startswith("right/"):
+                part = "right"
+                image_id = image_id[len("right/"):]
+        path = unquote(image_id)
+        asked = (os.path.normcase(os.path.abspath(path)), height, frame_no, part)
         # A clip the batch has moved to finished/ is read there, and one gone
         # altogether keeps the picture it had (audit 2026-09-28, minor: its
         # row turned blank when it was made again).
@@ -94,7 +132,7 @@ class ClipThumbProvider(QQuickImageProvider):
             if os.path.isfile(moved):
                 path = moved
         try:
-            key = (os.path.normcase(os.path.abspath(path)), os.path.getmtime(path))
+            key = (os.path.normcase(os.path.abspath(path)), os.path.getmtime(path), height, frame_no, part)
         except OSError:
             key = None
         image = None
@@ -104,7 +142,8 @@ class ClipThumbProvider(QQuickImageProvider):
                 if image is not None:
                     self._cache.move_to_end(key)
             if image is None:
-                image = grab(path)
+                with self._decode:
+                    image = grab(path, height, frame_no, part)
                 if image is not None:
                     with self._lock:
                         self._cache[key] = image
@@ -144,18 +183,24 @@ class EdgeThumbProvider(QQuickImageProvider):
         try:
             # the version (the file's mtime) is only there so a rewritten clip gets a new URL:
             # Qt caches stills by URL (bug sweep 2026-10-14); the cache here keys on the mtime itself
-            frame_s, part, rest = str(image_id).split("/", 2)
+            # ``h<height>/...``: taller than the grid's (Draw Fill Line's window, user 2026-12-03)
+            image_id, height = str(image_id), EDGE_HEIGHT
+            hm = re.match(r"h(\d{2,4})/", image_id)
+            if hm:
+                height = max(16, min(2160, int(hm.group(1))))
+                image_id = image_id[hm.end():]
+            frame_s, part, rest = image_id.split("/", 2)
             ver, _sep, tail = rest.partition("/")
             enc = tail if _sep and ver.isdigit() else rest
             path = unquote(enc)
-            key = (os.path.normcase(os.path.abspath(path)), os.path.getmtime(path), int(frame_s), part)
+            key = (os.path.normcase(os.path.abspath(path)), os.path.getmtime(path), int(frame_s), part, height)
         except (ValueError, OSError):
             key = None
         if key is not None:
             with self._lock:
                 image = self._cache.get(key)
             if image is None:
-                image = grab(path, EDGE_HEIGHT, key[2], key[3])
+                image = grab(path, key[4], key[2], key[3])
                 if image is not None:
                     with self._lock:
                         self._cache[key] = image

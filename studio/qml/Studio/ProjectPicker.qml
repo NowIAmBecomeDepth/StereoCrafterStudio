@@ -39,6 +39,8 @@ Popup {
     property bool cascade: false
     function key(p) { return String(p || "").replace(/\\/g, "/").replace(/\/$/, "").toLowerCase() }
     function refresh() { projects = Shell.listProjects() }
+    // the open project's chapters, for its Chapter row (Shell.listChapters: "Whole project" for a flat one)
+    property var chapters: []
     // a project just added: its tab, its tile (Main, after Shell.addProject)
     function showProject(path, show) { kind = show ? 1 : 0; refresh() }
     function removeTile(tile) {
@@ -54,6 +56,7 @@ Popup {
     // placed when it opens: a binding on mapToItem would not follow the
     // caption's layout (it read the bar before it was laid out)
     onAboutToShow: {
+        chapters = Shell.projectFolder !== "" ? Shell.listChapters() : []
         const list = Shell.listProjects()
         // open on the tab holding the current project
         const cur = key(Shell.projectFolder)
@@ -87,31 +90,28 @@ Popup {
     padding: 14
     modal: true
     focus: true
-    onVisibleChanged: Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
+    // clear glass at 95% frost under Liquid Glass, as the theme popout (user, 2026-12-03): the window's picture
+    // while it shows (Theme.glassPopups: kept even though it is a modal)
+    onVisibleChanged: {
+        Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
+        Theme.glassPopups = Math.max(0, Theme.glassPopups + (visible ? 1 : -1))
+    }
     Overlay.modal: Item {}
     transformOrigin: Popup.Top
     closePolicy: holdOpen ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    enter: Transition {
-        ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
-            NumberAnimation { property: "scale"; from: 0.85; to: 1; duration: Theme.dur(320); easing.type: Easing.OutBack }
-        }
-    }
-    exit: Transition {
-        ParallelAnimation {
-            NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(140) }
-            NumberAnimation { property: "scale"; to: 0.92; duration: Theme.dur(140) }
-        }
-    }
+    enter: PopIn {}
+    exit: PopOut {}
 
     background: Rectangle {
         id: card
-        radius: 14
-        color: Theme.field
-        border.width: 1
+        radius: projectPickerGlass.visible ? 24 : 14
+        color: projectPickerGlass.visible ? "transparent" : Theme.field
+        border.width: projectPickerGlass.visible ? 0 : 1
         border.color: Theme.borderStrong
-        layer.enabled: true
+        LiquidGlass { id: projectPickerGlass; objectName: "projectPickerGlass"; z: -1; variant: "clear"; useWindow: true
+                      frostSet: 0.95; radius: card.radius; margin: 10; hoverable: false; inkGuard: 0 }
+        layer.enabled: !projectPickerGlass.visible
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: "#000000"
@@ -120,11 +120,11 @@ Popup {
             shadowVerticalOffset: 8
         }
 
-        PopupGrain { radius: card.radius }   // the window's film grain
+        PopupGrain { radius: card.radius; visible: !projectPickerGlass.visible }   // the window's film grain
     }
 
     component Heading: Text {
-        color: Theme.fgMuted
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.tabFont
         font.pixelSize: Theme.smallSize
         font.letterSpacing: 1.2
@@ -135,16 +135,35 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
-            Heading { text: "PROJECTS" }
+            Heading { text: Tr.t("PROJECTS") }
             Item { Layout.fillWidth: true }
-            StageTabBar {
-                objectName: "projectKindTabs"
-                implicitHeight: 30
-                numbered: false
-                bed: false
-                model: ["Movies", "TV Shows"]
-                currentIndex: popup.kind
-                onActivated: (i) => { popup.cascade = !Theme.calm; popup.kind = i; popup.cascade = false }
+            // on a raised glass capsule under Liquid Glass, not the stage strip's dark frosted band (user,
+            // 2026-12-05: "remove the dark blur behind movies/tvshows and replace with the same glass")
+            Item {
+                implicitWidth: kindTabs.implicitWidth + 12
+                implicitHeight: 36
+                LiquidGlass {
+                    objectName: "projectKindGlass"
+                    variant: "fieldRaised"
+                    useWindow: true                 // in a popup: the window's picture, as the tooltips'
+                    capsule: true
+                    margin: 6
+                    hoverable: false
+                    inkGuard: 0
+                }
+                StageTabBar {
+                    id: kindTabs
+                    objectName: "projectKindTabs"
+                    anchors.centerIn: parent
+                    implicitHeight: 30
+                    numbered: false
+                    bed: false
+                    frosted: false
+                    modal: true                 // its own popup is the modal: live in it (2026-12-05)
+                    model: ["Movies", "TV Shows"]
+                    currentIndex: popup.kind
+                    onActivated: (i) => { popup.cascade = !Theme.calm; popup.kind = i; popup.cascade = false }
+                }
             }
         }
         // the folder's path is not shown here (user, 2026-10-01): Change Projects
@@ -154,20 +173,20 @@ Popup {
         Text {
             Layout.fillWidth: true
             visible: Shell.projectsRoot === "" && Shell.showsRoot === ""
-            text: "Choose the folder that holds your projects -- each folder in it a movie or a show -- "
-                  + "and they'll be listed here. Or add a single project with the Add Project tile."
+            text: Tr.t("Choose the folder that holds your projects -- each folder in it a movie or a show -- "
+                  + "and they'll be listed here. Or add a single project with the Add Project tile.")
             wrapMode: Text.WordWrap
-            color: Theme.fg
+            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
         }
         Text {
             Layout.fillWidth: true
             visible: (Shell.projectsRoot !== "" || Shell.showsRoot !== "") && popup.shown.length === 0
-            text: popup.projects.length === 0 ? "No project folders in there yet."
+            text: Tr.t(popup.projects.length === 0 ? "No project folders in there yet."
                   : popup.kind === 1 ? "No TV shows found (a show has an Episode folder inside, or set a TV Shows Folder in Settings)."
-                  : "No movies in there."
-            color: Theme.fgMuted
+                  : "No movies in there.")
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.bodyFont
             font.pixelSize: Theme.bodySize
         }
@@ -245,7 +264,7 @@ Popup {
                             width: 66; height: 99
                             radius: 6
                             opacity: tile.missing ? 0.4 : 1
-                            color: Theme.alpha(Theme.fg, 0.05)
+                            color: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), 0.05)
                             border.width: 1
                             border.color: Theme.border
                             clip: true
@@ -257,18 +276,43 @@ Popup {
                                 anchors.fill: parent
                                 anchors.margins: 1
                                 visible: tile.modelData.poster !== "" && status === Image.Ready
+                                // drawn by the glass over it, its corners round (2026-12-05): only its texture shows
+                                opacity: 0
                                 source: tile.modelData.poster
                                 sourceSize: Qt.size(132, 198)      // 2x the tile, no more held in memory
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                                 smooth: true
                             }
+                            // a clear glass over the poster under Liquid Glass, as the stage key's, with a few
+                            // scratches and a little grain; the pointer over it reflects (user, 2026-12-05: "a
+                            // similar glass layer to the grabber but with maybe some scratches on it and a little
+                            // grain, and mouse hovering over it reflects"; shaders/poster_glass.frag). Still but for
+                            // the pointer; none of it while a job runs.
+                            ShaderEffect {
+                                id: posterGlass
+                                objectName: "projectPosterGlass"
+                                anchors.fill: poster
+                                visible: poster.visible                 // every look: it rounds the corners
+                                property real glass: Theme.liquid ? 1 : 0
+                                property var source: poster
+                                property size itemSize: Qt.size(width, height)
+                                property point mouse: tileHover.hovered && !Theme.calm
+                                                      ? posterGlass.mapFromItem(tile, tileHover.point.position.x,
+                                                                                tileHover.point.position.y)
+                                                      : Qt.point(-999, -999)
+                                property real radius: frame.radius - 1     // concentric in the frame (1 px in)
+                                property real seed: 1.37 + 2.91 * tile.index
+                                property real hover: tileHover.hovered && !Theme.calm ? 1 : 0
+                                Behavior on hover { NumberAnimation { duration: Theme.dur(220); easing.type: Easing.OutCubic } }
+                                fragmentShader: "shaders/poster_glass.frag.qsb"
+                            }
                             Icon {
                                 anchors.centerIn: parent
                                 visible: !poster.visible
                                 glyph: Theme.icon.folder
                                 size: 28
-                                color: tile.current ? Theme.accentInk : Theme.fgMuted
+                                color: tile.current ? Theme.accentInk : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             }
                         }
                         Text {
@@ -278,8 +322,8 @@ Popup {
                             width: parent.width - 8
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                            text: tile.modelData.name
-                            color: tile.current ? Theme.fg : Theme.fgMuted
+                            text: Tr.t(tile.modelData.name)
+                            color: tile.current ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                             opacity: tile.missing ? 0.5 : 1
                             font.family: Theme.bodyFont
                             font.pixelSize: Theme.smallSize + 1
@@ -321,7 +365,7 @@ Popup {
                                 anchors.centerIn: parent
                                 glyph: Theme.icon.remove
                                 size: 12
-                                color: removeHover.hovered ? "#ffffff" : Theme.fg
+                                color: removeHover.hovered ? "#ffffff" : Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                             }
                             HoverHandler { id: removeHover; cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: popup.removeTile(tile) }
@@ -358,7 +402,7 @@ Popup {
                             strokeWidth: 1.5
                             strokeStyle: ShapePath.DashLine
                             dashPattern: [4, 3]
-                            fillColor: Theme.alpha(Theme.fg, addHover.hovered ? 0.06 : 0.03)
+                            fillColor: Theme.alpha(Theme.fgIn(typeof parent !== "undefined" ? parent : null), addHover.hovered ? 0.06 : 0.03)
                             PathRectangle { x: 0.75; y: 0.75; width: 64.5; height: 97.5; radius: 6 }
                         }
                         // a folder with a "+" on it
@@ -367,7 +411,7 @@ Popup {
                             anchors.centerIn: parent
                             glyph: Theme.icon.folder
                             size: 28
-                            color: addHover.hovered ? Theme.accent : Theme.fgMuted
+                            color: addHover.hovered ? Theme.accent : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                         }
                         Rectangle {
                             x: addFolder.x + addFolder.width / 2 + 4
@@ -387,8 +431,8 @@ Popup {
                         width: parent.width - 8
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        text: "Add Project"
-                        color: addHover.hovered ? Theme.fg : Theme.fgMuted
+                        text: Tr.t("Add Project")
+                        color: addHover.hovered ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                         font.family: Theme.bodyFont
                         font.pixelSize: Theme.smallSize + 1
                     }
@@ -399,20 +443,59 @@ Popup {
             }
         }
 
+        // Below the tiles (user, 2026-12-05: "lets redesign this page to fit everything cleanly" -- the project's name
+        // and its buttons shared one line and ran over each other): the open project's name as a heading, its
+        // actions one to a line under it; then the Projects Folder's own, apart
         Rectangle { Layout.fillWidth: true; Layout.topMargin: 2; implicitHeight: 1; color: Theme.border }
-        // the open project's own folders (2026-11-12), on a line of their own
-        RowLayout {
+        ColumnLayout {
+            objectName: "projectOpenActions"
             Layout.fillWidth: true
             visible: Shell.projectFolder !== ""
-            spacing: 8
-            Text {
+            spacing: 2
+            Heading {
+                objectName: "projectOpenName"
                 Layout.fillWidth: true
-                leftPadding: 4
-                text: Shell.projectName
+                Layout.leftMargin: 4
+                Layout.bottomMargin: 2
+                text: Tr.t(Shell.projectName.toUpperCase())
                 elide: Text.ElideRight
-                color: Theme.fgMuted
-                font.family: Theme.bodyFont
-                font.pixelSize: Theme.bodySize
+            }
+            // the chapter every stage is on, here from the caption's chip (user, 2026-12-14: "move the top center
+            // overall chapter picker to inside the project popout"); each stage's own picker still overrides
+            RowLayout {
+                objectName: "projectChapterRow"
+                Layout.fillWidth: true
+                Layout.leftMargin: 4
+                Layout.bottomMargin: 4
+                visible: popup.chapters.length > 0
+                spacing: 10
+                Text {
+                    Layout.fillWidth: true
+                    text: Tr.t("Chapter for every stage")
+                    elide: Text.ElideRight
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
+                    font.family: Theme.bodyFont
+                    font.pixelSize: Theme.bodySize
+                }
+                Dropdown {
+                    objectName: "projectChapterPick"
+                    boxWidth: 190
+                    model: popup.chapters.map(c => c.name)
+                    readonly property int at: popup.chapters.findIndex(c => c.name === Shell.commonChapter)
+                    currentIndex: Math.max(0, at)
+                    // Mixed (stages on different chapters), or none yet: said, not the first chapter shown as picked
+                    displayText: at < 0 ? (Shell.commonChapter || "Pick a chapter") : currentText
+                    onActivated: (i) => {
+                        const c = popup.chapters[i]
+                        if (!c) return
+                        Shell.pickChapterForAll(c.num)
+                        Theme.toast("success", "All stages on " + c.name,
+                                    "Each stage's own chapter picker can still change just that stage.")
+                    }
+                    HoverTip { tip: Shell.commonChapter === "Mixed"
+                        ? "The stages are on different chapters. Pick one to put every stage on it; each stage's own chapter picker can still change just that stage."
+                        : "One chapter for every stage. Pick another to move them all; each stage's own chapter picker can still change just that stage." }
+                }
             }
             AccentButton {
                 objectName: "projectFoldersButton"
@@ -422,18 +505,32 @@ Popup {
                 onClicked: { popup.close(); popup.folders() }
                 HoverTip { tip: "The open project's stage folders: where each stage's clips are, and which are missing." }
             }
+            // the clips marked in DaVinci Resolve, by colour, above every stage's chapters (user, 2026-12-05:
+            // in Settings > Studio too, for setups without project folders)
+            AccentButton {
+                objectName: "projectImportMarkers"
+                text: Shell.markers.importing ? "Importing Markers…" : "Import Markers from DaVinci Resolve…"
+                kind: "ghost"
+                iconGlyph: Theme.icon.download
+                enabled: !Shell.markers.importing
+                onClicked: { popup.close(); Shell.markers.importFromResolve() }
+                HoverTip { tip: "Reads the clip markers on the timeline open in DaVinci Resolve now (nothing there is "
+                                + "changed). Each colour then sits at the top of every stage's chapter list: pick one "
+                                + "and the stage works on just those clips, each in its own chapter's folders." }
+            }
         }
         // (Open Other Project… was here: the Add Project tile does it now, 2026-11-12)
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Item { Layout.fillWidth: true }
-            AccentButton {
-                objectName: "projectChooseRoot"
-                text: Shell.projectsRoot === "" ? "Choose Projects Folder…" : "Change Projects Folder…"
-                kind: Shell.projectsRoot === "" ? "filled" : "ghost"
-                onClicked: { popup.close(); popup.chooseRoot() }
-            }
+        Rectangle {
+            Layout.fillWidth: true; implicitHeight: 1; color: Theme.border
+            visible: Shell.projectFolder !== ""
+        }
+        AccentButton {
+            objectName: "projectChooseRoot"
+            text: Shell.projectsRoot === "" ? "Choose Projects Folder…" : "Change Projects Folder…"
+            kind: Shell.projectsRoot === "" ? "filled" : "ghost"
+            iconGlyph: Theme.icon.openFolder
+            onClicked: { popup.close(); popup.chooseRoot() }
+            HoverTip { tip: "The folder that holds your projects, one folder per movie or show." }
         }
     }
 }

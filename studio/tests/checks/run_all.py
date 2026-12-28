@@ -41,14 +41,20 @@ SOLO = {"check_splat_preview_3b.py", "check_splat_single.py",
         "check_splat_detect_text.py",
         # counts redraws while a job runs: the parallel checks' GPU use moves
         # the VRAM pill's number, a redraw that is real but not the window's own
-        "check_calm.py"}
+        "check_calm.py",
+        # refuses to start beside another Studio or check (its GPU guard)
+        "check_autoconvert_real.py"}
 #: The big GPU users (bug sweep 2026-10-09, A12): in the 3-wide pool SAM 3 ran
 #: twice side by side (check_sam3_vram also times two runs against each
 #: other), beside ROSE's ~5 GB and a real erase, on one card -- an OOM or a
 #: timing miss that isn't a regression. They run one at a time, after the pool.
 GPU_HEAVY = {"check_sam3_directions.py", "check_sam3_vram.py", "check_erase_rose.py",
              "check_depthedit_erase.py",
-             "check_dvd.py"}                # DVD: ~4 GB of weights on the card, a real run
+             "check_dvd.py",                # DVD: ~4 GB of weights on the card, a real run
+             # SAM 3 on TensorRT builds its engines in the check (2026-12-04): beside the pool's GPU checks the
+             # builder timed its kernels on a busy card and the masks moved (IoU 0.935, 0.9975 alone); and
+             # the speed-ups check compares two of its own runs
+             "check_sam3_tensorrt.py", "check_sam3_speedups.py"}
 SOLO |= GPU_HEAVY
 #: A check's exit code for "couldn't run here" (_fixtures.SKIP_CODE).
 SKIP_CODE = 3

@@ -166,33 +166,30 @@ Popup {
     // hover mode: beside the project list, which keeps the keyboard and its clicks
     modal: !hoverMode
     focus: !hoverMode
-    onVisibleChanged: Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
+    // clear glass at 95% frost under Liquid Glass, as the theme popout (user, 2026-12-03): the window's picture
+    // while it shows (Theme.glassPopups: kept even though it is a modal)
+    onVisibleChanged: {
+        Theme.modals = Math.max(0, Theme.modals + (visible ? 1 : -1))
+        Theme.glassPopups = Math.max(0, Theme.glassPopups + (visible ? 1 : -1))
+    }
     Overlay.modal: Item {}
     transformOrigin: hoverMode ? Popup.Center : Popup.Top
     // a Change… picker open over it: a click there is not a click outside; hover mode
     // closes by itself
     closePolicy: picker.opened || hoverMode ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    enter: Transition {
-        ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
-            NumberAnimation { property: "scale"; from: 0.85; to: 1; duration: Theme.dur(320); easing.type: Easing.OutBack }
-        }
-    }
-    exit: Transition {
-        ParallelAnimation {
-            NumberAnimation { property: "opacity"; to: 0; duration: Theme.dur(140) }
-            NumberAnimation { property: "scale"; to: 0.92; duration: Theme.dur(140) }
-        }
-    }
+    enter: PopIn {}
+    exit: PopOut {}
 
     background: Rectangle {
         id: card
-        radius: 14
-        color: Theme.field
-        border.width: 1
+        radius: projectFoldersGlass.visible ? 24 : 14
+        color: projectFoldersGlass.visible ? "transparent" : Theme.field
+        border.width: projectFoldersGlass.visible ? 0 : 1
         border.color: Theme.borderStrong
-        layer.enabled: true
+        LiquidGlass { id: projectFoldersGlass; objectName: "projectFoldersGlass"; z: -1; variant: "clear"; useWindow: true
+                      frostSet: 0.95; radius: card.radius; margin: 10; hoverable: false; inkGuard: 0 }
+        layer.enabled: !projectFoldersGlass.visible
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: "#000000"
@@ -200,7 +197,7 @@ Popup {
             shadowOpacity: Theme.isDark ? 0.6 : 0.2
             shadowVerticalOffset: 8
         }
-        PopupGrain { radius: card.radius }   // the window's film grain
+        PopupGrain { radius: card.radius; visible: !projectFoldersGlass.visible }   // the window's film grain
         // the pointer over the panel (padding too: on the popup's own item) keeps it open
         HoverHandler {
             id: panelHover
@@ -224,7 +221,7 @@ Popup {
     }
 
     component Small: Text {
-        color: Theme.fgMuted
+        color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
         font.family: Theme.bodyFont
         font.pixelSize: Theme.bodySize
     }
@@ -236,8 +233,8 @@ Popup {
             Layout.fillWidth: true
             spacing: 10
             Text {
-                text: "PROJECT FOLDERS"
-                color: Theme.fgMuted
+                text: Tr.t("PROJECT FOLDERS")
+                color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.tabFont
                 font.pixelSize: Theme.smallSize
                 font.letterSpacing: 1.2
@@ -246,9 +243,9 @@ Popup {
             Text {
                 objectName: "projectFoldersName"
                 Layout.fillWidth: true
-                text: "·  " + popup.projectName
+                text: Tr.t("·  " + popup.projectName)
                 elide: Text.ElideRight
-                color: Theme.fg
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
                 font.weight: Font.DemiBold
@@ -280,17 +277,17 @@ Popup {
                 objectName: "projectFoldersFresh"
                 x: 10; y: 8
                 width: parent.width - 20
-                text: "This folder has no stage folders yet. Create Missing Folders makes them, or point "
-                      + "each one at a folder you already have."
+                text: Tr.t("This folder has no stage folders yet. Create Missing Folders makes them, or point "
+                      + "each one at a folder you already have.")
                 wrapMode: Text.WordWrap
-                color: Theme.fg
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                 font.family: Theme.bodyFont
                 font.pixelSize: Theme.bodySize
             }
         }
         Small {
             Layout.fillWidth: true
-            text: "Studio found these folders by name. Change any that is wrong and every stage follows."
+            text: Tr.t("Studio found these folders by name. Change any that is wrong and every stage follows.")
             wrapMode: Text.WordWrap
         }
 
@@ -304,8 +301,8 @@ Popup {
                 spacing: 8
                 Text {
                     Layout.preferredWidth: 92
-                    text: row.modelData.label
-                    color: Theme.fg
+                    text: Tr.t(row.modelData.label)
+                    color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
                     font.weight: Font.DemiBold
@@ -315,9 +312,9 @@ Popup {
                     id: pathText
                     objectName: "projectFolderPath"
                     Layout.fillWidth: true
-                    text: row.modelData.path
+                    text: Tr.t(row.modelData.path)
                     elide: Text.ElideMiddle
-                    color: row.modelData.exists ? Theme.fg : Theme.fgMuted
+                    color: row.modelData.exists ? Theme.fgIn(typeof parent !== "undefined" ? parent : null) : Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.bodySize
                     font.italic: row.modelData.overridden
@@ -329,8 +326,8 @@ Popup {
                     objectName: "projectFolderCount"
                     Layout.preferredWidth: 86
                     horizontalAlignment: Text.AlignRight
-                    text: popup.count(row.modelData)
-                    color: row.modelData.exists ? Theme.fgMuted : Theme.warning
+                    text: Tr.t(popup.count(row.modelData))
+                    color: row.modelData.exists ? Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) : Theme.warning
                     font.family: Theme.bodyFont
                     font.pixelSize: Theme.smallSize + 1
                 }

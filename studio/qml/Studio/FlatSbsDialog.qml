@@ -48,7 +48,7 @@ Popup {
 
     FolderDialog {
         id: pick
-        title: "Where to write the 2D Full SBS"
+        title: Tr.t("Where to write the 2D Full SBS")
         currentFolder: Shell.pathToUrl(dlg.folder)
         onAccepted: folderBox.text = Shell.urlToPath(selectedFolder).replace(/\\/g, "/")
     }
@@ -88,18 +88,18 @@ Popup {
     contentItem: ColumnLayout {
         spacing: 14
         Text {
-            text: Theme.headingText("Render as 2D Full SBS")
-            color: Theme.fg
+            text: Tr.t(Theme.headingText("Render as 2D Full SBS"))
+            color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
             font.family: Theme.headingFont
             font.pixelSize: Theme.headingSize
             font.weight: Font.DemiBold
             Layout.fillWidth: true
         }
         Text {
-            text: "For a clip with no depth to give it, such as end credits: the same picture in both eyes, "
+            text: Tr.t("For a clip with no depth to give it, such as end credits: the same picture in both eyes, "
                   + "side by side, written with Merging's Encoding Settings under the name Merging gives a Full SBS. "
-                  + "It's done when it's written: the clip moves to finished and skips Splatting, Inpainting and Merging."
-            color: Theme.fgMuted
+                  + "It's done when it's written: the clip moves to finished and skips Splatting, Inpainting and Merging.")
+            color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
             wrapMode: Text.WordWrap
             font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize
             Layout.fillWidth: true
@@ -108,26 +108,26 @@ Popup {
             columns: 2
             columnSpacing: 12; rowSpacing: 6
             Layout.fillWidth: true
-            Text { text: "Clip"; color: Theme.fgMuted; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
+            Text { text: Tr.t("Clip"); color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
             Text {
                 objectName: "flatSbsClip"
-                text: dlg.path.replace(/^.*[\\/]/, "")
-                color: Theme.fg; elide: Text.ElideMiddle
+                text: Tr.t(dlg.path.replace(/^.*[\\/]/, ""))
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); elide: Text.ElideMiddle
                 font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold
                 Layout.fillWidth: true
             }
-            Text { text: "Written as"; color: Theme.fgMuted; visible: dlg.fileName.length > 0
+            Text { text: Tr.t("Written as"); color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); visible: dlg.fileName.length > 0
                    font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize }
             Text {
                 objectName: "flatSbsFile"
                 visible: dlg.fileName.length > 0
-                text: dlg.fileName
-                color: Theme.fg; elide: Text.ElideMiddle
+                text: Tr.t(dlg.fileName)
+                color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); elide: Text.ElideMiddle
                 font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize
                 Layout.fillWidth: true
             }
         }
-        Text { text: "Send it to"; color: Theme.fg; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
+        Text { text: Tr.t("Send it to"); color: Theme.fgIn(typeof parent !== "undefined" ? parent : null); font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
         RowLayout {
             spacing: 8
             Layout.fillWidth: true
@@ -141,7 +141,7 @@ Popup {
             AccentButton { text: "Browse..."; kind: "outline"; onClicked: pick.open() }
         }
         Text {
-            text: dlg.folder ? "" : "Pick a folder: Merging's Output Folder is empty."
+            text: Tr.t(dlg.folder ? "" : "Pick a folder: Merging's Output Folder is empty.")
             visible: text.length > 0
             color: Theme.danger
             font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize

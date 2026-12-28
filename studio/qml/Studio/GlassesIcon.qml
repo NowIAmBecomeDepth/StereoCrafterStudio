@@ -9,7 +9,7 @@ import Studio
 // scaled to `width`.
 Item {
     id: icon
-    property color color: Theme.fg
+    property color color: Theme.fgIn(typeof parent !== "undefined" ? parent : null)
     implicitWidth: 30
     implicitHeight: Math.round(implicitWidth * 640 / 1263)
 

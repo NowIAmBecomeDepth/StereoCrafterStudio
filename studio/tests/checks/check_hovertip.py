@@ -48,6 +48,12 @@ def tips():
     walk(win.contentItem())
     return out
 
+def away():
+    """Where the pointer rests between tips: not (5, 5), which is on the title bar's name now (its own tip,
+    'Open the manual'), but the window's bottom-right corner."""
+    return QPoint(win.width() - 4, win.height() - 4)
+
+
 def visible_ok(it):
     p = it.parentItem()
     while p is not None:
@@ -65,7 +71,7 @@ for t in live:
     row = t.parentItem()
     # hover over the right part of the row (the control, not the label)
     pt = row.mapToScene(QPointF(20, row.height() / 2)).toPoint()   # the label: a click on a Browse button opens a modal dialog
-    QTest.mouseMove(win, QPoint(5, 5)); QTest.qWait(150)
+    QTest.mouseMove(win, away()); QTest.qWait(150)
     QTest.mouseMove(win, pt); QTest.qWait(250)
     early = t.property("showing")
     print("   dismissed before wait:", t.property("dismissed"))
@@ -79,8 +85,11 @@ for t in live:
     # Never over the pointer: pushed back into the window it covered it, and
     # the click below landed on the tip, not the setting.
     b = t.property("bubble")                                       # where Qt really drew it,
-    tl = b.mapToScene(QPointF(0, 0))                               # both corners through the
-    br = b.mapToScene(QPointF(b.width(), b.height()))              # page zoom (Main.qml)
+    if b is None:                                                  # never shown: no popup was made
+        tl = br = QPointF(-1, -1)
+    else:
+        tl = b.mapToScene(QPointF(0, 0))                           # both corners through the
+        br = b.mapToScene(QPointF(b.width(), b.height()))          # page zoom (Main.qml)
     covers = shown and tl.x() <= pt.x() <= br.x() and tl.y() <= pt.y() <= br.y()
     # Too tall for either side of the row, Qt keeps it in the window, over the
     # pointer -- by design (HoverTip: a click on it hides it). Only a tip that
@@ -93,6 +102,13 @@ for t in live:
     # alone -- a click on Start started a job on the config seeded from the
     # user's own settings. Rows are clicked on their label, as before.
     is_button = hasattr(row, "clicked") or row.metaObject().className().startswith(("AccentButton", "IconButton", "Btn"))
+    # the title bar's are all actions on a TapHandler (no clicked signal): the project name opens a folder
+    # picker -- modal, every tip after it stayed shut -- and the mode pill switches to Auto Mode (2026-11-19)
+    p = row
+    while p is not None and not is_button:
+        # (the mode pill beside it when there is no title bar, and the engine tabs, 2026-12-21: a click leaves the page)
+        is_button = p.metaObject().className().startswith(("TitleBar", "EngineRail")) or p.objectName() == "studioAutoMode"
+        p = p.parentItem()
     if is_button:
         after_click = False
     else:
@@ -100,7 +116,7 @@ for t in live:
         QTest.mouseRelease(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt); QTest.qWait(200)
         after_click = t.property("showing")
     QTest.keyClick(win, Qt.Key.Key_Escape); QTest.qWait(100)
-    QTest.mouseMove(win, QPoint(5, 5)); QTest.qWait(250)
+    QTest.mouseMove(win, away()); QTest.qWait(250)
     gone = t.property("showing")
     ok = wrapped and (not early) and shown and (not covers) and (not after_click) and (not gone)
     fails += not ok
@@ -114,7 +130,7 @@ t0.setProperty("tip", "smintroscenes00005857_1920_merged_full_sbs\nsmintroscenes
                       "smintroscenes00005857_1920_merged_full_sbs_R.mov\nClick to tick or untick.")
 row = t0.parentItem()
 pt = row.mapToScene(QPointF(20, row.height() / 2)).toPoint()
-QTest.mouseMove(win, QPoint(5, 5)); QTest.qWait(250)
+QTest.mouseMove(win, away()); QTest.qWait(250)
 QTest.mouseMove(win, pt); QTest.qWait(1000)
 pop = t0.property("popup")
 ci = pop.property("contentItem") if pop is not None else None
@@ -123,7 +139,7 @@ inside = bool(t0.property("showing")) and ci is not None and ci.property("conten
 fails += not inside
 print(f"{'OK ' if inside else 'BAD'} a long file name stays inside the tip: text "
       f"{ci.property('contentWidth') if ci is not None else '?'} in {ci.width() if ci is not None else '?'}")
-QTest.mouseMove(win, QPoint(5, 5)); QTest.qWait(250)
+QTest.mouseMove(win, away()); QTest.qWait(250)
 t0.setProperty("tip", _old_tip)
 
 after = hashlib.sha256(rec.read_bytes()).hexdigest() if rec.exists() else None

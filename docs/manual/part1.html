@@ -51,7 +51,7 @@
     <div class="stage">
       <div class="n">1.</div>
       <div class="name">Depth Map</div>
-      <div class="does">Makes a <b>depth map</b> for each clip, with DepthCrafter, VDA (Video Depth Anything) or DVD: a black-and-white video where white is near and black is far.</div>
+      <div class="does">Makes a <b>depth map</b> for each clip, with DepthCrafter, H3, VDA (Video Depth Anything) or DVD: a black-and-white video where white is near and black is far.</div>
     </div>
     <div class="stage">
       <div class="n">2.</div>
@@ -72,7 +72,7 @@
       <div class="does">Puts the left and right eyes together into the finished 3D video.</div>
     </div>
   </div>
-  <p class="pipeline-foot">Beside the four numbered stages, the <span class="btn">Extra</span> tab holds
+  <p class="pipeline-foot">Beside the four stages, the <span class="btn">Extra</span> tab holds
      <b>Scene Cut</b>, the <b>Depth Map Editor</b>, where you can fix a depth map by hand before
      Splatting uses it (Part 3), and <b>Edge Fill</b>, for the strip a deep warp leaves at a frame's edge.</p>
 
@@ -86,7 +86,7 @@
      cut detection, another editor, or by hand. Put the clips in your Source folder (section 4) and
      start at DepthCrafter. <b>Scene Cut</b> is included for convenience, so you can do the cutting
      without leaving Studio, which is why it sits in the <span class="btn">Extra</span> tab rather
-     than being a numbered stage.</p>
+     than being a stage of its own.</p>
 
   <h3>Where the 3D look is made</h3>
   <p>Most of your creative choices happen in <b>Splatting</b>. <b>Disparity</b> (Depth Strength) sets how
@@ -120,9 +120,10 @@
         or an RTX workstation card, with an up-to-date driver (version 580 or newer). Studio does its
         work on the card. GTX 10 series and older NVIDIA cards can't run it, and neither can cards
         from other makers.</li>
-    <li><b>Graphics memory (VRAM):</b> the more the better. 16 GB runs everything comfortably;
-        smaller cards work with lighter settings (see <a href="appendices.html#cards">Appendix A</a>). Inpainting V2, an experimental
-        option for problem scenes only, is the exception: it wants 20 GB or more, or plenty of system memory instead (see <a href="part2.html#inp-v2">Inpainting V2</a>).
+    <li><b>Graphics memory (VRAM):</b> <b>12 GB or more is highly recommended.</b> 16 GB runs everything comfortably;
+        an 8 GB card works, but its depth may be less stable;
+        smaller cards work with lighter settings (see <a href="appendices.html#cards">Appendix A</a>). Inpainting V2
+        is the heaviest: on most cards it streams its model from system memory, so it wants 32 GB of RAM (see <a href="part2.html#inp-v2">Inpainting V2</a>).
         Studio has been tested on a machine with an RTX 5060 Ti with 16 GB of VRAM and 32 GB of system
         RAM.</li>
     <li>Two free tools that must be installed and <i>on your PATH</i> (so any program can find them):
@@ -153,15 +154,17 @@
       editor's Segment page -- see <a href="part3.html#sam3">Setting up SAM 3</a>.</li>
     <li><b>ROSE</b> (Erase from Clip, Edge Fill, about 3.7 GB): <span class="btn">Set Up ROSE</span> in the
       editor's Erase panel -- it builds an environment of its own.</li>
-    <li><b>AllTracker</b> (Edge Fill's Copy From Other Frames, the default, 66 MB): downloads in Models.</li>
-    <li><b>SEA-RAFT</b> (Edge Fill's Copy From Other Frames, the other choice, 79 MB): downloads in Models.</li>
+    <li><b>NVIDIA TensorRT</b> (2.3 GB of packages): <b>strongly recommended</b>. DepthCrafter, DVD and Inpainting run up
+      to twice as fast with their TensorRT box on, and SAM 3 and ROSE get faster too. Studio works without it.</li>
+    <li><b>AllTracker</b> (Edge Fill's Copy From Other Frames, the default): comes with Studio.</li>
+    <li><b>SEA-RAFT</b> (Splatting's Rain, and Edge Fill's Copy From Other Frames, the other choice): comes with Studio.</li>
     <li><b>MiniMax-Remover</b> (Edge Fill's other Inpainter, 2.6 GB; non-commercial use only): downloads in
       Models.</li>
+    <li><b>LightVAE</b> (Inpainting V2 and MiniMax-Remover, 250 MB): a faster decoder for their Wan VAE; downloads
+      in Models.</li>
     <li><b>Scene Cut</b>: OmniShotCut, and DINOv3 (gated) and SSCD for cut validation, download in Models;
-      TransNetV2 comes with Studio. AutoShot is only in the SceneCutGUI bundle on Google Drive
-      (<span class="btn">Get It</span> opens it): put <code>ckpt_0_200_0.pth</code> in the models folder's
-      <code>SceneCut</code> folder.</li>
-    <li><b>Inpainting V2</b> (experimental, 46.6 GB): also <span class="btn">Download V2 Weights</span> on its
+      AutoShot and TransNetV2 come with Studio.</li>
+    <li><b>Inpainting V2</b> (46.6 GB): also <span class="btn">Download V2 Weights</span> on its
       page -- Wan 2.1 VACE's text encoder, VAE and tokenizer, and StereoCrafter2.</li>
   </ul>
   <div class="tip"><b>Tip</b><span>A stage whose model isn't there says so when you press
@@ -185,7 +188,7 @@
   </figure>
   <div class="tip"><b>A desktop shortcut</b><span>Right-click <code>StereoCrafter Studio.exe</code> and choose
      <b>Send to &gt; Desktop (create shortcut)</b> (on Windows 11, <b>Show more options</b> first) to start Studio
-     from your desktop, or pin it to the taskbar. The <b>App Icon</b> picker in the theme popout changes the icon's
+     from your desktop, or pin it to the taskbar. The <b>App Icon</b> picker in <b>Settings</b> → <b>Appearance</b> changes the icon's
      colour live -- on the window, the taskbar and that shortcut.</span></div>
   <p>Studio remembers your settings, folders, theme and window size by itself, and saves them when
      you close it. If something goes wrong before the window appears, a window opens with the
@@ -202,16 +205,15 @@
   <figure class="shot" data-markers="01_window">
     <div class="frame"><div class="canvas">
       <img src="shots/01_window.webp" alt="The Studio window on the DepthCrafter page">
-      <span class="marker" style="left:17.5%;top:1.9%">1</span>
-      <span class="marker" style="left:49.6%;top:4.6%">2</span>
-      <span class="marker" style="left:71.2%;top:4.6%">3</span>
-      <span class="marker" style="left:61%;top:4.4%">4</span>
-      <span class="marker" style="left:65.7%;top:3%">5</span>
-      <span class="marker" style="left:81.6%;top:4.6%">6</span>
-      <span class="marker" style="left:1.5%;top:11.4%">7</span>
-      <span class="marker" style="left:84.8%;top:64%">8</span>
-      <span class="marker" style="left:43%;top:93%">9</span>
-      <span class="marker" style="left:5.6%;top:98.4%">10</span>
+      <span class="marker" style="left:27%;top:3%">1</span>
+      <span class="marker" style="left:48%;top:8.7%">2</span>
+      <span class="marker" style="left:80.3%;top:11.7%">3</span>
+      <span class="marker" style="left:53%;top:8.7%">4</span>
+      <span class="marker" style="left:69.5%;top:11.7%">5</span>
+      <span class="marker" style="left:68%;top:2.8%">6</span>
+      <span class="marker" style="left:6.95%;top:23%">7</span>
+      <span class="marker" style="left:8.5%;top:80%">8</span>
+      <span class="marker" style="left:6.8%;top:98.3%">9</span>
     </div></div>
     <figcaption>The DepthCrafter page, with a chapter picked.</figcaption>
   </figure>
@@ -221,14 +223,13 @@
         three buttons on the right are the usual minimise, maximise and close. In the middle is the
         name of the project you're working on: click it to switch to another project (see
         <a href="#switch-project">Switching projects</a>).</div></li>
-    <li><div><b>Stage tabs.</b> One tab per step, numbered in the order you use them, then
+    <li><div><b>Stage tabs.</b> One tab per step, in the order you use them, then
         <span class="btn">Extra</span>. Click a tab to change stage. <kbd>Ctrl</kbd>+<kbd>Tab</kbd>
         goes to the next one. Hover over <span class="btn">Extra</span> to pick one of its tools from the list
-        that drops down, or over <span class="btn">Depth Map</span> to pick DepthCrafter, VDA, DVD or Blend; a click on the
+        that drops down, or over <span class="btn">Depth Map</span> to pick DepthCrafter, H3, VDA, DVD or Blend; a click on the
         tab opens the one you used last.</div></li>
-    <li><div><b>Theme.</b> Colours and look: pick a theme, and turn Frosted Glass, Section Outlines
-        and Film Grain on or off. The <b>UI Scale</b> knob makes everything bigger or smaller
-        (Part 5).</div></li>
+    <li><div><b>Theme.</b> Colours and look: <b>Liquid Glass</b> with a backdrop, or <b>Minimalist</b> with a
+        plain colour theme, and the accent, film grain and more (<a href="part5.html#themes">Part 5</a>).</div></li>
     <li><div><b>Beginner Mode.</b> Hides the advanced settings and explains everything in plainer
         words. See <a href="#beginner">section 5</a>.</div></li>
     <li><div><b>Settings</b> (the gear, or <kbd>Ctrl</kbd>+<kbd>,</kbd>). Everything that isn't on the
@@ -241,15 +242,17 @@
         which unloads the models the stages are keeping, to free the card and RAM for something else (not while a
         job runs; Inpainting V2 lets go of its models by itself when its batch ends).</div></li>
     <li><div><b>The page.</b> The stage's settings, in panels. Hover over any setting, or its name,
-        to see what it does.</div></li>
-    <li><div><b>Current Clip Info</b> shows the clip being worked on, and has the
-        <span class="btn">Open Console</span> button (more on the console below).</div></li>
-    <li><div><b>The action bar.</b> The progress of the running job, a line saying what it's doing,
-        and the buttons that start and stop it. <span class="btn">View Output Folder</span> opens the
-        folder the results go to.</div></li>
+        to see what it does. Settings you rarely need are folded away in a drawer at the bottom of a panel: click its
+        title to open it. A stage with more than one engine (Depth Map, Inpainting) has a tab for each down the
+        page's left edge.</div></li>
+    <li><div><b>Progress.</b> The running job, a line saying what it's doing, and the buttons that start and
+        stop it. Its small icons are the <span class="btn">…</span> menu (the stage's other actions), <b>View Output
+        Folder</b> and <b>Open Console</b>. More in <a href="part4.html#queue">Part 4</a>.</div></li>
     <li><div><b>Status line.</b> <i>Ready</i> when nothing is running; otherwise which stage is
         busy and what it's doing, whichever tab you're looking at.</div></li>
   </ol>
+  <p><span class="btn">Switch to Auto Mode</span>, at the top right, leaves the stages behind and converts a whole
+     movie for you: see <a href="part4.html#automode">Auto Mode</a>.</p>
 
   <h3>Settings</h3>
   <p>The gear opens Settings. The list on the left starts with the options of the stage you're
@@ -261,15 +264,17 @@
     <figcaption>Settings → Studio: save everything now, set your project folder, check for a newer
       Studio, open the console, or quit.</figcaption>
   </figure>
-  <p><b>Appearance</b> has two groups:</p>
+  <p><b>Appearance</b> has the look of the window:</p>
   <ul>
-    <li><b>Window</b>: <b>Show Tips</b> turns the tips above each stage's progress bar on or off, and
+    <li><b>Show Tips</b> turns the tips above each stage's progress on or off, and
         <b>Fit Window to Content</b> sizes the window to the page you're on
         (<kbd>Ctrl</kbd>+<kbd>0</kbd> does the same from anywhere).</li>
-    <li><b>Projects</b>: the <b>Projects Folder</b> that holds all your projects, and an optional
-        <b>TV Shows Folder</b> if you keep shows somewhere else. See
-        <a href="#switch-project">Switching projects</a>.</li>
+    <li><b>UI Scale</b> makes everything bigger or smaller, and <b>App Icon</b> picks Studio's icon
+        (<a href="part5.html#settings-appearance">Part 5</a>).</li>
   </ul>
+  <p><b>Studio</b> has your <b>Projects Folder</b>, which holds all your projects, and an optional
+     <b>TV Shows Folder</b> if you keep shows somewhere else (<a href="#switch-project">Switching projects</a>), the
+     <a href="#resolve-markers">DaVinci Resolve markers</a>, and <a href="#tidy-finished">Tidy Finished Folders</a>.</p>
   <p>At the top of <b>Studio</b>, <span class="btn">Open the Manual</span> opens this manual, and at the top
      of each stage's section a button opens that stage's own part of it (<kbd>F1</kbd> does the same from
      any page). Clicking <b>StereoCrafter Studio</b> in the window's top-left corner opens it at
@@ -282,7 +287,9 @@
      that differ from the latest version; <span class="btn">Install &amp; Restart</span> brings it up to date
      and sets it up so later updates work as usual. Your settings, models, projects and outputs stay; changes
      made to Studio's own files are replaced.</p>
-  <p id="models"><b>Models</b> shows where Studio keeps its models and which of them are on this PC:</p>
+  <p id="models"><b>Models</b> shows where Studio keeps its models and which of them are on this PC, listed under the stage that uses them (the ones several stages use come first).
+     Each row says <b>Required</b> or <b>Optional</b>, and what it's needed for; everything Auto Mode uses is Required.
+     NVIDIA TensorRT is <b>Strongly recommended</b>: not needed, but the biggest speed-up for most stages:</p>
   <ul>
     <li><b>Models folder</b>: <span class="btn">Change…</span> points Studio at another folder or drive -- one
         with more room, or one two installs share. Nothing is moved or copied: move the model folders there
@@ -314,8 +321,20 @@
      Installed. Pick the <code>weights</code> folder itself, not the install above it. A model it doesn't have
      downloads into that folder, and ROSE needs <span class="btn">Set Up ROSE</span> again.</span></div>
 
+  <h3 id="folder-boxes">Folder boxes</h3>
+  <p>Each folder a stage reads from or writes to is a box showing the folder's name, or the clip's when it's
+     set to a single clip.</p>
+  <ul>
+    <li><b>Click</b> it to choose a folder, or a clip where one will do.</li>
+    <li><b>Drop</b> a folder or a clip on it from Windows' File Explorer. While you're dragging, the boxes that
+      can take it are outlined in the accent colour; one that can't turns red and says why.</li>
+    <li><b>Hover</b> over it for the whole path, with <span class="btn">Copy Path</span> and
+      <span class="btn">Paste Path</span>.</li>
+    <li>A folder that isn't there any more says <b>Not found</b>.</li>
+  </ul>
+
   <h3>Picking folders and clips</h3>
-  <p>Every <span class="btn">Browse</span> button opens Studio's folder picker, laid out like Windows'
+  <p>Clicking a folder box opens Studio's folder picker, laid out like Windows'
      File Explorer: your pinned folders and drives on the left, the folder's contents in the middle, and a
      preview of what is highlighted on the right. Every folder shows how many clips (or folders) it holds.</p>
   <ul>
@@ -351,13 +370,13 @@
     <li><span class="btn">Windows Explorer…</span> opens Windows' own dialog instead, if you'd rather pick
       that way. Where a clip will do too, it asks whether you're picking a folder or a clip. To always
       pick that way, turn on <b>Settings &gt; Studio &gt; Pick Folders with Windows Explorer</b>: every
-      Browse then opens Windows' dialog straight away.</li>
+      folder box then opens Windows' dialog straight away.</li>
   </ul>
 
   <h3>The console</h3>
   <p>The console is a separate window that shows what Studio is doing behind the scenes, line by
      line. You don't need it to use Studio, but it's the first place to look when something goes
-     wrong. Open it with <span class="btn">Open Console</span>, or <kbd>Ctrl</kbd>+<kbd>`</kbd>.</p>
+     wrong. Open it with the console icon in any stage's Progress, or <kbd>Ctrl</kbd>+<kbd>`</kbd>.</p>
   <figure class="shot" style="max-width:760px">
     <div class="frame"><div class="canvas"><img src="shots/07_console.webp" alt="The console window"></div></div>
     <figcaption>One tab per stage, plus <b>All</b>, which has everything. Progress bars are drawn
@@ -410,7 +429,8 @@
   </table>
   <p>A mouse with side buttons: <span class="btn">Settings</span> &gt; <b>Studio</b> &gt; <b>Mouse Side Buttons</b>
      gives each one a Splatting action -- flip the preview card, Pick Convergence, play, step frames or clips,
-     add a keyframe, update the sidecar and more. They work on the Splatting page with a clip in the preview.</p>
+     add a keyframe, update the sidecar and more. They work on the Splatting page with a clip in the preview;
+     Pick Convergence works in Full Preview too, right where you point.</p>
 </section>
 
 <!-- ======================================================================== -->
@@ -558,7 +578,7 @@
 
   <h3 id="switch-project">Switching projects</h3>
   <p>If you keep all your projects in one folder, tell Studio where it is once: <b>Settings</b> →
-     <b>Appearance</b> → <b>Projects Folder</b>. Then click the project name in the title bar, and every
+     <b>Studio</b> → <b>Projects Folder</b>. Then click the project name in the title bar, and every
      project in that folder is shown as a tile. Click one to switch to it.</p>
   <ul>
     <li><b>Movies</b> and <b>TV Shows</b> are on separate tabs. The list opens on the tab of the
@@ -640,10 +660,10 @@
   <figure class="shot">
     <div class="frame"><div class="canvas">
       <img src="shots/04_chapter_picker.webp" alt="The chapter list, open on Splatting">
-      <span class="marker" style="left:88.6%;top:7%">1</span>
-      <span class="marker" style="left:82%;top:7%">2</span>
+      <span class="marker" style="left:99%;top:8.7%">1</span>
+      <span class="marker" style="left:84.6%;top:8.7%">2</span>
     </div></div>
-    <figcaption><b>1</b> The chapter list. <b>2</b> <span class="btn">Change Folders</span> shows
+    <figcaption><b>1</b> The chapter list. <b>2</b> The folder button (<span class="btn">Change Folders</span>) shows
       the folders a chapter filled in, if you want to check or change them.</figcaption>
   </figure>
   <p>Each stage has its own chapter choice, because you'll usually have different chapters at
@@ -652,6 +672,42 @@
      hand switches back to it too. A project without chapter folders lists <b>Whole project</b>
      (<a href="#flat-project">above</a>). To put every stage on the same chapter in one go, use the
      <a href="#chapter-chip">chapter chip</a> in the title bar.</p>
+  <h3 id="resolve-markers">Marker colours from DaVinci Resolve</h3>
+  <p>If you check your 3D in DaVinci Resolve, you can mark the clips that need another pass with clip
+     markers there, and work on just those clips in Studio. Open the timeline in Resolve, then in Studio click
+     the project name in the title bar and choose <span class="btn">Import Markers from DaVinci Resolve…</span>
+     (or go to <b>Settings</b> → <b>Studio</b> and click <span class="btn">Import</span> beside <b>Import Markers
+     from DaVinci Resolve</b>, which works without a project too). Studio reads the clip markers on the timeline open in Resolve now (nothing in Resolve
+     is changed) and finds the chapter each marked clip belongs to in your project. When Settings opens, its
+     row already says what Resolve has, for example "Main: Yellow 54, Blue 3 clips in this project", or that
+     Resolve isn't open.</p>
+  <p>Every colour you used then sits at the top of every chapter list, above the chapters, with its dot and
+     how many clips it marks: <b>Yellow markers · 54 clips</b>. Pick one, and that stage works on just those
+     clips, wherever they are: <b>Upcoming Jobs</b> lists them from every chapter, with each clip's chapter
+     under its name. <span class="btn">Start</span> runs them one chapter at a time, each with that chapter's
+     folders, so every result goes where that chapter's results always go. Nothing is copied anywhere, and
+     your folder fields stay as they were. <span class="btn">Process Selected</span> works the same way on the
+     clips you tick, and <span class="btn">Stop</span> stops after the chapter that's running.</p>
+  <p>The colours are kept with the project. Import again after you change markers in Resolve: a marker
+     you took off there leaves the list. A marked clip that isn't in one of the project's chapter folders
+     is left out, and the import says how many were.</p>
+  <p>Your project doesn't need chapters. In a <a href="#flat-project">project without chapters</a> the
+     marked clips are its own, worked on in its folders. With no project open, or when your files are kept in
+     folders of your own, a colour picks out the clips of those names in the folders the stage already has:
+     a merged clip marked in Resolve finds its splat in Splatting and its source clip in DepthCrafter.</p>
+  <p>DepthCrafter, H3, Video Depth Anything, DVD, Blend, Splatting, Inpainting, Inpainting V2 and Merging list
+     the colours.</p>
+  <p><b>Taking markers off in Resolve.</b> Once clips are fixed, <b>Remove Markers in DaVinci Resolve</b> (in
+     <b>Settings</b> → <b>Studio</b>, once the open timeline has clip markers) has a button for each colour Resolve has
+     now. It asks first, then takes every clip marker of that colour off the open timeline, in Resolve itself, and the
+     colour leaves the chapter lists. A copy of each marker is kept in the project folder's
+     <code>.resolve_markers_removed</code> folder.</p>
+
+  <h3 id="tidy-finished">Tidy Finished Folders</h3>
+  <p>Running a chapter again moves its clips one <code>finished</code> folder deeper each time.
+     <b>Settings</b> → <b>Studio</b> → <b>Tidy Finished Folders</b> brings a chapter's source clips, depth maps and splats
+     back up into one <code>finished</code> folder, their sidecars with them. It shows what will move first. The row is only
+     there when a chapter needs it.</p>
 </section>
 
 <!-- ======================================================================== -->
@@ -698,6 +754,8 @@
   addEventListener("scroll", f, { passive: true }); f();
   b.addEventListener("click", function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); });
 })();</script>
+<script src="manual.js"></script>
+<script src="glass.js"></script>
 <script src="search_index.js"></script>
 <script src="search.js"></script>
 </body>

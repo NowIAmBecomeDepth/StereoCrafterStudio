@@ -56,16 +56,19 @@ import cv2
 import numpy as np
 
 from . import erase as E
-from . import minimax_env, rose_env
+from . import minimax_env, rose_env, v2_env
 
 logger = logging.getLogger(__name__)
 
 STEPS = 6                 # ROSE's steps: 6 matched 50 on the bench; 3-4 lost detail
 #: the inpainters (user, 2026-11-03): ROSE, or MiniMax-Remover (minimax_env.py) -- the same crop, mask and
 #: finishing; MiniMax-Remover blanks its mask itself (so no Pre-fill) and runs its own 6 steps
-INPAINTERS = ("MiniMax-Remover", "ROSE")     # Edge Fill's default first
+INPAINTERS = ("MiniMax-Remover", "ROSE", "Inpainting V2")     # Edge Fill's default first; V2: v2_env.py
 STRIP_PAD = 8             # px past the mask's holes: the inpainter's smear
 FEATHER = 16              # px the fill fades into the picture over, past the strip
+#: Depth Aware's Edge Blur (user, 2026-11-20: a subject crossing the strip was cut out "harsh and not completely
+#: accurate"): the near mask's outline blurred over this many px (sigma), so the fill fades into it
+DEPTH_SOFTEN = 4
 OVERMASK = 4              # px ROSE refills past that fade (28 extrapolated a sloping roof
                           # line 1.75 px off; 4: 1.22 px, strip 29.1 vs 27.9 dB, no seam line)
 ROSE_HEIGHT = 560         # ROSE works the crop at about this height (0.54 of 1038); Merging's Size
@@ -87,6 +90,25 @@ TILE_OVERLAP = 80
 #: and over time, is taken off. 784: +0.5 dB; 560 lost 0.3 dB with it, so it isn't used there.
 COLOUR_MATCH_FROM = 700         # the Resolutions from this up (784) and Native
 GRAIN_BAND = 96           # px of picture past the mask whose grain the fill gets
+#: Merging's Shadow stamps its blend mask sideways past every hole -- the frame-edge strip's too -- so
+#: Inpainting's picture shows through the real one there, and where it is darker the edge is (user,
+#: 2026-11-21, Spider-Man deliverus 00131496: the fill "darker than the real shadow"; the merge 4.6
+#: levels under the warped splat 56-100 px from the edge, and the colour match took the fill down to
+#: it). The splat's warped picture is the real one: read beside the strip, the difference --
+#: smoothed, a shade not detail -- is put back before the fill sees the edge, along each row with an
+#: edge hole, out this far past it, faded to nothing at its end.
+SHADE_REACH = 72          # px past the strip
+SHADE_ROWS = 24.0         # its smoothing down the frame, px
+SHADE_COLS = 3.0          # ...and across it
+SHADE_FADE = 16           # px it fades out over at the far end
+#: ...only when the splat is this merge's picture: the detail left once the shade is taken out, in
+#: levels (the clip's own splat 0.9-1.7; another frame's 5.1) -- a splat made again after the merge
+#: (another convergence) leaves the edge as it is.
+SHADE_MATCH = 3.0
+#: ...decided once for the clip (the frames' median), and the shade averaged over this many frames: decided
+#: frame by frame, a clip near the line had it on one frame and off the next -- a flicker beside the strip
+#: (user, 2026-11-21, Spider-Man asleep 00140398: median 3.13, 65 of 96 frames over)
+SHADE_FRAMES = 9
 GRAIN_FRAMES = 24         # frames sampled for the grain's statistics
 #: Match Detail (user, 2026-10-14; first tried on a cage-bars erase, where it took ROSE's fills from
 #: 6.8 to 9.2 against the picture's 9.3, in mean |Laplacian|): an unsharp mask of this sigma, its
@@ -429,6 +451,87 @@ def worst(meas: Dict, both: bool = False) -> Dict:
     return best
 
 
+# ---- a drawn line instead of the mask --------------------------------------------------------
+
+#: Draw Fill Line (user, 2026-12-03: "a manual line option to edge fill, i define where the mask line is for the
+#: inpainter to fill the rest to the edge"): a line drawn over one eye of a clip, kept beside the clips by clip
+#: name -- {"eye": "L" | "R", "edge": "left" | "right", "points": [[x, y], ...]}, x and y fractions of the eye's
+#: width and height. The fill reaches from that edge to the line on every row of every frame, in place of the
+#: splat mask's holes, and fades into the picture past it as usual. A clip with a line needs no splat.
+LINES = ".edge_fill_lines.json"
+
+
+def clean_line(line) -> Optional[Dict]:
+    """`line` as it is kept (its points top to bottom, inside the frame), or None when it isn't one: an eye, an
+    edge and at least one point -- one alone (user, 2026-12-03: "1 straight vertical line on 1 click") a straight
+    line down the whole frame at its x."""
+    try:
+        eye, edge = str(line["eye"]).upper(), str(line["edge"]).lower()
+        pts = [[float(x), float(y)] for x, y in line["points"]]
+    except (TypeError, KeyError, ValueError):
+        return None
+    if not all(math.isfinite(x) and math.isfinite(y) for x, y in pts):
+        return None
+    pts = [[min(1.0, max(0.0, x)), min(1.0, max(0.0, y))] for x, y in pts]
+    if eye not in ("L", "R") or edge not in ("left", "right") or not pts:
+        return None
+    if len(pts) == 1:
+        pts = [[pts[0][0], 0.0], [pts[0][0], 1.0]]
+    return {"eye": eye, "edge": edge, "points": sorted(pts, key=lambda p: p[1])}
+
+
+def load_lines(folder: str) -> Dict[str, Dict]:
+    """The clips' drawn lines kept in `folder`, by clip name ({} when none, or the file won't read)."""
+    try:
+        with open(os.path.join(folder, LINES), "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for name, line in data.items():
+        kept = clean_line(line) if isinstance(name, str) else None
+        if kept:
+            out[name] = kept
+    return out
+
+
+def save_lines(folder: str, lines: Dict[str, Dict]) -> None:
+    """Keep the clips' lines in `folder` (the file removed when none is left). Raises OSError."""
+    path = os.path.join(folder, LINES)
+    if not lines:
+        if os.path.exists(path):
+            os.remove(path)
+        return
+    _save_json(path, {n: lines[n] for n in sorted(lines)})
+
+
+def line_reach(points, w: int, h: int, edge: str) -> np.ndarray:
+    """(h,) float32: how far in from `edge` a line reaches on each row of a `w` x `h` eye -- straight between its
+    points (fractions of the eye), held level above the first and below the last."""
+    pts = sorted(((float(x) * w, float(y) * h) for x, y in points), key=lambda p: p[1])
+    ys = np.array([p[1] for p in pts], np.float64) + np.arange(len(pts)) * 1e-6   # two on one row: still in order
+    xs = np.array([p[0] for p in pts], np.float64)
+    x = np.interp(np.arange(h, dtype=np.float64) + 0.5, ys, xs)
+    reach = x if edge == "left" else w - x
+    return np.clip(reach, 0.0, float(w)).astype(np.float32)
+
+
+def line_strips(line: Dict, w: int, h: int, n: int) -> Dict:
+    """A measure()-shaped strip from a drawn line (clean_line's) on a `w` x `h` eye of `n` frames: every frame's
+    rows reach to the line -- STRIP_PAD taken off, as row_reach() puts it back, so the fill ends on the line."""
+    reach = line_reach(line["points"], w, h, line["edge"])
+    runs = np.where(reach >= 1.0, np.maximum(np.ceil(reach) - STRIP_PAD, 1.0), 0.0).astype(np.uint16)
+    eye, edge = line["eye"], line["edge"]
+    empty = np.zeros((0, 0), np.uint16)
+    eyes = {eye: {"left": 0, "right": 0}}
+    rows = {eye: {"left": empty, "right": empty}}
+    eyes[eye][edge] = int(runs.max()) if runs.size else 0
+    rows[eye][edge] = np.repeat(runs[None], max(1, int(n or 1)), axis=0)
+    return {"eyes": eyes, "width": w, "rows": rows}
+
+
 def row_alpha(runs: np.ndarray, ratio: float, h: int, n: int, strip: int, keep: int) -> np.ndarray:
     """(n, h, keep) float32: how much of the fill each pixel takes. A row's fill reaches as far
     as its hole did (scaled to the eye, plus STRIP_PAD, at most `strip`), then fades out over
@@ -653,6 +756,7 @@ class _Edge:
     patch: Optional[np.ndarray] = None    # (n, h, keep, 3) uint16: what goes back
     runs: Optional[np.ndarray] = None     # (frames, mask rows): each row's hole reach, the mask's px
     ratio: float = 1.0                    # the mask's px -> the eye's
+    wide: int = 0                         # px written back: keep, or past it where the shadow came off
     got: int = 0                          # frames read of its file
     # Copy From Other Frames (flow_fill.py): the crop at full size, 8 bits, for the flow; then the copied
     # fill, how much of it is taken over ROSE's (0-255), and where ROSE still paints -- all (n, h, mask)
@@ -690,6 +794,129 @@ def _regions(group: Group, path: str, probe: Dict, eye: str, eye_w: int) -> List
         first = "L" if group.kind == "full_sbs" else "R"
         return [0 if eye == first else probe["w"] // 2]
     return []
+
+
+def splat_reader(mask_path: str, eye: str, edge: str, width: int, h: int):
+    """(hole (h, width) bool, warp (h, width, 3) float32, 0-255) per frame: the splat's mask and warped
+    picture at `eye`'s `edge`, as Edge Fill crops it (a right edge flipped). Nothing when the splat
+    has no such eye or isn't at the clip's size (its eye `width` wide at least, `h` high)."""
+    info = E._probe(mask_path)
+    W, H = int(info["w"]), int(info["h"])
+    base = os.path.basename(mask_path).lower()
+    dual, quad = "splatted2d" in base, "_splatted4" in base
+    if eye == "L" and not dual:
+        return
+    r0, r1 = ((0, H // 2) if eye == "L" else (H // 2, 2 * (H // 2))) if dual else \
+        ((H // 2, 2 * (H // 2)) if quad else (0, H))
+    half = W // 2
+    if r1 - r0 != h or half < width:
+        return
+    for row in _crop_reader8(mask_path, 0, W, r1 - r0, r0):
+        a, b = row[:, :half], row[:, half:2 * half]
+
+        def bimodal(x):
+            g = x.mean(axis=2)
+            return float(((g < 16) | (g > 240)).mean())
+        m, w = (a, b) if bimodal(a) >= bimodal(b) else (b, a)
+        if edge == "right":
+            m, w = m[:, ::-1], w[:, ::-1]
+        yield m[:, :width].mean(axis=2) > 127, w[:, :width].astype(np.float32)
+
+
+def _crop_reader8(path: str, x: int, w: int, h: int, y: int = 0):
+    proc = subprocess.Popen(["ffmpeg", "-v", "error", "-i", path, "-vf", f"crop={w}:{h}:{x}:{y}", "-f", "rawvideo",
+                             "-pix_fmt", "rgb24", "-"],
+                            stdout=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    size = w * h * 3
+    try:
+        while True:
+            buf = proc.stdout.read(size)
+            if len(buf) < size:
+                break
+            yield np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+    finally:
+        proc.stdout.close()
+        proc.kill()
+        proc.wait()
+
+
+def unshade(merged: np.ndarray, hole: np.ndarray, warp: np.ndarray) -> np.ndarray:
+    """One frame's shade (_shade), all 0 when the splat isn't this picture (more detail differs than
+    SHADE_MATCH). A clip is decided once, by shade_track."""
+    shade, residual = _shade(merged, hole, warp)
+    return shade if residual <= SHADE_MATCH else np.zeros_like(shade)
+
+
+def _shade(merged: np.ndarray, hole: np.ndarray, warp: np.ndarray) -> Tuple[np.ndarray, float]:
+    """((h, w, 3) float32, residual): what to add to `merged` (0-255) to take Merging's Shadow off it (Inpainting's
+    picture blended in past the hole) -- the warped
+    picture's difference from it where the splat shows real picture (`hole` grown 3 px kept out: the
+    merge's own blend), smoothed (a shade, not detail), along each row with an edge hole as far as
+    SHADE_REACH past it -- a row without one keeps its picture. The difference left in the outermost columns
+    (the two files' levels, past the shadow) is kept, and the shade fades to 0 at the far end. The
+    residual: the detail that differs once the shade is out, in levels (inf with nothing to read)."""
+    h, w = hole.shape
+    # Merging's shadow runs along each row from its hole (its blend mask stamped sideways): a row with
+    # an edge hole (a few rows' leeway, the mask's blur) gets the shade as far as SHADE_REACH past it --
+    # and only those rows are read for it (rows without one would water it down)
+    run = _runs(cv2.dilate(hole.astype(np.uint8), np.ones((13, 1), np.uint8)) > 0).astype(np.float32)
+    near = np.clip((run[:, None] + SHADE_REACH - np.arange(w, dtype=np.float32)[None, :]) / float(SHADE_FADE),
+                   0.0, 1.0) * (run[:, None] > 0)
+    real = (cv2.dilate(hole.astype(np.uint8), np.ones((7, 7), np.uint8)) == 0) & (run[:, None] > 0)
+    wgt = real.astype(np.float32)
+    d = (warp.astype(np.float32) - merged.astype(np.float32)) * wgt[..., None]
+    num = cv2.GaussianBlur(d, (0, 0), sigmaX=SHADE_COLS, sigmaY=SHADE_ROWS)
+    den = cv2.GaussianBlur(wgt, (0, 0), sigmaX=SHADE_COLS, sigmaY=SHADE_ROWS)[..., None]
+    shade = np.where(den > 0.05, num / np.maximum(den, 1e-3), 0.0).astype(np.float32)
+    if not real.any():
+        return np.zeros_like(shade), float("inf")
+    residual = float(np.abs(d - shade * wgt[..., None])[real].mean())
+    far = min(SHADE_FADE, w)
+    shade -= shade[:, w - far:].mean(axis=1, keepdims=True)
+    shade *= np.clip((w - 1 - np.arange(w, dtype=np.float32)) / float(SHADE_FADE), 0.0, 1.0)[None, :, None]
+    return shade * near[..., None], residual
+
+
+def shade_track(mask_path: str, eye: str, edge: str, path: str, x: int, width: int, h: int, n: int,
+                folder: str, stop: Optional[threading.Event] = None,
+                progress: Optional[Callable[[int], None]] = None) -> Tuple[Optional[np.ndarray], float]:
+    """(shades, median residual): each frame's shade beside `eye`'s `edge` (_shade), the clip at `path`
+    read `width` px in from `x` -- (frames, h/4, width, 3) float16 on disk in `folder`, rows at a quarter
+    (it is smooth down the frame) -- or None when the frames' median residual says the splat isn't this
+    merge (one decision for the clip). shade_at() averages it over SHADE_FRAMES. `progress(frames done)`
+    after each frame: a whole pass over the clip (user, 2026-12-09: without it the page sat at "Measuring
+    the strip" for minutes and looked stuck)."""
+    hq = max(1, h // 4)
+    store = np.lib.format.open_memmap(os.path.join(folder, f"shade_{eye}_{edge}.npy"), mode="w+",
+                                      dtype=np.float16, shape=(n, hq, width, 3))
+    res: List[float] = []
+    frames = _crop_reader(path, x, width, h, edge == "right")
+    for hole, warp in splat_reader(mask_path, eye, edge, width, h):
+        if len(res) >= n:
+            break
+        if stop is not None and stop.is_set():
+            raise E.Stopped()
+        fr = next(frames, None)
+        if fr is None:
+            break
+        s, r = _shade(fr.astype(np.float32) / 257.0, hole, warp)
+        store[len(res)] = cv2.resize(s, (width, hq), interpolation=cv2.INTER_AREA)
+        res.append(r)
+        if progress is not None:
+            progress(len(res))
+    close = getattr(frames, "close", None)
+    if close is not None:
+        close()
+    med = float(np.median(res)) if res else float("inf")
+    return (store[:len(res)] if res and med <= SHADE_MATCH else None), med
+
+
+def shade_at(track: np.ndarray, i: int, h: int) -> np.ndarray:
+    """Frame `i`'s shade from shade_track, averaged over SHADE_FRAMES around it, at full height."""
+    r = SHADE_FRAMES // 2
+    lo, hi = max(0, i - r), min(len(track), i + r + 1)
+    s = track[lo:hi].astype(np.float32).mean(axis=0)
+    return cv2.resize(s, (s.shape[1], h), interpolation=cv2.INTER_LINEAR)
 
 
 def _crop_reader(path: str, x: int, w: int, h: int, flip: bool):
@@ -810,10 +1037,11 @@ def _other_eye(eye: str) -> str:
     return "L" if eye == "R" else "R"
 
 
-def near_map(e: "_Edge", n: int, h: int, progress, stop, k: int = 0, of: int = 1) -> np.ndarray:
+def near_map(e: "_Edge", n: int, h: int, progress, stop, k: int = 0, of: int = 1,
+             soften: float = 0.0) -> np.ndarray:
     """Depth Aware: (n, h, crop) uint8, how near each pixel of the edge's crop is (depth_guard.near_maps) --
     never in the hole itself (the old fill there matches anything). The background's shift each frame is the
-    hole's width (Splatting's shift opened it)."""
+    hole's width (Splatting's shift opened it). `soften`: Edge Blur, px (sigma) the outline is blurred over."""
     from . import depth_guard
     runs = e.runs.astype(np.float32) if e.runs is not None and e.runs.size else np.zeros((n, h), np.float32)
     if runs.shape[0] < n:
@@ -845,6 +1073,16 @@ def near_map(e: "_Edge", n: int, h: int, progress, stop, k: int = 0, of: int = 1
         if not keep[1:].all():
             held = cv2.dilate(keep[lab].astype(np.uint8), np.ones((9, 9), np.uint8))
             near[t] = near[t] * held
+    # Edge Blur: the outline grown by `soften` px and blurred back over it, so the fill fades in beside the
+    # subject instead of stopping at a hard cut -- the fade on the background's side (real picture there, kept
+    # a little more), the subject itself whole even where the mask fell a little short; never in the hole
+    if soften > 0:
+        r = int(np.ceil(soften))
+        grow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+        for t in range(n):
+            if near[t].any():
+                near[t] = cv2.GaussianBlur(cv2.dilate(near[t], grow), (0, 0), float(soften) / 2.0)
+        near[cols < np.ceil(runs)[:, :, None]] = 0
     return near
 
 
@@ -882,25 +1120,34 @@ def _copy_ready(copier: str = COPIERS[0]):
 
 
 def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event,
-         steps: int = STEPS, grain: bool = True, settings: Optional[Dict] = None,
+         steps: Optional[int] = None, grain: bool = True, settings: Optional[Dict] = None,
          strips: Optional[Dict] = None, rose_height: int = ROSE_HEIGHT, detail: bool = False,
          both_edges: bool = False, prefill: str = "Blur", copy_frames: bool = True, copier: str = "AllTracker",
-         depth_aware: bool = True, depth_folder: str = "",
-         inpainter: str = "ROSE") -> Dict:
+         depth_aware: bool = True, depth_folder: str = "", depth_soften: float = DEPTH_SOFTEN,
+         inpainter: str = "ROSE", line: Optional[Dict] = None, light_lite: bool = False) -> Dict:
     """Refill the edge strips of one merged clip, its files rewritten in place -- each eye's usual edge
     (USUAL_EDGE), or every edge with a strip with `both_edges`. `prefill`: what ROSE sees under its
     mask -- "Blur" (erase.prefill_frames) or "Stretched" (the last good column across it). `copy_frames`:
     first copy the real picture into the strip from the frames that show it (flow_fill.py; needs
-    SEA-RAFT), ROSE filling only the rest. Returns {"edges": [...], "files": [...]}
+    SEA-RAFT), ROSE filling only the rest. `line`: a drawn line (clean_line's; LINES) the fill reaches to on its
+    edge instead of the splat mask's strip -- `mask_path` may then be None. `light_lite`: MiniMax-Remover decodes
+    with LightVAE Lite instead of Pro (minimax_env.light_vae_job). Returns {"edges": [...], "files": [...]}
     or {"skipped": why}. Raises E.Stopped, RuntimeError."""
+    v2 = inpainter == v2_env.LABEL               # Inpainting V2 (v2_env.py, 2026-11-22)
     mmr = inpainter == "MiniMax-Remover"
+    if v2 and not v2_env.available():
+        raise RuntimeError(v2_env.missing_message())
     if mmr and not minimax_env.available():
         raise RuntimeError(minimax_env.missing_message())
-    if not mmr and not rose_env.ready():
+    if not (mmr or v2) and not rose_env.ready():
         raise RuntimeError("ROSE isn't set up: Set Up ROSE in the Depth Map Editor's Erase first.")
-    who = minimax_env.LABEL if mmr else "ROSE"
+    who = v2_env.LABEL if v2 else minimax_env.LABEL if mmr else "ROSE"
     if mmr:                                  # its own steps: 6 or 12, anything else its 6
-        steps = int(steps) if int(steps) in minimax_env.STEP_CHOICES else minimax_env.STEPS
+        steps = int(steps) if steps is not None and int(steps) in minimax_env.STEP_CHOICES else minimax_env.STEPS
+    elif v2:                                 # its Steps box: 1-6, anything else its 4 (with the LoRA; else 15)
+        steps = v2_env.steps(steps)
+    elif steps is None:                      # ROSE's
+        steps = STEPS
     from studio.merge_all import probe as probe_file
     # a refill reads each file's unfilled original (2026-10-26: Blur over an earlier Stretched fill
     # faded into that fill -- a line where it ended); `read` is the clip as it is read
@@ -910,8 +1157,19 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
     sources = _eye_sources(read, probes)
     if not sources:
         return {"skipped": "Half SBS isn't supported: fill the _L / _R files, or a Full SBS."}
-    progress(0.0, "Measuring the strip from the splat mask")
-    strips = edges_wanted(strips or measure(mask_path, stop), both_edges)
+    line = clean_line(line) if line else None
+    if line:                                 # Draw Fill Line: the strip is the line's, not the mask's
+        if line["eye"] not in sources:
+            return {"skipped": f"Its line is drawn on the {line['eye']} eye, which its files don't have."}
+        _lp, _lx, lw, lh = sources[line["eye"]]
+        strips = line_strips(line, lw, lh, probes[_lp].get("frames") or 1)
+        logger.info(f"  Drawn line: the {line['eye']} eye's {line['edge']} edge, {len(line['points'])} points "
+                    f"(the splat mask's strip isn't used)")
+    elif not mask_path:
+        return {"skipped": "No splat mask, and no line drawn for it."}
+    else:
+        progress(0.0, "Measuring the strip from the splat mask")
+        strips = edges_wanted(strips or measure(mask_path, stop), both_edges)
     edges = []
     for eye, d in strips["eyes"].items():
         if eye not in sources:
@@ -924,7 +1182,7 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
     if not edges:
         return {"skipped": "No edge strip wide enough to need it in its splat mask."}
     logger.info("  Strip: " + ", ".join(f"{e.eye} eye {e.edge} edge {e.strip} px" for e in edges)
-                + f" (mask {os.path.basename(mask_path)})")
+                + (" (drawn line)" if line else f" (mask {os.path.basename(mask_path)})"))
 
     n = min(probes[sources[e.eye][0]]["frames"] for e in edges)
     if n <= 0:
@@ -941,7 +1199,8 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
         e.keep = e.strip + FEATHER
         e.mask = e.keep + OVERMASK
     widest = max(e.mask for e in edges)
-    crop = min(ew, max(int(round(h * CROP_OF_HEIGHT)), 2 * (widest + 4 + GRAIN_BAND)))
+    crop = min(ew, max(int(round(h * (v2_env.CROP_OF_HEIGHT if v2 else CROP_OF_HEIGHT))),
+                       2 * (widest + 4 + GRAIN_BAND)))   # V2: a wider view, as in its own runs
     rw, rh = _round16(crop * scale), (h if tiled else _round16(h * scale))
     if not tiled:
         tiles = [(0, rh)]
@@ -962,7 +1221,24 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
             path, x0, ew, h = sources[e.eye]
             e.crop = crop
             e.need = min(e.crop, e.mask + 4 + GRAIN_BAND)
-            e.hi = np.empty((n, h, e.keep, 3), np.uint16)
+            # Merging's Shadow beside the strip taken off, from the splat (SHADE_REACH), steady over the clip
+            # even: a 4:2:2 / 4:2:0 clip can't be cropped to an odd width (ffmpeg rounds it down, and the
+            # frames read would run out of step)
+            sw = min(e.crop - e.crop % 2, e.strip + SHADE_REACH + (e.strip + SHADE_REACH) % 2)
+            sx = x0 if e.edge == "left" else x0 + ew - sw
+            # a whole pass over the clip before the read: the first half of this edge's reading bar, with
+            # its own line (user, 2026-12-09: the page sat at "Measuring the strip" and looked stuck)
+            track, residual = None, float("nan")
+            if mask_path and abs(e.ratio - 1.0) < 1e-3:
+                shadow = f"Merging's shadow: the {e.eye} eye's {e.edge} edge"
+                progress(0.02 + 0.06 * k / len(edges), shadow)
+                track, residual = shade_track(mask_path, e.eye, e.edge, path, sx, sw, h, n, tmp, stop,
+                                              lambda d, k=k, shadow=shadow: progress(
+                                                  0.02 + 0.06 * (k + 0.5 * d / n) / len(edges),
+                                                  f"{shadow}, frame {d} of {n}"))
+            shade_max, shaded = 0.0, 0
+            e.wide = min(e.crop, max(e.keep, e.strip + SHADE_REACH))
+            e.hi = np.empty((n, h, e.wide, 3), np.uint16)
             e.sample = {}
             # on disk, mapped: at Native the whole clip at full height ran to GBs in memory
             e.small = np.lib.format.open_memmap(os.path.join(tmp, f"e{k}_small.npy"), mode="w+",
@@ -978,7 +1254,15 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                     break
                 if stop.is_set():
                     raise E.Stopped()
-                e.hi[i] = fr[:, :e.keep]
+                if track is not None and i < len(track):
+                    part = fr[:, :sw].astype(np.float32) / 257.0
+                    s = shade_at(track, i, h)
+                    fr = fr.copy()
+                    fr[:, :sw] = np.clip((part + s) * 257.0 + 0.5, 0, 65535).astype(np.uint16)
+                    beside = s[:, e.strip:]
+                    shade_max = max(shade_max, float(np.abs(beside).max()) if beside.size else 0.0)
+                    shaded += 1
+                e.hi[i] = fr[:, :e.wide]
                 if i in picked:
                     e.sample[i] = fr[:, :e.need].copy()
                 fr8 = (fr >> 8).astype(np.uint8)
@@ -987,10 +1271,24 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                 e.small[i] = cv2.resize(fr8, (rw, rh), interpolation=cv2.INTER_AREA)
                 got += 1
                 if got % 16 == 0:
-                    progress(0.02 + 0.06 * (k + got / n) / len(edges), f"Reading the {e.eye} eye's {e.edge} edge")
+                    progress(0.02 + 0.06 * (k + 0.5 + 0.5 * got / n) / len(edges),
+                             f"Reading the {e.eye} eye's {e.edge} edge")
             if got < n - SHORT_TAIL or got == 0:
                 raise RuntimeError(f"Read {got} of {n} frames of {os.path.basename(path)}.")
             e.got = got
+            track = None
+            if shaded:
+                logger.info(f"  Shadow: Merging's shadow beside the {e.eye} eye's {e.edge} strip taken off "
+                            f"from the splat (at most {shade_max:.1f} levels, {shaded} frames, steady over "
+                            f"{SHADE_FRAMES})")
+            else:
+                e.wide = e.keep
+                e.hi = e.hi[:, :, :e.keep]
+                why = ("no splat" if not mask_path else "the splat isn't at the clip's size" if residual != residual else
+                       f"the splat's picture differs from this merge ({residual:.1f} levels of detail, over "
+                       f"{SHADE_MATCH:.0f})" if residual > SHADE_MATCH else "no splat frames to read")
+                logger.info(f"  Shadow: {why}; Merging's shadow beside the {e.eye} eye's {e.edge} strip is "
+                            f"left as it is")
             if depth_here:          # the other eye beside it, as wide again as the largest shift
                 o_path, o_x0, o_ew, _oh = sources[_other_eye(e.eye)]
                 e.reach = max(64, 2 * e.strip)
@@ -1007,7 +1305,7 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                 # the clip's depth map, lined up with that eye (user, 2026-11-07: "use depth map") -- not for a
                 # Dual Eye splat, whose two eyes are both moved from the source the map is of
                 dmap = find_depth(group, depth_folder) if depth_folder else None
-                if dmap and "splatted2d" not in os.path.basename(mask_path).lower():
+                if dmap and "splatted2d" not in os.path.basename(mask_path or "").lower():
                     e.depth = np.lib.format.open_memmap(os.path.join(tmp, f"e{k}_depth.npy"), mode="w+",
                                                         dtype=np.float16, shape=(n, h, ow))
                     got_d = _read_depth(dmap, e.depth, o_ew, h, ox - o_x0, ow, e.edge == "right", stop)
@@ -1036,7 +1334,7 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
         for k, e in enumerate(edges):
             if e.other is None:
                 continue
-            e.near = near_map(e, n, h, progress, stop, k, len(edges))
+            e.near = near_map(e, n, h, progress, stop, k, len(edges), soften=depth_soften)
             e.other = e.depth = None
 
         # 1b. Copy From Other Frames: the real picture copied into each strip from the frames that show
@@ -1084,8 +1382,8 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                             whole = np.zeros((e.rose.shape[1], e.crop), np.uint8)
                             whole[:, :e.mask] = e.rose[min(a + t, n - 1)]
                             masks[t] = (cv2.resize(whole * 255, (rw, rh_all), interpolation=cv2.INTER_AREA)[ta:tb] > 0) * 255
-                    if mmr:
-                        pass                # MiniMax-Remover blanks its mask itself
+                    if mmr or v2:
+                        pass                # MiniMax-Remover blanks its mask itself; V2's worker greys it
                     elif prefill == "Stretched":
                         stretched = np.repeat(frames[:, :, mw:mw + 1], mw, axis=2)    # the last good column
                         frames[:, :, :mw] = np.where(masks[:, :, :mw, None] > 0, stretched, frames[:, :, :mw])
@@ -1094,6 +1392,10 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                     fp, mp, op = (os.path.join(tmp, f"e{k}w{j}t{ti}_{s}.npy") for s in ("frames", "masks", "clean"))
                     np.save(fp, frames)
                     chunk = {"frames": fp, "masks": mp, "out": op}
+                    if v2 and j > 0:        # Steady Context: the window before (same edge and tile) and how
+                        pa, plen = windows[j - 1]                       # many frames the two share
+                        chunk["prev_out"] = os.path.join(tmp, f"e{k}w{j - 1}t{ti}_clean.npy")
+                        chunk["context"] = max(0, pa + plen - a)
                     if masks.any():
                         np.save(mp, masks)
                         to_paint.append(chunk)
@@ -1101,10 +1403,15 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                         np.save(op, frames)
                     chunks.append(chunk)
                     owner.append((k, j, ti))
-        if mmr:
+        if v2:
+            job = v2_env.job([tiles[0][1] - tiles[0][0], rw], to_paint, steps_=steps)
+        elif mmr:
             job = {"inpainter": "minimax", "model_dir": str(minimax_env.model_dir()),
                    "size": [tiles[0][1] - tiles[0][0], rw], "steps": int(steps), "seed": 42,
                    "dilate": minimax_env.DILATE, "chunks": to_paint}
+            light = minimax_env.light_vae_job(light_lite)     # LightVAE when it's in the models folder
+            if light:
+                job["light_vae"] = light
         else:
             job = {"rose_dir": str(rose_env.ROSE_DIR), "embeds": str(rose_env.EMBEDS),
                    "size": [tiles[0][1] - tiles[0][0], rw],
@@ -1215,7 +1522,7 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                 straight[:e.strip] = 1.0
                 straight[e.strip:e.keep] = np.linspace(1.0, 0.0, FEATHER + 2, dtype=np.float32)[1:-1]
                 reach = None
-            e.patch = np.empty((n, h, e.keep, 3), np.uint16)
+            e.patch = np.empty((n, h, e.wide, 3), np.uint16)
             for i in range(n):
                 if stop.is_set():
                     raise E.Stopped()
@@ -1223,9 +1530,10 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                          else np.broadcast_to(straight, (h, e.keep)))[..., None]
                 if e.near is not None:      # nearer than the background: left as it is
                     alpha = alpha * (1.0 - e.near[i][:, :e.keep, None].astype(np.float32) / 255.0)
-                orig = e.hi[i].astype(np.float32)
+                orig = e.hi[i][:, :e.keep].astype(np.float32)
+                e.patch[i, :, e.keep:] = e.hi[i][:, e.keep:]      # past the fade: the picture, its shadow off
                 if not alpha.any():
-                    e.patch[i] = e.hi[i]
+                    e.patch[i, :, :e.keep] = e.hi[i][:, :e.keep]
                     continue
                 f = fill_at(i)[:, :e.keep].astype(np.float32)
                 if plan is not None:
@@ -1234,7 +1542,8 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                 if e.copy is not None:      # the copied picture over ROSE's, as far as it's trusted
                     c = e.copy[i][:, :e.keep, None].astype(np.float32) / 255.0
                     f = e.copied[i][:, :e.keep].astype(np.float32) * c + f * (1.0 - c)
-                e.patch[i] =np.clip(orig * (1 - alpha) + f * 257.0 * alpha + 0.5, 0, 65535).astype(np.uint16)
+                e.patch[i, :, :e.keep] = np.clip(orig * (1 - alpha) + f * 257.0 * alpha + 0.5, 0,
+                                                 65535).astype(np.uint16)
                 if i % 16 == 0:
                     progress(0.75 + 0.05 * (k + i / n) / len(edges), "Grain and blend")
             e.hi = None
@@ -1256,7 +1565,7 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
                 for e in edges:
                     _src, _x0, ew, _h = sources[e.eye]
                     for x in _regions(read, src[key], p, e.eye, ew):
-                        places.append((x if e.edge == "left" else x + ew - e.keep, e.patch))
+                        places.append((x if e.edge == "left" else x + ew - e.patch.shape[2], e.patch))
                 if not places:
                     continue
                 parts.append((path, _write(path, p, places, n, settings or {}, stop,
@@ -1270,7 +1579,7 @@ def fill(group: Group, mask_path: str, progress: Progress, stop: threading.Event
         written = _put_in_place(group, src, parts, {
             "steps": int(steps), "grain": bool(grain), "copy": bool(use_flow),
             "copier": ("AllTracker" if use_flow.__name__.endswith("track_fill") else "SEA-RAFT") if use_flow else "",
-            "mask": os.path.basename(mask_path),
+            "mask": os.path.basename(mask_path) if mask_path else "", "line": bool(line),
             "edges": [{"eye": e.eye, "edge": e.edge, "strip": e.strip} for e in edges]})
         progress(1.0, "Filled")
         return {"edges": [{"eye": e.eye, "edge": e.edge, "strip": e.strip} for e in edges], "files": written}
@@ -1288,11 +1597,17 @@ def _put_in_place(group: Group, src: Dict[str, str], parts, entry: Dict) -> List
     """The written `parts` ((file, its .part)) swapped in for the clip's files, the originals kept,
     and the clip's record written: `entry` says how it was done (each file's id and the date are
     added). `src`: each file's source (a refill's kept original). Returns the files written."""
-    from core.common.partial_output import discard
+    from core.common.partial_output import discard, part_path
+    refills = {group.files[key] for key in src if src[key] != group.files[key]}
+    # a file this run doesn't write that an earlier Zoom / Black Bar / fill changed: its original back,
+    # or the clip's eyes disagree (user, 2026-12-10: a Zoom's _L stayed beside a Fill's unzoomed _R --
+    # With Great Power00051647 / 00051980, the convergence far into the screen)
+    writing = {path for path, _part in parts}
+    restore = [p for p in group.files.values() if p in refills and p not in writing]
     # every original must be movable before any is swapped: one open in a player (the grid's
     # own right-click Play) failed its move after an earlier file was already replaced -- the
     # SBS filled, the _R not (bug sweep 2026-10-14b)
-    for path, _part in parts:
+    for path in [path for path, _part in parts] + restore:
         probe = path + ".edgefill-check"
         try:
             os.rename(path, probe)
@@ -1303,7 +1618,6 @@ def _put_in_place(group: Group, src: Dict[str, str], parts, entry: Dict) -> List
                                f"it and fill again. Nothing was changed.") from err
         os.rename(probe, path)
     written = []
-    refills = {group.files[key] for key in src if src[key] != group.files[key]}
     for k, (path, part) in enumerate(parts):
         try:
             _swap(path, part, path in refills)
@@ -1316,6 +1630,12 @@ def _put_in_place(group: Group, src: Dict[str, str], parts, entry: Dict) -> List
             raise
         written.append(path)
         logger.info(f"  Wrote {os.path.basename(path)}")
+    for path in restore:
+        part = part_path(path)
+        shutil.copy2(_kept_path(path), part)     # its id is the original's again (size, time)
+        _swap(path, part, refill=True)            # the changed one to the Recycle Bin
+        written.append(path)
+        logger.info(f"  Put back {os.path.basename(path)}'s original (not filled this time)")
     rec = _record(group.folder)
     for path in group.files.values():         # the untouched ones too: the clip is done
         rec[os.path.basename(path)] = {"file": _file_id(path), **entry,
@@ -1490,11 +1810,12 @@ def cover_graph(method: str, eyes: List[Tuple[int, int]], h: int, left: int, rig
 
 def cover(group: Group, mask_path: str, progress: Progress, stop: threading.Event,
           method: str = "Black Bar", settings: Optional[Dict] = None, strips: Optional[Dict] = None,
-          both_edges: bool = False, zoom_mode: str = "Keep Aspect Ratio") -> Dict:
+          both_edges: bool = False, zoom_mode: str = "Keep Aspect Ratio", line: Optional[Dict] = None) -> Dict:
     """Hide the edge strips of one merged clip -- `method` "Black Bar" or "Zoom" (`zoom_mode` one of
     ZOOM_MODES) -- the same on both eyes, its files rewritten in place as fill() does (the originals
     kept; doing it again starts from them). Returns {"method", "edges": [{"eye": "both", "edge",
-    "strip"}], "files": [...]} or {"skipped": why}. Raises E.Stopped, RuntimeError."""
+    "strip"}], "files": [...]} or {"skipped": why}. Raises E.Stopped, RuntimeError. With `line` (Draw Fill Line's)
+    the strip is the line's widest reach, not the mask's."""
     if method not in METHODS[1:]:
         raise ValueError(f"Not a cover: {method}")
     if zoom_mode not in ZOOM_MODES:
@@ -1502,8 +1823,18 @@ def cover(group: Group, mask_path: str, progress: Progress, stop: threading.Even
     from studio.merge_all import probe as probe_file
     src = {k: kept_original(p) or p for k, p in group.files.items()}
     probes = {p: probe_file(p) for p in src.values()}
-    progress(0.0, "Measuring the strip from the splat mask")
-    strips = edges_wanted(strips or measure(mask_path, stop), both_edges)
+    line = clean_line(line) if line else None
+    if line:                                 # Draw Fill Line: the line's strip, on the edge it was drawn from
+        key0 = next(iter(group.files))
+        p0 = probes[src[key0]]
+        lw = _eyes_in(key0, p0["w"])[0][1] * (2 if key0 == "sbs" and group.kind == "half_sbs" else 1)
+        strips = line_strips(line, lw, max(1, int(p0.get("h") or 1)), 1)
+        logger.info(f"  Drawn line: the {line['eye']} eye's {line['edge']} edge (the splat mask's strip isn't used)")
+    elif not mask_path:
+        return {"skipped": "No splat mask, and no line drawn for it."}
+    else:
+        progress(0.0, "Measuring the strip from the splat mask")
+        strips = edges_wanted(strips or measure(mask_path, stop), both_edges)
     sides = cover_sides(strips)
     mask_w = int(strips.get("width") or 0)
     plans = []                                   # (key, path, eyes, h, left, right, squeeze)
@@ -1526,7 +1857,7 @@ def cover(group: Group, mask_path: str, progress: Progress, stop: threading.Even
     edges = [{"eye": "both", "edge": s, "strip": px} for s, px in sorted(shown.items())]
     how = f" ({zoom_mode})" if method == "Zoom" else ""
     logger.info(f"  {method}{how}: " + ", ".join(f"{e['edge']} edge {e['strip']} px" for e in edges)
-                + f", both eyes (mask {os.path.basename(mask_path)})")
+                + (", both eyes (drawn line)" if line else f", both eyes (mask {os.path.basename(mask_path)})"))
     if method == "Zoom" and zoom_mode == "Fit 16:9":
         key, _p, eyes, h, left, right, sq = plans[0]
         if left or right:
@@ -1551,7 +1882,8 @@ def cover(group: Group, mask_path: str, progress: Progress, stop: threading.Even
         for _path, part in parts:
             discard(part)
         raise
-    record = {"method": method, "mask": os.path.basename(mask_path), "edges": edges}
+    record = {"method": method, "mask": os.path.basename(mask_path) if mask_path else "", "line": bool(line),
+              "edges": edges}
     if method == "Zoom":
         record["zoom_mode"] = zoom_mode
     written = _put_in_place(group, src, parts, record)

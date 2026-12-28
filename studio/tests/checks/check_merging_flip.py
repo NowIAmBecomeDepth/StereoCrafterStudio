@@ -86,17 +86,22 @@ check("wide: nothing under the preview (it runs the body's full height)", abs(pr
       and R["left"].bottom() <= R["body"].bottom() + 1 and R["right"].bottom() <= R["body"].bottom() + 1)
 grid = [c for c in walk(opts, []) if c.metaObject().className() == "QQuickGridLayout"][0]
 check("wide: Options in two columns", grid.property("columns") == 2)
-ci = [c for c in walk(lr, []) if c.metaObject().className().startswith(("MergeClipInfo", "ClipInfo")) and c.isVisible()]
-check("wide: Current Clip Info in the left rail", len(ci) == 1)
+# Film Grain where Current Clip Info was (user, 2026-12-22); the info box is gone, its facts are on the Progress foot
+def grain_in(rail):
+    return [c for c in walk(rail, []) if c.property("title") == "Film Grain (Inpainted Fills)" and c.isVisible()]
+check("wide: Film Grain in the left rail, not the right", len(grain_in(lr)) == 1 and not grain_in(rr))
+check("no Current Clip Info box", not [c for c in walk(page, []) if c.property("title") == "Current Clip Info"])
 win.setWidth(int(page.property("compactWidth"))); pump(1.0)
 R = {n: rect(i) for n, i in (("prev", prev), ("left", lr), ("right", rr))}
 check("compact: the preview on top, the columns under it", page.property("wide") is False
       and R["left"].top() > R["prev"].bottom() and R["right"].top() > R["prev"].bottom()
       and R["left"].right() < R["right"].left(), str(R))
 check("compact: Options in one column", grid.property("columns") == 1)
+check("compact: Film Grain beside Options", len(grain_in(rr)) == 1 and not grain_in(lr))
 win.setWidth(1920); pump(0.8)
 
 # ---- the dials
+items = walk(page, [])      # anew: the resizes made some items again
 dials = [c for c in items if c.metaObject().className().startswith(("DialField", "MaskDial", "MDial"))]
 fold = [c for c in items if c.objectName() == "shadowFold"][0]
 in_fold = [d for d in dials if fold.isAncestorOf(d)]

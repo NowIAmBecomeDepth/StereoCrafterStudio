@@ -550,31 +550,43 @@ DIM_PALETTE = {
 
 
 def _probe_eye(path):
-    """(width, height, frames, transfer) of a video's first stream, None when it can't be read."""
+    """(width, height, frames, transfer, pix_fmt) of a video's first stream, None when it can't be read."""
     try:
         r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets",
-                            "-show_entries", "stream=width,height,nb_read_packets,color_transfer", "-of", "json",
+                            "-show_entries", "stream=width,height,nb_read_packets,color_transfer,pix_fmt",
+                            "-of", "json",
                             path], capture_output=True, text=True, timeout=120,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         s = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
         return (int(s.get("width") or 0), int(s.get("height") or 0), int(s.get("nb_read_packets") or 0),
-                str(s.get("color_transfer") or ""))
+                str(s.get("color_transfer") or ""), str(s.get("pix_fmt") or ""))
     except Exception:
         return None
 
 
-def _copy_left_eye(ffmpeg, source, sbs_path, base):
+def _pix_bits(pix_fmt):
+    """The bit depth a pixel format carries per channel: the number before its le/be (yuv420p10le, p010le
+    10; gray16le 16), else 8 (yuv420p, nv12); rgb48le-style totals are 16."""
+    import re
+    m = re.search(r"(\d+)(le|be)$", str(pix_fmt or ""))
+    return 8 if not m else min(int(m.group(1)), 16)
+
+
+def _copy_left_eye(ffmpeg, source, sbs_path, base, right_pix_fmt=None):
     """Split L/R's left eye as the original itself, copied (no re-encode): <base>_L in the SBS's container.
     Only when the original IS that eye -- its size each half of the SBS, its frames the SBS's, and no HDR
-    tags (Merging tags its output Rec.709). The path written, or None (the caller encodes it as before).
-    (v2, user 2026-11-19)"""
+    tags (Merging tags its output Rec.709), and its bit depth the right eye's -- right_pix_fmt, the R encode's
+    pixel format (None: the SBS's own): DaVinci won't pair eyes of different bit depths (user, 2026-12-05).
+    The path written, or None (the caller encodes it as before). (v2, user 2026-11-19)"""
     from core.common.partial_output import discard, ffmpeg_output_args, part_path, publish
     src, sbs = _probe_eye(source), _probe_eye(sbs_path)
     if not src or not sbs:
         return None
     why = ("its size differs" if (src[0] * 2, src[1]) != (sbs[0], sbs[1]) else
            "its frame count differs" if src[2] != sbs[2] or src[2] <= 0 else
-           "it is tagged HDR" if src[3] in ("smpte2084", "arib-std-b67") else "")
+           "it is tagged HDR" if src[3] in ("smpte2084", "arib-std-b67") else
+           f"it is {_pix_bits(src[4])}-bit, the right eye {_pix_bits(right_pix_fmt or sbs[4])}-bit"
+           if _pix_bits(src[4]) != _pix_bits(right_pix_fmt or sbs[4]) else "")
     if why:
         logger.info(f"Split L/R: the left eye is encoded, not copied: the original {why}.")
         return None
@@ -885,6 +897,10 @@ class MergingEngine:
         if inpainted.shape[2] == hires_H and inpainted.shape[3] == hires_W:
             return inpainted, mask
 
+        # v2: a mask already at full size (the hi-res splat's) is never resampled -- bilinear down + up blurred its
+        # 1-px comb, the hole pixels between the stripes fell to ~0.86 and the warp's black showed as dark dots
+        # along V2's holes (user, 2026-12-09: MJLovesPeter00134205; V1's full-size inpaints skipped this resize)
+        _mask_full = tuple(mask.shape[-2:]) == (hires_H, hires_W)
         target_aspect = hires_W / hires_H
         inpaint_aspect = inpainted.shape[3] / inpainted.shape[2]
 
@@ -900,10 +916,12 @@ class MergingEngine:
                 new_h = hires_H
                 new_w = int(round(hires_H * inpaint_aspect))
             inpainted = F.interpolate(inpainted, size=(new_h, new_w), mode="bicubic", align_corners=False)
-            mask = F.interpolate(mask, size=(new_h, new_w), mode="bilinear", align_corners=False)
+            if not _mask_full:  # v2
+                mask = F.interpolate(mask, size=(new_h, new_w), mode="bilinear", align_corners=False)
 
         inpainted = F.interpolate(inpainted, size=(hires_H, hires_W), mode="bicubic", align_corners=False)
-        mask = F.interpolate(mask, size=(hires_H, hires_W), mode="bilinear", align_corners=False)
+        if not _mask_full:  # v2
+            mask = F.interpolate(mask, size=(hires_H, hires_W), mode="bilinear", align_corners=False)
         return inpainted, mask
 
     # -- v1 MergingGUI._apply_frame_break_pair (merging_gui.py:2272)
@@ -1339,6 +1357,7 @@ class MergingEngine:
                 "dnxhr_profile": self.dnxhr_profile_var.get(),
                 "output_container": self.output_container_var.get(),  # v2: MP4 / MKV (user, 2026-10-25)
                 "chunk_fit_vram": self.chunk_fit_vram_var.get(),  # v2: Fit Chunk to GPU Memory (2026-11-01)
+                "local_color_match": self.local_color_match_var.get(),  # v2: Local Colour Match (2026-11-21)
                 "fill_sharpen": float(self.fill_sharpen_var.get() or 0.0),  # v2: Fill Sharpen (2026-12-03)
                 "fill_sharpen_radius": float(self.fill_sharpen_radius_var.get() or 1.0),
                 "split_lr_copy_left": self.split_lr_copy_left_var.get(),  # v2: Split L/R's Copy Left Eye (2026-11-25)
@@ -1473,7 +1492,9 @@ class MergingEngine:
             if suffix == "_L" and left_source:
                 # v2: the untouched left eye, the original copied -- in the SBS's own container, even with
                 # DNxHR on for the right eye (user, 2026-11-19)
-                _copied = _copy_left_eye(ffmpeg, left_source, sbs_path, base)
+                # ...at the right eye's bit depth: DaVinci won't pair eyes that differ (user, 2026-12-05)
+                _copied = _copy_left_eye(ffmpeg, left_source, sbs_path, base,
+                                         right_pix_fmt=dnxhr_pix if use_dnxhr_out else split_pix_fmt)
                 if _copied:
                     _written.append(_copied)
                     housekeeping_log.info(f"Split L/R: saved {os.path.basename(_copied)} (the original, copied)")
@@ -1699,14 +1720,14 @@ class MergingEngine:
             original_video_path_to_move = None  # To track which original file to move
             try:
                 # --- 1. Find corresponding files (same logic as preview) ---
-                inpaint_suffix_reg = r"_inpainted_right_eyeF?\.(mp4|mov|mkv)$"
-                sbs_suffix_reg = r"_inpainted_(dual_)?sbsF?\.(mp4|mov|mkv)$"
+                inpaint_suffix_reg = r"_inpainted_right_eyeF?(?:\.v2)?\.(mp4|mov|mkv)$"
+                sbs_suffix_reg = r"_inpainted_(dual_)?sbsF?(?:\.v2)?\.(mp4|mov|mkv)$"
 
                 is_sbs_input = bool(re.search(sbs_suffix_reg, base_name))
                 # Dual-eye SBS (_inpainted_dual_sbs) is a FINISHED [L|R] file: both eyes are
                 # already warped + inpainted. It must NOT be paired with a splatted/original
                 # file or re-blended — doing so scrambles the eyes and doubles disparity.
-                is_dual_eye_sbs = bool(re.search(r"_inpainted_dual_sbsF?\.(mp4|mov|mkv)$", base_name))
+                is_dual_eye_sbs = bool(re.search(r"_inpainted_dual_sbsF?(?:\.v2)?\.(mp4|mov|mkv)$", base_name))
                 match = re.search(sbs_suffix_reg if is_sbs_input else inpaint_suffix_reg, base_name)
                 if not match:
                     logger.error(f"Could not identify suffix for '{base_name}'. Skipping.")
@@ -1733,12 +1754,20 @@ class MergingEngine:
                 if putback_layer is not None:  # v2
                     logger.info(f"Put-back for '{core_name}': {putback_layer.settings['mode']}, "
                                 f"parallax {putback_layer.settings['parallax']:+.2f}%.")
-                if not flip_horizontal and os.path.splitext(base_name)[0].endswith("F"):
+                if not flip_horizontal and os.path.splitext(base_name)[0].removesuffix(".v2").endswith("F"):
                     flip_horizontal = True
 
                 # Film grain for inpainted fills — sidecar overrides GUI settings.
                 grain_params = resolve_grain_params(settings, clip_sidecar_data)
-                clip_settings = resolve_mask_params(settings, clip_sidecar_data)  # v2: the clip's Mask Processing
+                from core.common.v2_merge import is_v2 as _is_v2, with_v2_defaults as _with_v2
+                from core.common.clip_names import is_v2_inpaint as _is_v2_inpaint
+                # v2: an Inpainting V2 clip -- ".v2" in its name (2026-11-25), or V2's mark in its sidecar
+                _v2_clip = _is_v2_inpaint(base_name) or _is_v2(clip_sidecar_data)
+                clip_settings = resolve_mask_params(settings, _with_v2(clip_sidecar_data))  # v2: the clip's Mask Processing
+                if _v2_clip:
+                    logger.info(f"[v2] '{core_name}': an Inpainting V2 clip -- Local Color Match "
+                                f"{'on' if settings.get('local_color_match', True) else 'off'}, shadow "
+                                f"{clip_settings['shadow_shift']} px x {clip_settings['shadow_opacity_decay']}")
                 _own_mask = sorted(k for k in MASK_SIDECAR_KEYS if k in clip_sidecar_data)
                 if _own_mask:
                     logger.info(f"[mask] '{core_name}': its sidecar sets "
@@ -2351,6 +2380,7 @@ class MergingEngine:
                         # output no matter how it was set.
                         pad_to_16_9=settings["pad_to_16_9"],
                         timecode=_src_tc,  # v2: the original's (DaVinci pairs the eyes by it)
+                        output_format_str=output_format,  # v2: each eye padded to 16:9, not the SBS frame
                     )
                 else:
                     ffmpeg_process = start_ffmpeg_pipe_process(
@@ -2407,7 +2437,9 @@ class MergingEngine:
                 # v2: the left eye straight from the original, and nothing below touches it (no flip, put-back,
                 # Frame Break or left border): Split L/R may copy the original for it (user, 2026-11-19)
                 # ...while Split L/R's Copy Left Eye box is ticked (user, 2026-11-25; on by default)
+                # ...and never beside a DNxHR right eye: the copy drifted in DaVinci (user, 2026-12-09)
                 if (settings.get("split_lr_copy_left", True)
+                        and not settings.get("dnxhr_fullres_split", False)
                         and is_dual_input and original_reader is not None and not flip_horizontal
                         and putback_layer is None and fb_mask_reader is None
                         and not (settings.get("add_borders", True)
@@ -2507,6 +2539,12 @@ class MergingEngine:
                                         dual_left_eye = _adj
                                     else:
                                         dual_right_eye = _adj
+
+                            if settings.get("local_color_match", True) and _v2_clip:  # v2: V2's clips only (2026-11-25)
+                                from core.common.local_color_match import local_color_match
+                                _s = -1 if flip_horizontal else 1  # the left eye's holes open the other way
+                                dual_left_eye = local_color_match(dual_left_eye, l_warp, l_mask, side=-_s)
+                                dual_right_eye = local_color_match(dual_right_eye, r_warp, r_mask, side=_s)
 
                             l_pm = process_blend_mask(l_mask, clip_settings, use_gpu)  # v2: the clip's own
                             r_pm = process_blend_mask(r_mask, clip_settings, use_gpu)
@@ -2612,6 +2650,11 @@ class MergingEngine:
 
                         if settings["enable_color_transfer"] and original_reader is not None:  # v2: no black reference
                             inpainted = color_transfer_frames(original_left, inpainted, device)  # v2: O2
+                        if settings.get("local_color_match", True) and _v2_clip:  # v2: V2's clips only (2026-11-25)
+                            from core.common.local_color_match import local_color_match
+                            # a right eye's holes open with the background to their right; flipped, left
+                            inpainted = local_color_match(inpainted, warped_original, mask,
+                                                          side=-1 if flip_horizontal else 1)
 
                         # Binarize -> dilate -> blur -> shadow (shared with the
                         # dual-eye grain path so the two can't drift apart).

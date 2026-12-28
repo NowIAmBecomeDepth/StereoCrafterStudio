@@ -71,5 +71,56 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual(self.warned, [])
 
 
+class Owner:
+    """A job that isn't a stage (Auto Convert's steps): busy while its thread runs."""
+    busy = False
+
+    def is_busy(self):
+        return self.busy
+
+
+class GuestClaimTests(unittest.TestCase):
+    """Auto Convert's own steps claim the GPU (user, 2026-11-19: choosing each scene's 3D settings and the final
+    join ran unclaimed, so a stage job started by hand competed with them)."""
+
+    def setUp(self):
+        from studio.gpu_jobs import GpuJobs
+        self.j = GpuJobs()
+        self.refused = []
+        self.j.refused.connect(lambda t, m: self.refused.append(m))
+        self.preview = Stage()                      # a stage holding the GPU (its preview)
+        self.j.register("splatting", "Splatting", self.preview)
+        # a claim's start time is kept module-wide (outcome's "Took ..."): none of ours left for another test
+        from studio import gpu_jobs
+        self.addCleanup(lambda: [gpu_jobs._claimed_at.pop(k, None)
+                                 for k in ("splatting", "autoconvert_prepare", "autoconvert_final")])
+
+    def test_the_previews_let_go_and_a_stage_is_refused_while_it_runs(self):
+        owner = Owner()
+        self.assertTrue(self.j.claim("autoconvert_prepare", owner, name="Auto Convert (3D settings)"))
+        self.assertEqual(self.preview.released, 1)
+        owner.busy = True
+        self.assertEqual(self.j.running()[1], "Auto Convert (3D settings)")
+        self.assertFalse(self.j.claim("splatting"), "a stage started by hand ran beside it")
+        self.assertIn("Auto Convert (3D settings)", self.refused[-1])
+        self.j._check_finished(); self.j._check_finished()
+        self.assertEqual(self.preview.restored, 0, "the previews came back mid-step")
+        owner.busy = False
+        self.j._check_finished()
+        self.assertEqual(self.preview.restored, 1, "the previews never came back")
+        self.assertIsNone(self.j.running())
+        self.assertTrue(self.j.claim("splatting"))
+
+    def test_the_same_owner_again_is_one_entry(self):
+        owner = Owner()
+        for _ in range(3):
+            self.assertTrue(self.j.claim("autoconvert_final", owner, name="Auto Convert (join)"))
+        self.assertEqual(len(self.j._guests), 1)
+
+    def test_a_stage_claiming_is_no_guest(self):
+        self.assertTrue(self.j.claim("splatting", self.preview, name="Splatting"))
+        self.assertEqual(self.j._guests, [])
+
+
 if __name__ == "__main__":
     unittest.main()
