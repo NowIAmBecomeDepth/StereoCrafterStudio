@@ -203,6 +203,9 @@ class VdaController(QObject):
         self._last_good[key] = coerced
         if key == "model_size":
             self.weightsChanged.emit()
+        if key == "input_dir_or_file_var" and not self._task and self._clip[0] != "N/A":
+            self._clip = ("N/A", "N/A", "N/A")          # another input: the last job's clip isn't this one (2026-12-29)
+            self.infoChanged.emit()
         if key in ("input_dir_or_file_var", "output_dir") and not self._chapter_applying:
             self._maybe_leave_chapter()
         self._save_timer.start()

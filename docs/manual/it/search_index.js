@@ -106,7 +106,7 @@ window.MANUAL_INDEX = [
 "part": "Per iniziare · 3 Un giro della finestra",
 "title": "Caselle delle cartelle",
 "href": "part1.html#folder-boxes",
-"text": "Ogni cartella da cui una fase legge o in cui scrive è una casella con il nome della cartella, o della clip se è impostata su una sola clip. Cliccala per scegliere una cartella, o una clip dove è possibile. Trascina sopra una cartella o una clip da Esplora file di Windows. Mentre trascini, le caselle che possono riceverla hanno il contorno nel colore d'accento; una che non può diventa rossa e spiega perché. Passaci sopra il mouse per vedere il percorso intero, con Copia percorso e Incolla percorso. Una cartella che non esiste più mostra Non trovato."
+"text": "Ogni cartella da cui una fase legge o in cui scrive è una casella con il nome della cartella, o della clip se è impostata su una sola clip. Cliccala per scegliere una cartella, o una clip dove è possibile. Trascina sopra una cartella o una clip da Esplora file di Windows. Mentre trascini, le caselle che possono riceverla hanno il contorno nel colore d'accento; una che non può diventa rossa e spiega perché. Nelle schede della mappa di profondità, rilasciare in qualsiasi punto della pagina imposta l'input, anche con le cartelle nascoste. Passaci sopra il mouse per vedere il percorso intero, con Copia percorso e Incolla percorso. Una cartella che non esiste più mostra Non trovato."
 },
 {
 "part": "Per iniziare · 3 Un giro della finestra",

@@ -117,9 +117,18 @@ Item {
                                  && (Theme.modalOpen ? modal : !modal)
     readonly property bool idle: enabled && !blocked
     readonly property bool dragging: FileDrop.active && live
-    readonly property bool hot: dragging && (FileDrop.x, FileDrop.y, contains(FileDrop.x, FileDrop.y))
+    readonly property bool hot: dragging && (FileDrop.x, FileDrop.y, contains(FileDrop.x, FileDrop.y)
+                                                 || (anywhere !== null && FileDrop.groupAt(FileDrop.x, FileDrop.y) === box))
     readonly property bool good: idle && (FileDrop.isDir ? folder : (files || []).indexOf(FileDrop.ext) >= 0)
     property bool flash: false
+    // This box takes a drop anywhere on `anywhere` (its page) that no other box is under, its folders put away or not
+    // (a 2.0 user, 2026-12-29: a clip dropped beside the box did nothing, and the last one stayed)
+    property Item anywhere: null
+    function catches(px, py) {
+        if (!anywhere || !anywhere.visible || !anywhere.enabled || Theme.modalOpen) return false
+        const p = anywhere.mapFromItem(null, px, py)
+        return p.x >= 0 && p.y >= 0 && p.x <= anywhere.width && p.y <= anywhere.height
+    }
 
     // as TextBox's (2026-11-12 / 2026-11-21): one of the folders the stage's chapter picker fills is tagged
     // "In <Other>" when it lies in another project; the Output after an Import from outside the chapters is
@@ -166,10 +175,12 @@ Item {
         return "Takes " + (folder ? "a folder or " : "") + (files.length > 3 ? "a clip" : files.map(e => "." + e).join(" / "))
     }
     function dropAt(px, py) {
-        if (!contains(px, py)) return false
+        const shown = live
+        if (!(shown && contains(px, py)) && !catches(px, py)) return false
         if (!good) { Theme.toast("info", box.label, why()); return true }
         leaveMarker()
         picked(slash ? FileDrop.path.replace(/\\/g, "/") : FileDrop.path)
+        if (!shown) Theme.toast("success", box.label, FileDrop.path.replace(/^.*[\\/](?=.)/, ""))    // put away: say so
         flash = true
         flashTimer.restart()
         return true

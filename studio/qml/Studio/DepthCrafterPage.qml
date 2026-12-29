@@ -872,6 +872,7 @@ Item {
             PathBox {
                 owner: page.engineCtl
                 objectName: "dmInputBox"
+                anywhere: page.engine !== 3 ? page : null       // a drop anywhere on the tab (Blend has its own maps)
                 slim: true
                 key: "input_dir_or_file_var"
                 label: "Input Folder/File"

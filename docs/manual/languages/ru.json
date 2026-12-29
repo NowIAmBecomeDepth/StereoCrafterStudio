@@ -185,7 +185,7 @@
   "Folder boxes": "Поля папок",
   "Each folder a stage reads from or writes to is a box showing the folder's name, or the clip's when it's set to a single clip.": "Каждая папка, из которой этап читает или в которую пишет, — это поле с именем папки, или клипа, если выбран один клип.",
   "<b>Click</b> it to choose a folder, or a clip where one will do.": "<b>Щёлкните</b> его, чтобы выбрать папку, или клип там, где это возможно.",
-  "<b>Drop</b> a folder or a clip on it from Windows' File Explorer. While you're dragging, the boxes that can take it are outlined in the accent colour; one that can't turns red and says why.": "<b>Перетащите</b> на него папку или клип из Проводника Windows. Пока вы тянете, поля, которые могут их принять, обведены акцентным цветом; то, которое не может, краснеет и объясняет почему.",
+  "<b>Drop</b> a folder or a clip on it from Windows' File Explorer. While you're dragging, the boxes that can take it are outlined in the accent colour; one that can't turns red and says why. On the Depth Map tabs a drop anywhere on the page sets the input, even with the folders hidden.": "<b>Перетащите</b> на него папку или клип из Проводника Windows. Пока вы тянете, поля, которые могут их принять, обведены акцентным цветом; то, которое не может, краснеет и объясняет почему. На вкладках карты глубины вход можно задать, отпустив файл в любом месте страницы, даже если папки скрыты.",
   "<b>Hover</b> over it for the whole path, with {1:Copy Path} and {2:Paste Path}.": "<b>Наведите курсор</b>, чтобы увидеть полный путь и кнопки {1} и {2}.",
   "A folder that isn't there any more says {1:Not found}.": "У папки, которой больше нет, написано {1}.",
   "Picking folders and clips": "Выбор папок и клипов",

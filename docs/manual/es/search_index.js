@@ -106,7 +106,7 @@ window.MANUAL_INDEX = [
 "part": "Primeros pasos · 3 Un recorrido por la ventana",
 "title": "Casillas de carpeta",
 "href": "part1.html#folder-boxes",
-"text": "Cada carpeta de la que una etapa lee o en la que escribe es una casilla con el nombre de la carpeta, o el del clip cuando está puesta en un solo clip. Haz clic para elegir una carpeta, o un clip donde se pueda. Suelta encima una carpeta o un clip desde el Explorador de archivos de Windows. Mientras arrastras, las casillas que pueden recibirlo se perfilan en el color de acento; una que no puede se pone roja y dice por qué. Pasa el ratón por encima para ver la ruta completa, con Copiar ruta y Pegar ruta. Una carpeta que ya no existe dice No encontrada."
+"text": "Cada carpeta de la que una etapa lee o en la que escribe es una casilla con el nombre de la carpeta, o el del clip cuando está puesta en un solo clip. Haz clic para elegir una carpeta, o un clip donde se pueda. Suelta encima una carpeta o un clip desde el Explorador de archivos de Windows. Mientras arrastras, las casillas que pueden recibirlo se perfilan en el color de acento; una que no puede se pone roja y dice por qué. En las pestañas del mapa de profundidad, soltar en cualquier parte de la página define la entrada, aunque las carpetas estén ocultas. Pasa el ratón por encima para ver la ruta completa, con Copiar ruta y Pegar ruta. Una carpeta que ya no existe dice No encontrada."
 },
 {
 "part": "Primeros pasos · 3 Un recorrido por la ventana",

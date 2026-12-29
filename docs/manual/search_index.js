@@ -106,7 +106,7 @@ window.MANUAL_INDEX = [
 "part": "Getting started · 3 A tour of the window",
 "title": "Folder boxes",
 "href": "part1.html#folder-boxes",
-"text": "Each folder a stage reads from or writes to is a box showing the folder's name, or the clip's when it's set to a single clip. Click it to choose a folder, or a clip where one will do. Drop a folder or a clip on it from Windows' File Explorer. While you're dragging, the boxes that can take it are outlined in the accent colour; one that can't turns red and says why. Hover over it for the whole path, with Copy Path and Paste Path. A folder that isn't there any more says Not found."
+"text": "Each folder a stage reads from or writes to is a box showing the folder's name, or the clip's when it's set to a single clip. Click it to choose a folder, or a clip where one will do. Drop a folder or a clip on it from Windows' File Explorer. While you're dragging, the boxes that can take it are outlined in the accent colour; one that can't turns red and says why. On the Depth Map tabs a drop anywhere on the page sets the input, even with the folders hidden. Hover over it for the whole path, with Copy Path and Paste Path. A folder that isn't there any more says Not found."
 },
 {
 "part": "Getting started · 3 A tour of the window",

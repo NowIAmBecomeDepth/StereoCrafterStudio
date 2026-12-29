@@ -35,6 +35,9 @@ QtObject {
             if (g && g.live && g.contains(px, py))
                 return g
         }
+        for (const g of groups)                 // on no box: the page's own catch-all, if it has one (PathBox.anywhere)
+            if (g && g.catches && g.catches(px, py))
+                return g
         return null
     }
     // let go at (px, py): true when a DropZones took it (set its box, or said why not)
