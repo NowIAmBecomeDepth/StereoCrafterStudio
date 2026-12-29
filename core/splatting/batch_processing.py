@@ -1188,6 +1188,9 @@ class BatchProcessor:
             return c_npz
         return None
 
+    #: a depth map this many frames longer than its clip is still used
+    EXTRA_DEPTH_FRAMES = 3
+
     def _initialize_readers(
         self, video_path: str, depth_path: str, settings: ProcessingSettings, task: ProcessingTask
     ) -> Optional[dict]:
@@ -1228,7 +1231,11 @@ class BatchProcessor:
                 total_val = 0
                 d_total_val = 0
 
-            if total_val != d_total_val and total_val > 0 and d_total_val > 0:
+            if 0 < total_val < d_total_val <= total_val + self.EXTRA_DEPTH_FRAMES:
+                # as the preview does; a 2.0 user's .mkv of 65 frames had a 66-frame H3 map (2026-12-29)
+                self.logger.warning(f"The depth map has more frames than the clip ({d_total_val} vs {total_val}): the end of "
+                                    f"the map is left out. If edges look out of step, make the map again.")
+            elif total_val != d_total_val and total_val > 0 and d_total_val > 0:
                 self.logger.error(f"Frame count mismatch: source={total_val}, depth={d_total_val}")
                 return None
 

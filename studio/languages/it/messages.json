@@ -264,6 +264,7 @@
  "Processing {1} for {2}": "Elaborazione di {1} per {2}",
  "its sidecar {1} can't be read ({2}). Fix or remove it, then run the clip again.": "il suo sidecar {1} non si può leggere ({2}). Correggilo o toglilo, poi riesegui la clip.",
  "Depth map not found": "Mappa di profondità non trovata",
+ "The depth map has more frames than the clip ({1} vs {2}): the end of the map is left out. If edges look out of step, make the map again.": "La mappa di profondità ha più fotogrammi della clip ({1} e {2}): la fine della mappa viene esclusa. Se i bordi sembrano sfasati, crea di nuovo la mappa.",
  "Frame count mismatch: source={1}, depth={2}": "Numero di fotogrammi diverso: sorgente={1}, profondità={2}",
  "Scanning the depth range of {1}": "Analisi dell'intervallo di profondità di {1}",
  "Max Disparity must be positive.": "La disparità massima deve essere positiva.",

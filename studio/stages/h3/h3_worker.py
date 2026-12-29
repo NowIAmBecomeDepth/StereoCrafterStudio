@@ -96,12 +96,46 @@ def start_comfy():
 def source(video_io, clip, limit):
     """The pack's description of the clip (its Load Video node's), every frame at the clip's own rate."""
     info = video_io.probe(clip)
-    n = min(limit, info["frames"]) if limit > 0 else info["frames"]
+    n = limit if limit > 0 else info["frames"]              # Studio always sends its count; the pack's is a guess
     return n, {"path": clip, "width": info["width"], "height": info["height"], "fps": str(info["fps"]),
                "source_fps": str(info["fps"]), "resample": False, "start": 0.0,
-               # half a frame short of the next one, so -t can't round into it
-               "duration": (n - 0.5) / float(info["fps"]) if n < info["frames"] else None,
+               "duration": None,                            # every_frame() ends the reading, by count
                "frames_est": n, "audio": False}
+
+
+#: a map this many frames off the clip's count is kept (a damaged end); further off it is an error
+SHORT_TAIL = 3
+
+
+class every_frame:
+    """While on, the pack's readers give each stored frame once, and no more than `n` of them (0: all).
+
+    ffmpeg's default for raw frames is a constant rate: it repeats and drops frames to fill gaps in the clip's times, which
+    a clip cut without re-encoding (any .mkv, trailers) often has. The map then had frames the clip hasn't, or was thrown
+    away at the end: "the depth has 195 frames, the clip 197" (a 2.0 user, 2026-12-29)."""
+
+    def __init__(self, video_io, n=0):
+        self.video_io, self.n = video_io, int(n)
+
+    def __enter__(self):
+        real, n = self.video_io.subprocess, self.n
+        self.real = real
+
+        class Subprocess:
+            def __getattr__(self, name):
+                return getattr(real, name)
+
+            @staticmethod
+            def Popen(cmd, *args, **kw):
+                if cmd[-1] == "-" and "rawvideo" in cmd:        # a reader; the writers end in their file's name
+                    cmd = [*cmd[:-1], "-fps_mode", "passthrough", *(["-frames:v", str(n)] if n > 0 else []), "-"]
+                return real.Popen(cmd, *args, **kw)
+
+        self.video_io.subprocess = Subprocess()
+        return self
+
+    def __exit__(self, *exc):
+        self.video_io.subprocess = self.real
 
 
 def speed_up(long_video, model):
@@ -181,11 +215,11 @@ def one_clip(mods, pipe, a, clip, out, limit=0, compare=""):
     part = root + ".part" + (ext or ".mkv")
     try:
         long_video.PackedReader = reader
-        with torch.inference_mode():
+        with torch.inference_mode(), every_frame(video_io, limit):
             res = long_video.run_depth(pipe, src, a.long_side, a.window, a.context, a.seed, part, progress=progress,
                                        blend=a.handover, per_latent=0 if a.packing == "auto" else int(a.packing),
                                        sensitivity=a.sensitivity)
-            if res["frames"] != n:
+            if abs(res["frames"] - n) > SHORT_TAIL:
                 raise RuntimeError(f"the depth has {res['frames']} frames, the clip {n}")
             os.replace(part, out)
             res["path"] = out
@@ -215,7 +249,7 @@ def upscale_clip(mods, net, clip, depth, out, n):
         say("progress", done=int(i), total=int(total), window=None, stage="2x", elapsed_s=(inf or {}).get("elapsed_s"))
 
     try:
-        with torch.inference_mode():
+        with torch.inference_mode(), every_frame(video_io, n):
             long_video.upscale_pass(net, depth, part, src, Fraction(src["fps"]), w, h, n, progress, t0)
         os.replace(part, out)
     finally:

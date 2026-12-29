@@ -418,7 +418,7 @@ class H3Runner(VdaRunner):
         """The clip through the worker; its "done" event. `depth`: its 1x map, for the 2x step alone."""
         phase = "2x" if depth else "depth"
         tick = self.ticker(n, phase, name)
-        self.worker.send(clip, out, n if depth else int(self.opts["process_length"]), depth)
+        self.worker.send(clip, out, n, depth)          # n: the counted frames, Process Length included
         while True:
             ev = self.worker.next(self.stop_now, self._tell_eta)
             kind = ev.get("event")

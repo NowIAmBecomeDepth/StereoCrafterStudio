@@ -264,6 +264,7 @@
  "Processing {1} for {2}": "Обработка {1}: {2}",
  "its sidecar {1} can't be read ({2}). Fix or remove it, then run the clip again.": "его сайдкар {1} не читается ({2}). Исправьте или удалите его и запустите клип снова.",
  "Depth map not found": "Карта глубины не найдена",
+ "The depth map has more frames than the clip ({1} vs {2}): the end of the map is left out. If edges look out of step, make the map again.": "В карте глубины больше кадров, чем в клипе ({1} и {2}): конец карты не используется. Если края идут не в такт, создайте карту заново.",
  "Frame count mismatch: source={1}, depth={2}": "Число кадров не совпадает: источник {1}, глубина {2}",
  "Scanning the depth range of {1}": "Определение диапазона глубины {1}",
  "Max Disparity must be positive.": "Максимальный диспаритет должен быть больше нуля.",

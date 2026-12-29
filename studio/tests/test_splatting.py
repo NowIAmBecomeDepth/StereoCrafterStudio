@@ -15,6 +15,8 @@ the render's progress messages into the real queue.
 
 from __future__ import annotations
 
+import logging
+import contextlib
 import os
 import sys
 import tempfile
@@ -1108,6 +1110,36 @@ class ReadAheadTest(unittest.TestCase):
         self.assertNotIn("splat-read-depth", order_threads)
         alive = [t.name for t in threading.enumerate() if t.name.startswith("splat-read")]
         self.assertEqual(alive, [], "the read-ahead threads end with the clip")
+
+
+class LongerDepthMapTest(unittest.TestCase):
+    """user, 2026-12-29: a 65-frame .mkv with a 66-frame map was refused ("Frame count mismatch"), though the preview showed it."""
+
+    def _total(self, clip_n, depth_n):
+        import subprocess
+        from types import SimpleNamespace
+        from core.splatting.batch_processing import BatchProcessor
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # Decord holds its clip
+            paths = [str(Path(tmp) / n) for n in ("c.mkv", "d.mp4")]
+            for path, n in zip(paths, (clip_n, depth_n)):
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=256x64:r=24", "-frames:v",
+                                str(n), "-c:v", "libx264", "-pix_fmt", "yuv420p", path], check=True)
+            bp = BatchProcessor.__new__(BatchProcessor)
+            bp.logger = logging.getLogger("test")
+            settings = SimpleNamespace(process_length=-1, strict_ffmpeg_decode=False, skip_lowres_preproc=False,
+                                       match_depth_res=True)
+            task = SimpleNamespace(set_pre_res=False, target_width=256, target_height=64, is_low_res=False)
+            with self.assertLogs("test", "WARNING") if clip_n != depth_n else contextlib.nullcontext():
+                readers = bp._initialize_readers(*paths, settings, task)
+            return readers and readers["total_frames"]
+
+    def test_a_frame_or_three_too_many_are_left_out(self):
+        self.assertEqual(self._total(20, 21), 20)
+        self.assertEqual(self._total(20, 23), 20)
+
+    def test_another_clips_map_is_still_refused(self):
+        self.assertIsNone(self._total(20, 24))
+        self.assertIsNone(self._total(20, 18))
 
 
 class SourceBitDepthTest(unittest.TestCase):
