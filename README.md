@@ -394,6 +394,10 @@ its installer and SceneCutGUI by enoky (<https://github.com/enoky/StereoCrafter>
 <https://github.com/enoky/SceneCutGUI>); and the models and projects listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The manual's appendix lists them all.
 
+**H3Depth**, the depth model behind the H3 tab, was made by Rowan ([Rowan3D](https://huggingface.co/Rowan3D/H3Depth) on
+Hugging Face), a member of the 3D community who gave it months of work, training it on a single RTX 4080. It's free: if it
+helps you, please think about [supporting Rowan on Ko-fi](https://ko-fi.com/rowan3d).
+
 <hr>
 <div align="center">
 <h2>StereoCrafter: Diffusion-based Generation of Long and High-fidelity Stereoscopic 3D from Monocular Videos</h2>
