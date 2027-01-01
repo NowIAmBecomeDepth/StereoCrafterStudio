@@ -439,117 +439,146 @@ Section {
     component FxIcon: Item {
         id: fxIcon
         property string kind: ""
-        width: vdaPill.visible ? vdaPill.width : kind === "text" || kind === "break" ? 14 : kind === "sidecar" ? 11 : 12
+        // off: nothing of it is made. A row has a place for all fourteen, and their drawings, hidden or not, were 364 of
+        // its 451 items -- 20 ms a row while the list scrolled (user, 2026-12-31: "scrolling is laggy still")
+        property bool shown: true
+        property string tip: ""
+        readonly property string pillText: ({ vda: "VDA", dvd: "DVD", h3: "H3", blend: "BLEND", v2: "V2", reverse: "REV" })[kind] || ""
+        visible: shown
+        width: pillText !== "" ? (art.item ? art.item.width : 12) : kind === "text" || kind === "break" ? 14 : kind === "sidecar" ? 11 : 12
         height: 12
-        // a sidecar: a page with its corner folded down
-        Item {
-            visible: parent.kind === "sidecar"
+        Loader {
+            id: art
+            active: fxIcon.shown
+            anchors.centerIn: parent
+            sourceComponent: fxIcon.pillText !== "" ? pillArt : ({ sidecar: sidecarArt, edited: editedArt, text: textArt,
+                keyframe: keyframeArt, "break": breakArt, particles: particlesArt, erased: erasedArt, pop: popArt })[fxIcon.kind] || null
+        }
+        Loader {
+            active: fxIcon.shown && fxIcon.tip !== ""
             anchors.fill: parent
-            Rectangle {
-                x: 1; y: 0
-                width: 9; height: 12; radius: 1.5
-                color: "transparent"
-                border.width: 1.2
-                border.color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
-                Rectangle { x: 2.5; y: 4.5; width: 4; height: 1.2; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
-                Rectangle { x: 2.5; y: 7.2; width: 4; height: 1.2; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
+            sourceComponent: Component { Item { HoverTip { tip: fxIcon.tip } } }
+        }
+        // a sidecar: a page with its corner folded down
+        Component {
+            id: sidecarArt
+            Item {
+                width: 11; height: 12
+                Rectangle {
+                    x: 1; y: 0
+                    width: 9; height: 12; radius: 1.5
+                    color: "transparent"
+                    border.width: 1.2
+                    border.color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                    Rectangle { x: 2.5; y: 4.5; width: 4; height: 1.2; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
+                    Rectangle { x: 2.5; y: 7.2; width: 4; height: 1.2; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) }
+                }
+                Rectangle { x: 7; y: 0; width: 3; height: 3; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); radius: 0.5 }
             }
-            Rectangle { x: 7; y: 0; width: 3; height: 3; color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null); radius: 0.5 }
         }
         // the depth map is an edit from the Depth Map Editor: a pencil, in the accent ink
-        Icon {
-            visible: parent.kind === "edited"
-            anchors.centerIn: parent
-            glyph: Theme.icon.edit
-            size: 11
-            color: Theme.accentInk
+        Component {
+            id: editedArt
+            Icon {
+                glyph: Theme.icon.edit
+                size: 11
+                color: Theme.accentInk
+            }
         }
         // a Video Depth Anything map (user, 2026-10-25): "VDA" in a pill, in the accent ink; a DVD map's the same (user,
         // 2026-11-07); V2: an Inpainting V2 clip; REV: one Inpainting V2 runs in reverse (2026-11-28)
-        TagPill {
-            id: vdaPill
-            visible: text !== ""
-            anchors.centerIn: parent
-            text: ({ vda: "VDA", dvd: "DVD", h3: "H3", blend: "BLEND", v2: "V2", reverse: "REV" })[fxIcon.kind] || ""
+        Component {
+            id: pillArt
+            TagPill {
+                text: fxIcon.pillText
+            }
         }
         // Detect Text saved a mask: a caption box with a T in it
-        Rectangle {
-            visible: parent.kind === "text"
-            anchors.centerIn: parent
-            width: 14; height: 11; radius: 2
-            color: "transparent"
-            border.width: 1.2
-            border.color: Theme.accentInk
-            Text {
-                anchors.centerIn: parent
-                anchors.verticalCenterOffset: 0.5
-                text: Tr.t("T")
-                color: Theme.accentInk
-                font.family: Theme.buttonFont
-                font.pixelSize: 8
-                font.weight: Font.Bold
+        Component {
+            id: textArt
+            Rectangle {
+                width: 14; height: 11; radius: 2
+                color: "transparent"
+                border.width: 1.2
+                border.color: Theme.accentInk
+                Text {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: 0.5
+                    text: Tr.t("T")
+                    color: Theme.accentInk
+                    font.family: Theme.buttonFont
+                    font.pixelSize: 8
+                    font.weight: Font.Bold
+                }
             }
         }
         // keyframes: a diamond, in the keyframe strip's blue
-        Rectangle {
-            visible: parent.kind === "keyframe"
-            anchors.centerIn: parent
-            width: 8; height: 8; rotation: 45; radius: 1
-            color: "#4fa8ff"
+        Component {
+            id: keyframeArt
+            Rectangle {
+                width: 8; height: 8; rotation: 45; radius: 1
+                color: "#4fa8ff"
+            }
         }
         // frame break: a frame with letterbox bars
-        Rectangle {
-            visible: parent.kind === "break"
-            anchors.centerIn: parent
-            width: 14; height: 10; radius: 1.5
-            color: "transparent"
-            border.width: 1.2
-            border.color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
-            Rectangle { x: 0; y: 0; width: parent.width; height: 2.5; color: Theme.accentInk }
-            Rectangle { x: 0; y: parent.height - 2.5; width: parent.width; height: 2.5; color: Theme.accentInk }
+        Component {
+            id: breakArt
+            Rectangle {
+                width: 14; height: 10; radius: 1.5
+                color: "transparent"
+                border.width: 1.2
+                border.color: Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null)
+                Rectangle { x: 0; y: 0; width: parent.width; height: 2.5; color: Theme.accentInk }
+                Rectangle { x: 0; y: parent.height - 2.5; width: parent.width; height: 2.5; color: Theme.accentInk }
+            }
         }
         // particles (user, 2026-10-08): three short slanting streaks, like falling rain
-        Item {
-            visible: parent.kind === "particles"
-            anchors.fill: parent
-            Repeater {
-                model: [[2, 1], [6.5, 3.5], [3.5, 7]]
-                Rectangle {
-                    required property var modelData
-                    x: modelData[0]; y: modelData[1]
-                    width: 1.6; height: 4.5; radius: 0.8
-                    rotation: 20
-                    color: "#7fc4ff"
+        Component {
+            id: particlesArt
+            Item {
+                width: 12; height: 12
+                Repeater {
+                    model: [[2, 1], [6.5, 3.5], [3.5, 7]]
+                    Rectangle {
+                        required property var modelData
+                        x: modelData[0]; y: modelData[1]
+                        width: 1.6; height: 4.5; radius: 0.8
+                        rotation: 20
+                        color: "#7fc4ff"
+                    }
                 }
             }
         }
         // object removed (user, 2026-10-16): a circle struck through
-        Item {
-            visible: parent.kind === "erased"
-            anchors.fill: parent
-            Rectangle {
-                anchors.centerIn: parent
-                width: 11; height: 11; radius: 5.5
-                color: "transparent"
-                border.width: 1.4
-                border.color: "#c38bff"
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                width: 1.6; height: 13; radius: 0.8
-                rotation: 45
-                color: "#c38bff"
+        Component {
+            id: erasedArt
+            Item {
+                width: 12; height: 12
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 11; height: 11; radius: 5.5
+                    color: "transparent"
+                    border.width: 1.4
+                    border.color: "#c38bff"
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 1.6; height: 13; radius: 0.8
+                    rotation: 45
+                    color: "#c38bff"
+                }
             }
         }
         // pop out boost: a burst -- a dot with a ring around it
-        Rectangle {
-            visible: parent.kind === "pop"
-            anchors.centerIn: parent
-            width: 11; height: 11; radius: 5.5
-            color: "transparent"
-            border.width: 1.5
-            border.color: Theme.warning
-            Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: Theme.warning }
+        Component {
+            id: popArt
+            Rectangle {
+                width: 11; height: 11; radius: 5.5
+                color: "transparent"
+                border.width: 1.5
+                border.color: Theme.warning
+                Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: Theme.warning }
+            }
         }
     }
 
@@ -666,6 +695,8 @@ Section {
         clip: true
         spacing: 6
         model: queue.clipNames
+        // a row that scrolls out is given the next clip instead of a new one being made (user, 2026-12-31)
+        reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: SlimScrollBar { onPressedChanged: if (pressed) wheelGlide.stop() }
         // The wheel scrolls two rows a notch (user, 2026-09-28: Qt's own step
@@ -766,6 +797,11 @@ Section {
             border.width: selected || current ? 1 : 0
             border.color: Theme.alpha(Theme.accent, 0.6)
 
+            // given another clip: its bar and tick are there at once, not eased over from the clip before
+            property bool reusing: false
+            ListView.onPooled: { reusing = true; enter.complete() }
+            ListView.onReused: reusing = false
+
             // staggered entrance
             opacity: 1
             transform: Translate { id: slide; x: 0 }
@@ -796,6 +832,7 @@ Section {
                     id: tick
                     objectName: "jobQueueCheck"
                     checkable: false
+                    still: row.reusing
                     checked: !!queue.ticks[row.index]
                     enabled: !queue.busy && !queue.moving && row.path !== ""
                     Layout.alignment: Qt.AlignVCenter
@@ -957,8 +994,8 @@ Section {
                                 required property var modelData
                                 kind: modelData.kind
                                 objectName: modelData.name
-                                visible: !!parent.fx && !!parent.fx[modelData.flag]
-                                HoverTip { tip: modelData.label }
+                                shown: !!row.fx && !!row.fx[modelData.flag]
+                                tip: modelData.label
                             }
                         }
                     }
@@ -1021,8 +1058,8 @@ Section {
                             required property var modelData
                             kind: modelData.kind
                             objectName: modelData.name
-                            visible: !!parent.fx && !!parent.fx[modelData.flag]
-                            HoverTip { tip: modelData.label }
+                            shown: !!row.fx && !!row.fx[modelData.flag]
+                            tip: modelData.label
                         }
                     }
                 }
@@ -1055,6 +1092,7 @@ Section {
                         objectName: "jobQueueBar"
                         Layout.fillWidth: true
                         implicitHeight: 6
+                        still: row.reusing
                         value: queue.progressOf(row.modelData)
                         tint: row.failed ? Theme.danger : Theme.listFill
                         track: Theme.listTrack
@@ -1092,6 +1130,7 @@ Section {
                                 objectName: "jobQueuePassBar"
                                 Layout.preferredWidth: queue.barWidth
                                 implicitHeight: 5
+                                still: row.reusing
                                 value: queue.passProgressOf(row.modelData, passRow.index, frames.n)
                                 tint: Theme.listFill
                                 track: Theme.listTrack

@@ -10,6 +10,7 @@ AbstractButton {
     hoverEnabled: true
     implicitWidth: 22 + (text.length ? label.implicitWidth + 10 : 0)
     implicitHeight: 24
+    property bool still: false          // a change shows at once (a list's row given another clip)
     property color textColor: Theme.fgIn(typeof parent !== "undefined" ? parent : null)      // Theme.groundInk on the bare ground (Splatting's Multi-Map)
 
     contentItem: Item {
@@ -23,7 +24,7 @@ AbstractButton {
             color: cube ? "transparent" : control.checked ? Theme.accent : (control.hovered ? Theme.hover : "transparent")
             border.width: cube || control.checked ? 0 : 1.5
             border.color: control.hovered ? Theme.fgMutedIn(typeof parent !== "undefined" ? parent : null) : Theme.fgFaintIn(typeof parent !== "undefined" ? parent : null)
-            Behavior on color { ColorAnimation { duration: Theme.dur(160) } }
+            Behavior on color { enabled: !control.still; ColorAnimation { duration: Theme.dur(160) } }
             // held under Liquid Glass, the cube swells a little (user, 2026-12-07, after liquidglass.onemorethink.dev:
             // their checkbox swells 1.18x on a tap); the toggle's own bounce (scale, below) still plays on release
             transform: Scale {
@@ -45,7 +46,7 @@ AbstractButton {
                 veilSet: control.checked ? 0 : 0.1
                 tint: Theme.accent
                 tintAmount: control.checked ? 0.85 : 0
-                Behavior on tintAmount { NumberAnimation { duration: Theme.dur(160) } }
+                Behavior on tintAmount { enabled: !control.still; NumberAnimation { duration: Theme.dur(160) } }
                 pressed: control.pressed
             }
 
@@ -56,7 +57,7 @@ AbstractButton {
                 height: parent.height
                 width: control.checked ? parent.width : 0
                 clip: true
-                Behavior on width { NumberAnimation { duration: Theme.dur(control.checked ? 300 : 120); easing.type: Easing.OutCubic } }
+                Behavior on width { enabled: !control.still; NumberAnimation { duration: Theme.dur(control.checked ? 300 : 120); easing.type: Easing.OutCubic } }
                 Icon {
                     x: 0
                     width: box.width; height: box.height

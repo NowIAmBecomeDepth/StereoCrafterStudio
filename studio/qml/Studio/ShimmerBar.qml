@@ -16,7 +16,8 @@ Item {
     implicitHeight: 10
 
     property real shown: value
-    Behavior on shown { NumberAnimation { duration: Theme.dur(650); easing.type: Easing.OutCubic } }
+    property bool still: false          // a new value shows at once (a list's row given another clip)
+    Behavior on shown { enabled: !root.still; NumberAnimation { duration: Theme.dur(650); easing.type: Easing.OutCubic } }
 
     Rectangle {
         anchors.fill: parent

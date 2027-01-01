@@ -39,7 +39,7 @@ def counted(name, fn):
 CQ.ClipQueue.clipPaths = Property("QVariantList", counted("clipPaths", lambda self: list(self._paths)),
                                   notify=CQ.ClipQueue.changed)
 CQ.ClipQueue.clipFrames = Property("QVariantList", counted("clipFrames", lambda self: list(self._frames)),
-                                   notify=CQ.ClipQueue.changed)
+                                   notify=CQ.ClipQueue.factsChanged)
 CQ.ClipQueue.clipFx = Property("QVariantList", counted("clipFx", lambda self: [list(f) for f in self._fx]),
                                notify=CQ.ClipQueue.changed)
 
@@ -82,10 +82,14 @@ q._fx = [[False, False, False, False, False, False, False] for _ in range(N)]
 q.changed.emit(); pump(1.0)
 rows = [c for c in walk(win.contentItem(), []) if c.objectName() == "jobQueueRow"]
 check("the list shows its rows", len(rows) > 3, str(len(rows)))
+# scrolling lagged (user, 2026-12-31): 451 items a row, its 14 badges' drawings made hidden or not, built again for each row
+lst = [c for c in walk(win.contentItem(), []) if c.objectName() == "jobQueueList" and c.isVisible()][0]
+check("a row is light, its hidden badges not drawn, and rows are reused", len(walk(rows[0], [])) < 200 and lst.property("reuseItems"),
+      str(len(walk(rows[0], []))))
 for k in reads:
     reads[k] = 0
 q._frames = [49] * N                               # one change: a frame-count pass
-q.changed.emit(); pump(1.0)
+q.factsChanged.emit(); pump(1.0)
 total = sum(reads.values())
 print(f"   reads after one change, with {len(rows)} rows built: {reads}", flush=True)
 check("each list is read from Python a few times per change, not once a row", total <= 12, str(reads))

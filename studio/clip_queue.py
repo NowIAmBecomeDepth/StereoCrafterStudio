@@ -20,6 +20,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
+from studio import clip_facts, clip_thumbs
+
 logger = logging.getLogger("studio.clip_queue")
 
 VIDEO_GLOBS = ("*.mp4", "*.avi", "*.mov", "*.mkv")
@@ -668,22 +670,14 @@ def archived_rows(kind: str, values: dict) -> Tuple[List[str], List[str]]:
 
 
 def frame_count(path: str, cache: Dict) -> int:
-    """A clip's frame count from its header (cv2), cached by path and mtime:
+    """A clip's frame count from its header (clip_facts), cached by path and mtime:
     a rescan only opens new or changed files. 0 when unreadable."""
     try:
         key = (path, os.path.getmtime(path))
     except OSError:
         return 0
     if key not in cache:
-        n = 0
-        try:
-            import cv2
-            cap = cv2.VideoCapture(path)
-            n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-            cap.release()
-        except Exception:
-            n = 0
-        cache[key] = max(0, n)
+        cache[key] = clip_facts.read(path)[0]
     return cache[key]
 
 
@@ -722,14 +716,8 @@ def _clip_header(path: str, cache: Dict) -> Tuple[str, int, int]:
     if key not in cache:
         label, pw, ph = "", 0, 0
         try:
-            import cv2
             from studio.resolution_presets import ratio_class
-            cap = cv2.VideoCapture(path)
-            w, h = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-            num = cap.get(getattr(cv2, "CAP_PROP_SAR_NUM", 40)) or 0
-            den = cap.get(getattr(cv2, "CAP_PROP_SAR_DEN", 41)) or 0
-            cap.release()
-            sar = num / den if num > 0 and den > 0 else 1.0
+            _n, w, h, sar = clip_facts.read(path)
             across, down = splat_panels(path)
             w, h = w / across, h / down
             label = (ratio_class(w * sar / h) or "") if w > 0 and h > 0 else ""
@@ -864,6 +852,8 @@ class ClipQueue(QObject):
     stay listed with their bars even as the batch moves them to finished."""
 
     changed = Signal()
+    #: the counts, shapes and sizes, which follow the rows: their own signal, so they don't rebuild every row (2026-12-31)
+    factsChanged = Signal()
     #: the ticks (user, 2026-09-30): their own signal, so ticking a row does
     #: not hand the ListView a new model (every row rebuilt)
     checkedChanged = Signal()
@@ -928,11 +918,11 @@ class ClipQueue(QObject):
     #: it, as canShowFinished: a Property defined again in a subclass crashes Qt when the page loads
     clipUpscale = Property("QVariantList", lambda self: self._upscales(), notify=changed)
     #: each clip's frame count (user, 2026-09-27); 0 until counted / unreadable
-    clipFrames = Property("QVariantList", lambda self: list(self._frames), notify=changed)
+    clipFrames = Property("QVariantList", lambda self: list(self._frames), notify=factsChanged)
     #: each clip's aspect-ratio class, "1.85:1" (user, 2026-10-11); "" until read / unreadable
-    clipRatios = Property("QVariantList", lambda self: list(self._ratios), notify=changed)
+    clipRatios = Property("QVariantList", lambda self: list(self._ratios), notify=factsChanged)
     #: each clip's size, one panel's "1184x640" (user, 2026-12-11: V2's estimate per clip); "" until read
-    clipSizes = Property("QVariantList", lambda self: list(self._sizes), notify=changed)
+    clipSizes = Property("QVariantList", lambda self: list(self._sizes), notify=factsChanged)
     #: the rows say that size (user, 2026-12-22: "the resolution of the low res splat it will be inpainting"): the
     #: inpainters' lists, V1, V2 and M2S -- their clips are the low-res splats
     showSizes = Property(bool, lambda self: self._kind not in ("splatting", "depthcrafter", "merging"), constant=True)
@@ -1600,6 +1590,7 @@ class ClipQueue(QObject):
         frames = [frame_count(p, self._frames_cache) for p in paths]
         ratios = [clip_ratio(p, self._ratio_cache) for p in paths]
         sizes = [clip_size(p, self._ratio_cache) for p in paths]       # the same header read, cached
+        clip_facts.save()
         self._sig_frames.emit((paths, frames, ratios, sizes))
 
     def _scan_one(self, values: dict):
@@ -1632,6 +1623,14 @@ class ClipQueue(QObject):
                             depths = depths + [fin_depths[i] if i < len(fin_depths) else ""]
             except Exception:
                 logger.debug("Show Finished scan failed", exc_info=True)
+        if self._kind == "splatting" and paths:
+            # the badges are read again on the GUI thread (_on_done), where 133 clips' sidecars and maps held Studio up
+            # for 1.7 s the first time: read here first, they are in _fx_cache by then (user, 2026-12-31)
+            try:
+                rows = list(zip(paths, depths))
+                splat_fx(values, [d for _p, d in rows], self._fx_cache, [p for p, _d in rows])
+            except Exception:
+                logger.debug("Reading the badges ahead failed", exc_info=True)
         made: List[bool] = []
         if self._kind == "inpainting_v2":         # a V2 inpaint of it there already: its row green (2026-11-25)
             try:
@@ -1663,7 +1662,9 @@ class ClipQueue(QObject):
             # the badges read here, not on the scan's thread: a sidecar saved
             # while the scan ran must not be overwritten by what it saw first
             self._fx = self._all_badges(dict(self._values_fn()))
+            clip_thumbs.note_order(self._paths)
             self.changed.emit()
+            self.factsChanged.emit()
         if self._again:
             self._again = False
             self._start()
@@ -1678,4 +1679,4 @@ class ClipQueue(QObject):
             self._frames = frames
             self._ratios = ratios
             self._sizes = sizes
-            self.changed.emit()
+            self.factsChanged.emit()

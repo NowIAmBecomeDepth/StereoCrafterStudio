@@ -356,7 +356,9 @@ def build(app: QGuiApplication, defer_pages: bool = False):
     # ...and Merging's: image://mergepreview/frame/<serial>.
     engine.addImageProvider("mergepreview", merging.preview.provider)
     # a still per clip for lists (Merging's Upcoming Jobs)
+    from studio import clip_thumbs
     from studio.clip_thumbs import ClipThumbProvider
+    clip_thumbs.busy = lambda: jobs.running() is not None
     engine.addImageProvider("clipthumb", ClipThumbProvider())
     engine.addImageProvider("relief", _ac_relief.provider())    # the Convergence popup's 3D picture
     # ...and Fill Edges' grid: one eye at the frame its strip is widest
