@@ -57,6 +57,18 @@ def plan(frames: int, window: int, context: int, per_latent: int = 4) -> List[in
     return out
 
 
+def written(window: int, windows: int, frames: int, length: int, context: int, handover: int, packed: float = 1.0) -> int:
+    """The clip's frames written once window `window` of `windows` is through. Each window holds its last `handover` latents
+    back for the next and the decoder its last two, so the first writes more than the others and the last one the rest
+    (292 frames, 141 long, 17 latents shared: 119, 204, 292). packed: frames H3 sees a frame of the clip (Motion Detail)."""
+    if window >= windows:
+        return frames
+    k = max(1, (max(22, length) - 5) // 17)
+    j = min(max(0, (context - 2) // 5), k - 1)
+    latents = 5 * k + 2 - max(0, min(handover, 5 * j + 1)) + (window - 1) * 5 * (k - j)
+    return min(frames, int(17 * max(0, (latents - 7) // 5 + 1) / max(1.0, packed)))
+
+
 class Eta:
     """clips: [(frames, width, height)] of the whole batch, in order; 0 where Upcoming Jobs hasn't read it yet."""
 

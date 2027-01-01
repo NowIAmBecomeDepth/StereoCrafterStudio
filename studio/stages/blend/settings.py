@@ -14,8 +14,8 @@ from studio.default_folders import localize as _localize
 DEFAULTS: Dict[str, Any] = {
     # Splatting's depth maps: where VDA's rerun leaves a clip's two maps, and where the blend goes
     "depth_folder": "./output_depthmaps",
-    "first": "DepthCrafter",        # the first map: DepthCrafter's, or DVD's (with VDA's; user, 2026-11-17)
-    "other": "VDA",                 # the map blended with the first: VDA's or DVD's (user, 2026-11-07)
+    "first": "DepthCrafter",        # the first map: DepthCrafter's, H3's or DVD's (user, 2026-11-17, 2027-01-01)
+    "other": "VDA",                 # the map blended with the first: VDA's, DVD's or H3's
     "mode": "Mix",
     "mix": 0.5,                     # 0 = DepthCrafter, 1 = the other map
     "base": "DepthCrafter",         # the map whose range (Mix) or layout (Layout + Detail) is kept

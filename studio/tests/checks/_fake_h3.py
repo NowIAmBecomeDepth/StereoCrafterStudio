@@ -51,6 +51,7 @@ for line in sys.stdin:
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray16le", "-s", f"{W}x{H}", "-r",
                     "24000/1001", "-i", "-", "-c:v", "ffv1", "-pix_fmt", "gray16le", job["out"]], input=data, check=True)
     os.remove(os.path.splitext(job["out"])[0] + ".part.mkv")
+    say("part", window=1, windows=2, share=0.5, what="Depth model"); time.sleep(float(os.environ.get("FAKE_H3_PART", 0)))
     say("progress", done=n // 2, total=n, stage="depth", window=1); say("progress", done=n, total=n, stage="depth", window=2)
     if "--two-x" in sys.argv:
         say("progress", done=n // 2, total=n, stage="2x", elapsed_s=2.0); say("progress", done=n, total=n, stage="2x", elapsed_s=2.0)

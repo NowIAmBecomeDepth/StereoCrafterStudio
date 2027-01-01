@@ -27,7 +27,7 @@
  "A clip of up to about 124 frames fits in one window, so its depth has no joins.": "Un clip de hasta unos 124 fotogramas cabe en una ventana, así que su profundidad no tiene uniones.",
  "If the depth pulses where two windows meet, try a longer Overlap or a longer Window.": "Si la profundidad palpita donde se juntan dos ventanas, prueba un Solape o una Ventana más largos.",
  "Sparks or rain missing from the map? Set Motion Detail to Fine.": "¿Faltan chispas o lluvia en el mapa? Pon Detalle mov. en Fino.",
- "The bar moves once a window: at 1280 that can be a couple of minutes.": "La barra avanza una vez por ventana: a 1280 pueden ser un par de minutos.",
+ "The bar moves as H3 works through each window. Frames are written once a window, so the count is an estimate until then.": "La barra avanza mientras H3 trabaja en cada ventana. Los fotogramas se escriben una vez por ventana, así que hasta entonces la cuenta es una estimación.",
  "H3 needs most of the graphics card and a lot of RAM, so close other heavy programs first.": "H3 necesita casi toda la tarjeta gráfica y mucha RAM, así que cierra antes otros programas pesados.",
  "H3Depth by Rowan  ·  Powered by MiniMax H3": "H3Depth de Rowan  ·  Con tecnología de MiniMax H3",
  "Support on Ko-fi": "Apoyar en Ko-fi",

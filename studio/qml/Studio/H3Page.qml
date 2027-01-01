@@ -19,7 +19,7 @@ Item {
         "A clip of up to about 124 frames fits in one window, so its depth has no joins.",
         "If the depth pulses where two windows meet, try a longer Overlap or a longer Window.",
         "Sparks or rain missing from the map? Set Motion Detail to Fine.",
-        "The bar moves once a window: at 1280 that can be a couple of minutes.",
+        "The bar moves as H3 works through each window. Frames are written once a window, so the count is an estimate until then.",
         "H3 needs most of the graphics card and a lot of RAM, so close other heavy programs first."
     ]
 

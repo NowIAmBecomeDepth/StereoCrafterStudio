@@ -27,7 +27,7 @@
  "A clip of up to about 124 frames fits in one window, so its depth has no joins.": "Клип примерно до 124 кадров помещается в одно окно, и в его глубине нет стыков.",
  "If the depth pulses where two windows meet, try a longer Overlap or a longer Window.": "Глубина «дышит» на стыке двух окон? Увеличьте перекрытие или окно.",
  "Sparks or rain missing from the map? Set Motion Detail to Fine.": "На карте нет искр или дождя? Поставьте «Детали движ.» на «Точно».",
- "The bar moves once a window: at 1280 that can be a couple of minutes.": "Полоса двигается раз в окно: при 1280 это может быть пара минут.",
+ "The bar moves as H3 works through each window. Frames are written once a window, so the count is an estimate until then.": "Полоса двигается, пока H3 проходит каждое окно. Кадры записываются раз в окно, поэтому до этого их число — оценка.",
  "H3 needs most of the graphics card and a lot of RAM, so close other heavy programs first.": "H3 занимает почти всю видеокарту и много ОЗУ, поэтому сначала закройте другие тяжёлые программы.",
  "H3Depth by Rowan  ·  Powered by MiniMax H3": "H3Depth от Rowan  ·  На основе MiniMax H3",
  "Support on Ko-fi": "Поддержать на Ko-fi",

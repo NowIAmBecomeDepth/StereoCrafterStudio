@@ -333,7 +333,7 @@
  "Depth Maps Folder": "Carpeta de mapas de profundidad",
  "{1} clip has both a {2} and a {3} map here.": "{1} clip tiene aquí un mapa {2} y uno {3}.",
  "{1} clips have both a {2} and a {3} map here.": "{1} clips tienen aquí un mapa {2} y uno {3}.",
- "No clip here has both a {1} and a {2} map yet: make the {3} map on its tab (or Splatting's right-click Rerun with DVD).": "Aún no hay aquí ningún clip con un mapa {1} y uno {2}: crea el mapa {3} en su pestaña (o con Rehacer con DVD, clic derecho en Splatting).",
+ "No clip here has both a {1} and a {2} map yet: make the {3} map on its tab (or Splatting's right-click Rerun with DVD).": "Aún no hay aquí ningún clip con un mapa {1} y uno {2}: crea el mapa {3} en su pestaña (o con Rehacer con DVD, clic derecho en Splatting).", "No clip here has both a {1} and a {2} map yet: make the {3} map on its tab (or Splatting's right-click Rerun with H3).": "Aún no hay aquí ningún clip con un mapa {1} y uno {2}: crea el mapa {3} en su pestaña (o con Rehacer con H3, clic derecho en Splatting).",
  "No clip here has both a {1} and a {2} map yet: make the {3} map on its tab (or Splatting's right-click Rerun with Video Depth Anything).": "Aún no hay aquí ningún clip con un mapa {1} y uno {2}: crea el mapa {3} en su pestaña (o con Rehacer con Video Depth Anything, clic derecho en Splatting).",
  "Blend: {1} only": "Fusión: solo {1}",
  "Blend": "Fusión",

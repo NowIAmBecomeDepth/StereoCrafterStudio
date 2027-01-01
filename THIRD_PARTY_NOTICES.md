@@ -155,7 +155,7 @@ Studio runs them as a separate program:
   and U2-Net-p (Apache 2.0).
 
 Two files here run inside that program and import both, so they are GPL-3.0 as well (`studio/stages/h3/LICENSE-GPL-3.0.txt`):
-`h3_worker.py` and `speed.py` in `studio/stages/h3/`.
+`h3_worker.py`, `speed.py` and `layers.py` in `studio/stages/h3/`.
 
 ## Installed, not included
 

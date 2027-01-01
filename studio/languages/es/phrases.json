@@ -119,5 +119,5 @@
  "Select project folder...": "Elige el proyecto...",
  "clip {1} of {2}": "clip {1} de {2}",
  "No clip in this folder has both a {1} and a {2} map yet.": "Ningún clip de esta carpeta tiene ya un mapa {1} y uno {2}.",
- "No clip in this folder has both a {1} and a {2} map. Make it on its tab, or with Splatting's right-click Rerun with Video Depth Anything / Rerun with DVD.": "Ningún clip de esta carpeta tiene un mapa {1} y uno {2}. Créalo en su pestaña, o con Rehacer con Video Depth Anything / Rehacer con DVD, clic derecho en Splatting."
+ "No clip in this folder has both a {1} and a {2} map. Make it on its tab, or with Splatting's right-click Rerun with Video Depth Anything / Rerun with DVD / Rerun with H3.": "Ningún clip de esta carpeta tiene un mapa {1} y uno {2}. Créalo en su pestaña, o con Rehacer con Video Depth Anything / Rehacer con DVD / Rehacer con H3, clic derecho en Splatting."
 }

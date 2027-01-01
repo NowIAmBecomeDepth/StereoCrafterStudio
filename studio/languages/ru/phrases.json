@@ -119,5 +119,5 @@
  "Select project folder...": "Папка проекта…",
  "clip {1} of {2}": "клип {1} из {2}",
  "No clip in this folder has both a {1} and a {2} map yet.": "Ни у одного клипа в папке нет обеих карт: {1} и {2}.",
- "No clip in this folder has both a {1} and a {2} map. Make it on its tab, or with Splatting's right-click Rerun with Video Depth Anything / Rerun with DVD.": "Ни у одного клипа в папке нет обеих карт: {1} и {2}. Сделайте её на своей вкладке или правой кнопкой в «Сплаттинге»: «Переделать в Video Depth Anything» / «Переделать в DVD»."
+ "No clip in this folder has both a {1} and a {2} map. Make it on its tab, or with Splatting's right-click Rerun with Video Depth Anything / Rerun with DVD / Rerun with H3.": "Ни у одного клипа в папке нет обеих карт: {1} и {2}. Сделайте её на своей вкладке или правой кнопкой в «Сплаттинге»: «Переделать в Video Depth Anything» / «Переделать в DVD» / «Переделать в H3»."
 }

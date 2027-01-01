@@ -418,6 +418,7 @@ class H3Runner(VdaRunner):
         """The clip through the worker; its "done" event. `depth`: its 1x map, for the 2x step alone."""
         phase = "2x" if depth else "depth"
         tick = self.ticker(n, phase, name)
+        at = shown = 0                                  # frames written; the bar, with the running window's share
         self.worker.send(clip, out, n, depth)          # n: the counted frames, Process Length included
         while True:
             ev = self.worker.next(self.stop_now, self._tell_eta)
@@ -427,12 +428,20 @@ class H3Runner(VdaRunner):
                     phase = ev["stage"]
                     tick = self.ticker(max(1, int(ev["total"])), phase, name)
                     tick.t0 -= float(ev.get("elapsed_s") or 0)      # its first word comes some frames in
-                tick(int(ev["done"]))
+                at = int(ev["done"])
+                shown = max(shown, at) if phase == "depth" else at      # a window can write fewer than its share said
+                tick(shown)
                 if phase == "2x":
                     self.eta.pass2x(int(ev["done"]), int(ev["total"]))
                 else:
                     self.eta.window(int(ev.get("window") or 0), int(ev["done"]), float(ev.get("elapsed_s") or 0))
                 self._tell_eta(phase == "depth")
+            elif kind == "part" and phase == "depth":       # the running window's layers (layers.py)
+                end = E.written(int(ev["window"]), int(ev["windows"]), n, int(self.opts["window"]),
+                                int(S.CONTEXTS[self.opts["context"]]), int(self.opts["handover"]), float(ev.get("packed") or 1))
+                shown = max(shown, min(n - 1, at + int(max(0, end - at) * float(ev["share"]))))
+                tick(shown)
+                self._tell_eta()
             elif kind == "failed":
                 logger.error("H3's last lines:\n%s", "\n".join(self.worker.tail))
                 raise ClipFailed(ev.get("text") or "no reason given", OOM_HINT if ev.get("oom") else "")

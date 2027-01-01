@@ -560,7 +560,8 @@
     <tr><td><b>Normalise</b>, <b>Output Format</b></td><td>As on the <a href="#dvd">DVD</a> tab.</td></tr>
   </table>
   <p>Before a job, Progress shows about how long the list will take, or the clip you click. It says <b>rough</b> until a
-     clip has finished at those settings on your PC. While it runs, the bar moves once a window.</p>
+     clip has finished at those settings on your PC. While it runs, the bar moves through each
+     window as H3 works, and the frame count is an estimate until the window is done.</p>
   <p>A map of another kind already in the output folder moves into its own folder inside it, and the new map gets an
      <b>H3</b> badge in Splatting's list. In Splatting, right-click a clip and choose <b>Rerun with H3</b> to redo its map
      here.</p>
@@ -632,12 +633,13 @@
   <h3 id="blend">Blend (the last tab)</h3>
   <p>Once a clip has both a DepthCrafter map and a VDA map, the <b>Blend</b> tab mixes them into one. No model is
      involved: it's done pixel by pixel on the two maps, so it takes seconds. A common use is DepthCrafter's
-     steady overall depth with VDA's sharper edges. Set <span class="set">Other Map</span> to <b>DVD</b> to blend
-     DepthCrafter's map with DVD's instead; everything below then means DVD where it says VDA.</p>
+     steady overall depth with VDA's sharper edges. <span class="set">First Map</span> can also be <b>H3</b> or
+     <b>DVD</b>, and <span class="set">Other Map</span> <b>DVD</b> or <b>H3</b>, for any two of the four; everything
+     below then means the maps you picked where it says DepthCrafter and VDA.</p>
   <p>Point <span class="set">Depth Maps Folder</span> at Splatting's depth-map folder (or press
      <span class="btn">Same as Splatting</span>). The tab lists every clip that has both maps there -- the one
-     Splatting reads, and the other in the <code>DepthCrafter</code> or <code>VDA</code> folder that VDA's rerun
-     moved it into. The blend goes where Splatting reads the clip's map, and the map it replaces moves into its own
+     Splatting reads, and the other in the folder of its model (<code>DepthCrafter</code>, <code>H3</code>,
+     <code>VDA</code> or <code>DVD</code>) that a rerun moved it into. The blend goes where Splatting reads the clip's map, and the map it replaces moves into its own
      folder, so Splatting shows the blend at once and nothing is lost. A later blend replaces the earlier one.
      In a project, the chapter list beside <span class="btn">Same as Splatting</span> fills the folder with
      that chapter's depth maps, and Blend follows the project like the other stages.</p>

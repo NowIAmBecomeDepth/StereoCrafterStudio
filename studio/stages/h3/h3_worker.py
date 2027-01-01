@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,11 +36,13 @@ LORA = "minimax_h3_depth_d10_step40000.safetensors"
 HEAD = "h3_depth_head_c_d10.safetensors"
 HEAD_2X = "h3_depth_head_2x_d10.safetensors"
 _OUT = sys.stdout
+_SAYING = threading.Lock()       # layers.py speaks from a thread
 
 
 def say(event, **kw):
-    _OUT.write("@H3 " + json.dumps({"event": event, **kw}) + "\n")
-    _OUT.flush()
+    with _SAYING:
+        _OUT.write("@H3 " + json.dumps({"event": event, **kw}) + "\n")
+        _OUT.flush()
 
 
 def parse():
@@ -190,6 +193,10 @@ def load(a):
         # the pack's own faster depth head (its loader turns it on only together with an INT8 decoder that is further off).
         # 2026-12-27, 209 frames at 1280x960: decode 254 -> 223 s, the depth at most 0.04 of 255 different
         pipe["head"].fast = True
+        try:                                                # how far each window is; H3 runs without it just as well
+            pipe["layers"] = by_path("layers").Layers(long_video, pipe, say)
+        except Exception as e:
+            say("warning", text=f"no progress within a window ({type(e).__name__}: {e})")
     say("loaded", seconds=round(time.perf_counter() - t0, 1))
     return (long_video, video_io, export3d), pipe
 
@@ -203,6 +210,11 @@ def one_clip(mods, pipe, a, clip, out, limit=0, compare=""):
         info = info or {}
         say("progress", done=int(i), total=int(total), window=info.get("window"), stage=info.get("stage", "depth"),
             last_window_s=info.get("last_window_s"), elapsed_s=info.get("elapsed_s"))
+
+    layers = (pipe or {}).get("layers")
+    if layers is not None:
+        layers.begin()
+        progress.phase = layers.phase                       # run_depth says there what it is doing
 
     # the pack doesn't say where its windows meet: its reader does (joins.py)
     readers, packed = [], long_video.PackedReader
@@ -226,6 +238,8 @@ def one_clip(mods, pipe, a, clip, out, limit=0, compare=""):
             files = export3d.save_depth(res, "compare", compare, False, False, debug=True) if compare else []
     finally:
         long_video.PackedReader = packed
+        if layers is not None:
+            layers.end()
         if os.path.exists(part):
             os.remove(part)
     say("done", path=out, compare=files, frames=res["frames"], width=res["width"], height=res["height"],

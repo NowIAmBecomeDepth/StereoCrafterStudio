@@ -34,6 +34,11 @@ def sums(x, y):
     return np.array([x.size, x.sum(), y.sum(), (x * x).sum(), (y * y).sum(), (x * y).sum()])
 
 
+def mock_info(w, h):
+    from types import SimpleNamespace
+    return SimpleNamespace(width=w, height=h)
+
+
 class FitTest(unittest.TestCase):
     def test_recovers_scale_and_shift_either_way(self):
         x = np.linspace(0, 1, 500)                    # VDA
@@ -326,11 +331,33 @@ class FolderTest(unittest.TestCase):
                                "b": (os.path.join("DVD", "b_depth.mp4"), "b_depth.mp4")})
         self.assertEqual(B.pairs(str(self.d), other="DVD", first="DVD"), [])      # a map with itself: none
 
+    def test_pairs_with_h3(self):
+        # H3's maps (user, 2027-01-01): as either map, in place or in H3/
+        for n in ("DepthCrafter", "H3", "VDA"):
+            (self.d / n).mkdir()
+        _clip(self.d / "a_depth.mp4", OUT.H3_TAG)                # H3's in place, DepthCrafter's and VDA's beside
+        _clip(self.d / "DepthCrafter" / "a_depth.mp4"); _clip(self.d / "VDA" / "a_depth.mp4", OUT.TAG)
+        _clip(self.d / "b_depth.mp4")                            # DepthCrafter's in place, H3's beside
+        _clip(self.d / "H3" / "b_depth.mp4", OUT.H3_TAG)
+
+        def got(**kw):
+            return {p["clip"]: (os.path.relpath(p["dc"], self.d), os.path.relpath(p["other"], self.d))
+                    for p in B.pairs(str(self.d), **kw)}
+        self.assertEqual(got(other="H3"), {"a": (os.path.join("DepthCrafter", "a_depth.mp4"), "a_depth.mp4"),
+                                           "b": ("b_depth.mp4", os.path.join("H3", "b_depth.mp4"))})
+        self.assertEqual(got(first="H3", other="VDA"), {"a": ("a_depth.mp4", os.path.join("VDA", "a_depth.mp4"))})
+        self.assertEqual(got(first="H3", other="H3"), {})
+        from studio.stages.blend import settings as BS
+        v = BS.normalise({"first": "H3", "other": "H3", "base": "DepthCrafter", "size": "H3"})
+        self.assertEqual((v["first"], v["other"], v["base"], v["size"]), ("H3", "VDA", "H3", "H3"))
+        self.assertEqual(B.output_size(mock_info(64, 32), mock_info(128, 64), "H3", "H3"), (64, 32))
+        self.assertEqual(B.output_size(mock_info(64, 32), mock_info(128, 64), "H3"), (128, 64))
+
     def test_first_dvd_settings(self):
         from studio.stages.blend import settings as BS
         ch = BS.choices("VDA", "DVD")
         self.assertEqual((ch["first"], ch["other"], ch["base"], ch["size"]),
-                         (["DepthCrafter", "DVD"], ["VDA"], ["DVD", "VDA"], ["Larger", "DVD", "VDA"]))
+                         (["DepthCrafter", "H3", "DVD"], ["VDA", "H3"], ["DVD", "VDA"], ["Larger", "DVD", "VDA"]))
         got = BS.normalise({"first": "DVD", "other": "DVD", "base": "DepthCrafter", "size": "DepthCrafter"})
         self.assertEqual((got["other"], got["base"], got["size"]), ("VDA", "DVD", "DVD"))
         got = BS.normalise({"first": "DepthCrafter", "other": "DVD", "base": "DVD", "size": "VDA"})

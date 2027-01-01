@@ -42,11 +42,11 @@ HELP: Dict[str, str] = {
                     "is listed.",
     "mode": "Mix: the two maps averaged, by Mix. Layout + Detail: the broad depth of the Base map with the fine "
             "detail -- edges, small shapes -- of the other.",
-    "first": "The first map: DepthCrafter's, or DVD's (then blended with Video Depth Anything's). Each clip "
+    "first": "The first map: DepthCrafter's, H3's or DVD's. Each clip "
              "needs both maps -- the one Splatting reads and the other in its folder beside it.",
-    "other": "Which model's map is blended with the First Map: Video Depth Anything's (VDA) or DVD's. Each "
+    "other": "Which model's map is blended with the First Map: Video Depth Anything's (VDA), DVD's or H3's. Each "
              "clip needs both maps -- the one Splatting reads and the other in its folder beside it.",
-    "mix": "0 is all DepthCrafter, 1 all the other map (VDA or DVD).",
+    "mix": "0 is all the First Map, 1 all the Other Map.",
     "base": "Mix: the map whose depth range the blend keeps. Layout + Detail: the map whose broad depth it keeps; "
             "the other gives the detail. The other map is fitted onto the Base before blending.",
     "detail_size": "Layout + Detail: how big a feature counts as detail, in pixels of the blend. Small keeps only "
@@ -614,7 +614,7 @@ class BlendController(QObject):
             self.toast.emit("warning", "Nothing to blend",
                             f"No clip in this folder has both a {self._names()} "
                             "map. Make it on its tab, or with Splatting's right-click Rerun with Video Depth Anything "
-                            "/ Rerun with DVD.")
+                            "/ Rerun with DVD / Rerun with H3.")
             return
         if not self._claim():
             return

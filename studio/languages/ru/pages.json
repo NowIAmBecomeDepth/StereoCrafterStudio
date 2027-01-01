@@ -333,7 +333,7 @@
  "Depth Maps Folder": "Папка карт глубины",
  "{1} clip has both a {2} and a {3} map here.": "Здесь у {1} клипа есть и карта {2}, и карта {3}.",
  "{1} clips have both a {2} and a {3} map here.": "Здесь у {1} {1|клипа|клипов|клипов} есть и карта {2}, и карта {3}.",
- "No clip here has both a {1} and a {2} map yet: make the {3} map on its tab (or Splatting's right-click Rerun with DVD).": "Ни у одного клипа здесь пока нет обеих карт, {1} и {2}: сделайте карту {3} на её вкладке (или правой кнопкой в «Сплаттинге»: «Переделать в DVD»).",
+ "No clip here has both a {1} and a {2} map yet: make the {3} map on its tab (or Splatting's right-click Rerun with DVD).": "Ни у одного клипа здесь пока нет обеих карт, {1} и {2}: сделайте карту {3} на её вкладке (или правой кнопкой в «Сплаттинге»: «Переделать в DVD»).", "No clip here has both a {1} and a {2} map yet: make the {3} map on its tab (or Splatting's right-click Rerun with H3).": "Ни у одного клипа здесь пока нет обеих карт, {1} и {2}: сделайте карту {3} на её вкладке (или правой кнопкой в «Сплаттинге»: «Переделать в H3»).",
  "No clip here has both a {1} and a {2} map yet: make the {3} map on its tab (or Splatting's right-click Rerun with Video Depth Anything).": "Ни у одного клипа здесь пока нет обеих карт, {1} и {2}: сделайте карту {3} на её вкладке (или правой кнопкой в «Сплаттинге»: «Переделать в Video Depth Anything»).",
  "Blend: {1} only": "Смешивание: только {1}",
  "Blend": "Смешивание",

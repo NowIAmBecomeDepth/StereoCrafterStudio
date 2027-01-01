@@ -18,7 +18,7 @@ Item {
 
     readonly property var bl: Blend
     readonly property var st: bl.settings
-    // the first map: DepthCrafter's, or DVD's blended with VDA's (user, 2026-11-17)
+    // the first map: DepthCrafter's, H3's or DVD's (user, 2026-11-17, 2027-01-01)
     readonly property string first: st.first || "DepthCrafter"
     readonly property bool idle: !bl.busy
     readonly property real colMin: 370
@@ -89,7 +89,7 @@ Item {
                 text: Tr.t(page.bl.clips.length
                       ? page.bl.clips.length + (page.bl.clips.length === 1 ? " clip has" : " clips have") + " both a " + page.first + " and a " + page.st.other + " map here."
                       : "No clip here has both a " + page.first + " and a " + page.st.other + " map yet: make the " + page.st.other
-                        + " map on its tab (or Splatting's right-click Rerun with " + (page.st.other === "DVD" ? "DVD" : "Video Depth Anything") + ").")
+                        + " map on its tab (or Splatting's right-click Rerun with " + (page.st.other === "VDA" ? "Video Depth Anything" : page.st.other) + ").")
             }
         }
 

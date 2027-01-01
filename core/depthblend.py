@@ -1,6 +1,6 @@
 """depthblend.py -- blend a clip's DepthCrafter and Video Depth Anything maps into one (user, 2026-10-26:
 "let's build a non model approach" to "blend the vda and depthcrafter maps"). The other map can be DVD's
-instead of VDA's (the Other Map setting; user, 2026-11-07): "VDA" below means whichever it is.
+or H3's instead of VDA's (the Other Map setting; user, 2026-11-07, 2027-01-01): "VDA" below means whichever it is.
 
 No model: per-pixel maths on the two depth videos, on the card.
 
@@ -57,12 +57,12 @@ logger = logging.getLogger(__name__)
 
 MODES = ("Mix", "Layout + Detail")
 #: The model whose map is blended with DepthCrafter's (its kind in core.vda.output: the name, lower case).
-OTHERS = ("VDA", "DVD")
+OTHERS = ("VDA", "DVD", "H3")          # H3: user, 2027-01-01
 #: The first map, the one the other is blended with: DepthCrafter's, or DVD's (then the other is VDA's; user,
 #: 2026-11-17: "allow dvd and vda depth map blending"). The code's "dc" names this map whichever model it is.
-FIRSTS = ("DepthCrafter", "DVD")
+FIRSTS = ("DepthCrafter", "H3", "DVD")
 #: each model's kind in core.vda.output
-KINDS = {"DepthCrafter": "dc", "VDA": "vda", "DVD": "dvd"}
+KINDS = {"DepthCrafter": "dc", "VDA": "vda", "DVD": "dvd", "H3": "h3"}
 #: Base and Output Size name DepthCrafter or the other map (its name: the page lists only the one picked).
 BASES = ("DepthCrafter",) + OTHERS
 ALIGNS = ("Per clip", "Per frame", "Off")

@@ -206,14 +206,32 @@ st.setProperty("base", "DepthCrafter"); pump(0.2)
 # First Map (user, 2026-11-17: "allow dvd and vda depth map blending"): DVD's map blended with VDA's
 check("First Map on the page", one("blendFirst") is not None)
 st.setProperty("first", "DVD"); pump(0.6)
-check("First Map DVD: clipA's DVD and VDA maps listed; Other Map offers VDA only; Base follows (DepthCrafter -> DVD)",
-      list(bl.property("clips")) == ["clipA"] and list(bl.property("choices")["other"]) == ["VDA"]
+check("First Map DVD: clipA's DVD and VDA maps listed; Other Map offers the others; Base follows (DepthCrafter -> DVD)",
+      list(bl.property("clips")) == ["clipA"] and list(bl.property("choices")["other"]) == ["VDA", "H3"]
       and list(bl.property("choices")["base"]) == ["DVD", "VDA"] and st.value("base") == "DVD",
       f"{list(bl.property('clips'))} {list(bl.property('choices')['other'])} {st.value('base')}")
 _cols = lambda: [str(c.property("modelData")) for c in find_all(win.contentItem(), lambda c: c.objectName() == "blendColumn")]
 check("...the preview's columns name them", until(lambda: _cols() == ["DVD", "VDA", "Blend"], 10), str(_cols()))
 st.setProperty("first", "DepthCrafter"); pump(0.6)
 check("...back to DepthCrafter: Base follows (DVD -> DepthCrafter)", st.value("base") == "DepthCrafter", str(st.value("base")))
+
+# H3's maps (user, 2027-01-01: "add the ability to blend h3 maps"): as the Other Map, then as the First
+st.setProperty("other", "H3"); pump(0.6)
+check("Other Map H3: nothing to blend before there's an H3 map, and the page says how to make one",
+      list(bl.property("clips")) == [] and any("Rerun with H3" in str(c.property("text") or "") for c in find_all(win.contentItem(), lambda c: c.property("text") is not None)))
+(DM / "H3").mkdir()
+write(DM / "H3" / "clipA_depth.mp4", 320, 192, 24, lambda i, w, h: 0.5 * ramp(i, w, h) + 0.2, OUT.H3_TAG)
+bl.rescan(); pump(0.4)
+check("...an H3 map in H3/: clipA listed, previewed as DepthCrafter | H3 | Blend", list(bl.property("clips")) == ["clipA"]
+      and until(lambda: _cols() == ["DepthCrafter", "H3", "Blend"] and not bl.property("previewBusy") and bl.property("previewFrames") == 24, 15),
+      f"{list(bl.property('clips'))} {_cols()} {bl.property('previewMessage')}")
+bl.start(); until(lambda: bl.property("busy"), 5)
+check("...Blend All writes the blend, both maps kept", until(lambda: not bl.property("busy"), 60) and OUT.kind_of(str(DM / "clipA_depth.mp4")) == "blend"
+      and (DM / "H3" / "clipA_depth.mp4").is_file() and (DM / "DepthCrafter" / "clipA_depth.mp4").is_file(), str(bl.property("status")))
+st.setProperty("first", "H3"); pump(0.6)
+check("First Map H3: Other Map moves to VDA; clipA's H3 and VDA maps listed", st.value("other") == "VDA" and list(bl.property("clips")) == ["clipA"]
+      and list(bl.property("choices")["base"]) == ["H3", "VDA"], f"{st.value('other')} {list(bl.property('clips'))}")
+st.setProperty("first", "DepthCrafter"); pump(0.6)
 
 other = tmp / "elsewhere"; other.mkdir()
 objs["Splatting"]._set("input_depth_maps", str(other)); pump(0.3)
