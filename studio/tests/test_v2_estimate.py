@@ -69,6 +69,15 @@ class V2EstimateTest(unittest.TestCase):
             return v[0] if isinstance(v, tuple) else v
         return eng, root, ev
 
+    def test_this_pcs_speed(self):
+        eng, root, ev = self._load()
+        batch, was, one = ev("est.batchSec"), ev("est.listSeconds"), ev("est.seconds")
+        self.assertFalse(ev("est.rough"))
+        ev("est.speeds = ({ v2: { scale: 0.5, rough: true } })")
+        self.assertAlmostEqual(ev("est.seconds"), one / 2, delta=0.1)
+        self.assertAlmostEqual(ev("est.listSeconds"), (was - batch) / 2 + batch, delta=0.1)
+        self.assertTrue(ev("est.rough"))
+
     def test_the_real_batch(self):
         eng, root, ev = self._load()
         minutes = ev("est.listSeconds") / 60

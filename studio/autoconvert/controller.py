@@ -815,7 +815,10 @@ class AutoConvert(QObject):
                 kind = math_kind()
                 v2v = values.get("inpainting_v2") or {}
                 eight_bit = bool(v2v.get("use_int8_matmul")) if kind == "int8" else bool(v2v.get("use_fp8_matmul", True)) and kind == "fp8"
-            return timing.estimate(opts, probe, values, card_gb=v2_auto.card_gb(),
+            from studio import inpaint_speed
+            scale, self._speed_from = inpaint_speed.scale(inpaint_speed.engine_key(opts.v2, values.get("inpainting")))
+            return timing.estimate(opts, probe, values, card_gb=v2_auto.card_gb(), inpaint_scale=scale,
+                                   card_scale=inpaint_speed.card_scale(inpaint_speed.card_name()) or 1.0,
                                    dc_rates=dc_rates, inpaint_rates=inp_rates,
                                    fp8_installed=v2_auto.fp8_installed() if opts.v2 else False,
                                    eight_bit=eight_bit, scene_frames=scene_frames)
@@ -852,6 +855,12 @@ class AutoConvert(QObject):
         tip = (f"A rough estimate for {what} on this PC, from the speeds its stages have run at; it follows the settings "
                "-- Inpaint Quality and Engine, V2's steps and offload, the depth and inpaint sizes. Once the run is "
                "going, the time left is worked out from the run itself.\n\n" + "\n".join(lines))
+        if getattr(self, "_speed_from", "learned") != "learned":
+            tip = (f"A rough estimate for {what} on this PC, from the speeds its stages have run at; it follows the settings "
+                   "-- Inpaint Quality and Engine, V2's steps and offload, the depth and inpaint sizes. Once the run is "
+                   "going, the time left is worked out from the run itself.\n\nInpainting is a guess for your graphics "
+                   "card until it has run here once. Try a few scenes first and Studio learns its real speed.\n\n"
+                   + "\n".join(lines))
         return {"text": timing.text(got["seconds"]), "tip": tip, "seconds": float(got["seconds"])}
 
     # (diskChanged: the options, the movie read, the checks -- as the disk figure)

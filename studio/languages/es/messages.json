@@ -527,6 +527,7 @@
  "Drop a video file ({1}).": "Suelta un archivo de vídeo ({1}).",
  "Couldn't look for other frames": "No se pudieron buscar otros fotogramas",
  "Couldn't change the depth": "No se pudo cambiar la profundidad",
+ "A rough estimate for {1} on this PC, from the speeds its stages have run at; it follows the settings -- Inpaint Quality and Engine, V2's steps and offload, the depth and inpaint sizes. Once the run is going, the time left is worked out from the run itself.\n\nInpainting is a guess for your graphics card until it has run here once. Try a few scenes first and Studio learns its real speed.\n\n{2}": "Una estimación aproximada para {1} en este PC, según las velocidades a las que han ido sus etapas; sigue los ajustes: Calidad y Motor de inpaint, los pasos y el offload de V2, los tamaños de profundidad e inpaint. Ya en marcha, el tiempo restante sale de la propia ejecución.\n\nEl tiempo de inpainting es una estimación para tu tarjeta gráfica hasta que se ejecute una vez en este PC. Prueba primero unas escenas y Studio aprenderá su velocidad real.\n\n{2}",
  "Finding the scenes": "Encontrar las escenas",
  "Each scene's 3D": "El 3D de cada escena",
  "Joining the movie": "Juntar la película",

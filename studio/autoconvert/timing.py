@@ -17,6 +17,7 @@ Every stage is priced from what was measured on this PC or logged in earlier run
                    tail rate, config/inpainting_eta.json, ~0.3 s a frame at 1080p) unless Quality is Quick
     Inpainting V2  V2Estimate.qml's model (the engine's chunk plan, refitted 2026-12-14 to a 31-min batch) with the
                    settings v2_auto picks for this card, + 165 s a batch (models, prompt, warm-up)
+                   Both x this PC's own speed (studio/inpaint_speed.py, 2026-12-31): learned from its jobs, else by card
     Merging        0.25 s a frame at 1080p, by pixels (22 s for 72 frames, 2026-10-27) + 2 s a scene
     Final join     the movie encoded once more: NVENC ~12 ms a frame at 1080p SBS, the CPU ~80 ms, DNxHR ~20 ms
 
@@ -368,11 +369,13 @@ def estimate(options: Any, probe: Optional[Mapping[str, Any]], values: Optional[
              card_gb: Optional[float] = None, dc_rates: Optional[Mapping[str, Any]] = None,
              inpaint_rates: Optional[Mapping[str, Any]] = None, fp8_installed: bool = False,
              eight_bit: bool = True, scene_frames: Optional[List[int]] = None,
-             engines: Optional[str] = None) -> Optional[Dict[str, Any]]:
+             engines: Optional[str] = None, inpaint_scale: float = 1.0,
+             card_scale: float = 1.0) -> Optional[Dict[str, Any]]:
     """{seconds, stages: {stage: seconds}, scenes, frames} for a run with these options on this movie; None until the
     movie has been read. `values`: the stage pages' settings by stage ("depthcrafter", "inpainting", "inpainting_v2").
     `scene_frames`: a test run's scenes as cut (each one's frames), in place of TRIAL_SCENE_S each. `engines`: the
-    TensorRT engines' folder (engine_dir())."""
+    TensorRT engines' folder (engine_dir()). `inpaint_scale`: this PC's Inpainting time against the one the models were
+    fitted on (inpaint_speed.scale); `card_scale`: its card's, for DepthCrafter until it has rates of its own."""
     o = options if isinstance(options, Options) else Options.from_dict(options)
     p = dict(probe or {})
     frames_all = int(_num(p.get("frames"), 0))
@@ -417,7 +420,7 @@ def estimate(options: Any, probe: Optional[Mapping[str, Any]], values: Optional[
     dcv.update(dc_auto.settings_for(card_gb, [(dw, dh)], dcv, bool(o.dc_segments))[0])    # as the run sets them
     rates = {k: dict((dc_rates or {}).get(k) or {}) for k in ("head", "tail", "step")}
     if not any(rates.values()):
-        rates = {k: dict(v) for k, v in DC_DEFAULT_RATES.items()}
+        rates = {k: {size: r * card_scale for size, r in v.items()} for k, v in DC_DEFAULT_RATES.items()}
     key = f"{dw}x{dh}"
     head, tail, step = (_rate(rates[k], key) or _rate(DC_DEFAULT_RATES[k], key) for k in ("head", "tail", "step"))
     window = int(_num(dcv.get("window_size"), 60))
@@ -434,10 +437,10 @@ def estimate(options: Any, probe: Optional[Mapping[str, Any]], values: Optional[
         v2v = dict(values.get("inpainting_v2") or {})
         v2v.update(v2_auto.settings_for(o, card_gb, fp8_installed)[0])
         batches = 1 if o.order == "per_stage" or o.trial else math.ceil(scenes / max(1, o.group_size))
-        st["inpainting"] = each(lambda n: v2_seconds(iw, ih, n, v2v, eight_bit)) + V2_BATCH_S * batches
+        st["inpainting"] = each(lambda n: v2_seconds(iw, ih, n, v2v, eight_bit)) * inpaint_scale + V2_BATCH_S * batches
     else:
         v1v = dict(values.get("inpainting") or {})
-        sec = each(lambda n: v1_seconds(iw, ih, n, v1v))
+        sec = each(lambda n: v1_seconds(iw, ih, n, v1v)) * inpaint_scale
         if v1v.get("use_tensorrt"):         # its engines this inpaint size hasn't got
             names = v1_engines(iw, ih, int(_num(v1v.get("tile_num"), 2)))
             sec += sum(build_seconds(n) for n in missing_engines(names, engines))

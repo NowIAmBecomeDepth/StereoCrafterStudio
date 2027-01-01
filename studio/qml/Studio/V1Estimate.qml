@@ -25,6 +25,12 @@ QtObject {
     property var listFrames: []
     property var listSkip: []
     property int card: typeof Vram !== "undefined" && Vram && Vram.total > 0 ? Math.round(Vram.total) : 16
+    // this PC's time against the 5060 Ti's the model was fitted on: learned from its jobs, else guessed from the card
+    // (studio/inpaint_speed.py; user, 2026-12-31) -- `rough` until a job has run here
+    property var speeds: typeof InpaintSpeed !== "undefined" && InpaintSpeed ? InpaintSpeed.scales : ({})
+    readonly property var pcSpeed: speeds[trt ? "v1_tensorrt" : "v1"] || null
+    readonly property real pcScale: pcSpeed ? Number(pcSpeed.scale) || 1 : 1
+    readonly property bool rough: !!pcSpeed && !!pcSpeed.rough
     readonly property bool picked: clipFrames > 0 && /\d+\D+\d+/.test(clipSize)
     readonly property var res: String(picked ? clipSize : ip ? ip.clipResolution : "").match(/(\d+)\D+(\d+)/)
     readonly property int fw: res ? Number(res[1]) : 1408
@@ -127,7 +133,7 @@ QtObject {
         const step = (trt ? 0.83 : compiled ? 1.46 : sage ? 1.68 : 1.84) * (speed[st.offload_type] || 1)
         const dec = trt ? 1.9 : 4.3
         const chunkSec = tiles * tiles * (steps * step + dec) * areaOf(w, h) * (chunk / 25)
-        return 30 + chunksFor(n) * chunkSec + n * tailFor(w, h)
+        return (30 + chunksFor(n) * chunkSec) * pcScale + n * tailFor(w, h)
     }
     function timeOf(sec) {
         const m = Math.round(sec / 60)

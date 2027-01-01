@@ -559,6 +559,8 @@ class InpaintingController(QObject):
                 stats.batch_begin("inpainting", self.queue.frames_of(
                     (list(only) if only else self.queue.clipPaths) + marker_run.later_paths(self),
                     int(kwargs.get("process_length", -1) or -1)))
+                from studio import inpaint_speed
+                stats.batch_speed("inpainting", inpaint_speed.job_model(only or self.queue.clipPaths, values, False))
             except Exception:
                 logger.debug("No batch ETA for this run", exc_info=True)
 

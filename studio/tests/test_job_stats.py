@@ -282,6 +282,40 @@ class InpaintingV2ChunksTests(unittest.TestCase):
         self.assertIs(mod.run_inpaint, original, "restored")
         self.assertIsNone(mod.STEP_HOOK, "restored: no hook after the run")
 
+    def test_short_clips_dont_move_the_batchs_end(self):
+        """User, 2026-12-31: "said 2:30 pm all night and morning and now its jumped to 3pm". A clip costs 47 s a chunk
+        and 2.4 s a frame processed; long clips, then a run of short ones, then long ones again."""
+        from studio.job_stats import InpaintingV2Chunks
+        now = [0.0]
+        s = JobStats()
+        s._clock = lambda: now[0]
+        s.begin("inpainting", "v2")
+        mod = _fake_v2_engine([], s)
+        chunks = InpaintingV2Chunks(mod, s)
+        self.addCleanup(chunks.restore)
+        kw = dict(frames_chunk=121, frames_overlap=10, tile_num=1, inference_steps=3)
+        clips = [(f"c{i:02d}.mp4", n) for i, n in enumerate([106, 150, 219, 90] * 3 + [8, 9, 16, 12] * 5 + [170, 120] * 3)]
+        s._on_batch("inpainting", clips)
+        chunks._clip_starts(object(), clips[0][0], kw)
+        work = s._batch_work
+        self.assertEqual(work(106), (1, 106))
+        self.assertEqual(work(219), (2, 121 + 108), "the overlap is processed twice")
+        cost = lambda n: 47 * work(n)[0] + 2.4 * work(n)[1]
+        end = sum(cost(n) for _, n in clips)
+        said = []
+        for i, (name, n) in enumerate(clips[:-1]):
+            if i:
+                chunks._clip_starts(object(), name, kw)
+            s._batch_clip_started(n)
+            s._eta = cost(n)                    # the clip's own ETA, right from its start here
+            s._batch_update()
+            said.append(now[0] + s.property("batchEta"))
+            now[0] += cost(n)
+        off = [abs(x - end) / end for x in said[1:]]
+        self.assertLess(max(off), 0.01, [round(x) for x in said])
+        s.begin("inpainting", "v1")
+        self.assertIsNone(s._batch_work, "V1's job next: a frame's cost, as before")
+
     def test_each_page_has_its_own_job(self):
         s = JobStats()
         s.begin("inpainting", "v1")

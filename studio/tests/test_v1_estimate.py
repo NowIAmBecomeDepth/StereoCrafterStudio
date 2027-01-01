@@ -81,6 +81,17 @@ class V1EstimateTest(unittest.TestCase):
         ev("st.skip_hires_blend = false")
         self.assertAlmostEqual(ev("est.seconds"), with_blend, places=3)
 
+    def test_this_pcs_speed(self):
+        ev = self._load()
+        blend = 200 * ev("est.tailRate")            # learned here already: never scaled
+        was = ev("est.seconds") - blend
+        ev("est.speeds = ({ v1: { scale: 0.5, rough: true }, v1_tensorrt: { scale: 0.8, rough: false } })")
+        self.assertAlmostEqual(ev("est.seconds") - blend, was / 2, delta=0.1)
+        self.assertTrue(ev("est.rough"))
+        ev("st.use_tensorrt = true")                # TensorRT's own speed
+        self.assertAlmostEqual(ev("est.pcScale"), 0.8)
+        self.assertFalse(ev("est.rough"))
+
     def test_the_blend_adds_its_frames(self):
         ev = self._load()
         with_blend = ev("est.seconds")

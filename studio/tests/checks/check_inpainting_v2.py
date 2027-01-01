@@ -247,7 +247,7 @@ for k, v in (("offload_mode", "MMGP streaming (int8)"), ("use_fp8_matmul", True)
 pump(2.0)
 q._sizes = ["1184x640", "592x320"]
 q._frames = [491, 100]
-q.changed.emit(); pump(0.4)
+q.changed.emit(); q.factsChanged.emit(); pump(0.4)
 def _under(it, out):
     for c in it.childItems():
         out.append(c); _under(c, out)
@@ -298,7 +298,7 @@ check("...the list's time is the two clips' added up, plus the batch's one-time 
 # ...and by each clip's own resolution (user, 2026-12-11: "i have also done 1408x768"): its logged step 22.6 s against
 # 16.3 s at 1184x640 (x1.39) = the tiles' pixels (x1.37 at 128 px tile overlap)
 q._sizes = ["1408x768", "592x320"]
-q.changed.emit(); pump(0.3)
+q.changed.emit(); q.factsChanged.emit(); pump(0.3)
 click_item(_row_of("x_splatted2.mp4")); pump(0.3)
 _s14 = _calc.property("seconds")
 _want = (768 * 448) / (656 * 384)

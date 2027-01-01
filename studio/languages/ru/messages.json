@@ -527,6 +527,7 @@
  "Drop a video file ({1}).": "Перетащите видеофайл ({1}).",
  "Couldn't look for other frames": "Не удалось найти другие кадры",
  "Couldn't change the depth": "Не удалось изменить глубину",
+ "A rough estimate for {1} on this PC, from the speeds its stages have run at; it follows the settings -- Inpaint Quality and Engine, V2's steps and offload, the depth and inpaint sizes. Once the run is going, the time left is worked out from the run itself.\n\nInpainting is a guess for your graphics card until it has run here once. Try a few scenes first and Studio learns its real speed.\n\n{2}": "Грубая оценка для {1} на этом компьютере по скорости прежних запусков; учитывает настройки: качество и движок инпейнтинга, шаги и выгрузку V2, размеры глубины и заливки. Когда работа начнётся, оставшееся время считается по ней самой.\n\nВремя инпейнтинга — оценка для вашей видеокарты, пока он не запускался на этом компьютере. Сначала попробуйте несколько сцен, и Studio узнает реальную скорость.\n\n{2}",
  "Finding the scenes": "Поиск сцен",
  "Each scene's 3D": "3D каждой сцены",
  "Joining the movie": "Сборка фильма",

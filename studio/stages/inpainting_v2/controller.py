@@ -837,6 +837,10 @@ class InpaintingV2Controller(QObject):
                 from studio import marker_run   # a colour's run: its later chapters' clips too (2026-12-10)
                 stats.batch_begin("inpainting", self.queue.frames_of(
                     (list(self._only) if self._only else self.queue.clipPaths) + marker_run.later_paths(self), -1))
+                from studio import inpaint_speed
+                stats.batch_speed("inpainting", inpaint_speed.job_model(
+                    self._only or self.queue.clipPaths, v, True,
+                    eight_bit_ok and bool(v.get("use_int8_matmul" if kind == "int8" else "use_fp8_matmul")) and kind in ("fp8", "int8")))
             except Exception:
                 logger.debug("No batch ETA for this run", exc_info=True)
 

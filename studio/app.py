@@ -261,6 +261,9 @@ def build(app: QGuiApplication, defer_pages: bool = False):
     for _sid, _name, ctl in jobs._stages:
         ctl.stateChanged.connect(_active_job)
     vram = VramMonitor()
+    from .inpaint_speed_qt import InpaintSpeed
+    inpaint_speed = InpaintSpeed()
+    inpaint_speed.refresh()
     # the Depth Map stage's VRAM / time estimate, and its jobs' real figures (user, 2026-12-21)
     from .depth_cost import DepthCost
     depth_cost = DepthCost({"depthcrafter": depthcrafter, "vda": vda, "dvd": dvd}, vram, job_stats)
@@ -341,7 +344,7 @@ def build(app: QGuiApplication, defer_pages: bool = False):
                "DepthCrafter": depthcrafter, "VDA": vda, "DVD": dvd, "Blend": blend, "Inpainting": inpainting, "InpaintingV2": inpainting_v2,
                "Splatting": splatting, "Merging": merging, "SceneCut": scenecut,
                "DepthEdit": depthedit, "EdgeFill": edgefill, "Beginner": beginner, "Lang": language, "GpuJobs": jobs, "StageQueue": stage_queue,
-               "JobStats": job_stats, "EngineBuild": engine_build, "Vram": vram, "DepthCost": depth_cost, "Folders": folders, "FolderStats": folder_stats, "Glasses3D": glasses, "HiBit": hibit, "Quest": quest, "Models": models,
+               "JobStats": job_stats, "EngineBuild": engine_build, "Vram": vram, "InpaintSpeed": inpaint_speed, "DepthCost": depth_cost, "Folders": folders, "FolderStats": folder_stats, "Glasses3D": glasses, "HiBit": hibit, "Quest": quest, "Models": models,
                "AutoConvert": autoconvert}
     if inpainting_m2s is not None:
         objects["InpaintingM2S"] = inpainting_m2s

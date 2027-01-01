@@ -66,6 +66,32 @@ def fit_pace(clips: Iterable[Tuple[float, float, float]]) -> Optional[Tuple[floa
     return 0.0, d1 / s2
 
 
+CHUNK_AS_FRAMES = 19.0   # a chunk's fixed cost in frames' worth, until the job's own clips say (V2, 2026-12-31)
+
+
+def fit_chunks(clips: Iterable[Tuple[float, float, float]]) -> Optional[Tuple[float, float]]:
+    """(seconds a chunk, seconds a processed frame) from the finished clips, oldest first: [(chunks, frames its
+    chunks process, seconds)], or None. The newest count most (HALF_LIFE). CHUNK_AS_FRAMES weighs in as ten
+    clips: ones of like length can't tell the two costs apart (ten did best over eleven of the user's jobs)."""
+    clips = [c for c in clips if c[0] > 0 and c[1] > 0 and c[2] > 0]
+    if not clips:
+        return None
+    nn = nf = ff = nt = ft = weight = 0.0
+    for age, (n, f, t) in enumerate(reversed(clips)):
+        w = 0.5 ** (age / HALF_LIFE) / t
+        nn, nf, ff, nt, ft, weight = nn + w * n * n, nf + w * n * f, ff + w * f * f, nt + w * n * t, ft + w * f * t, weight + w
+    k, r = 10 * weight / len(clips), CHUNK_AS_FRAMES
+    nn, nf, ff = nn + k, nf - k * r, ff + k * r * r
+    det = nn * ff - nf * nf
+    if det <= 0:
+        return None
+    a, b = (ff * nt - nf * ft) / det, (nn * ft - nf * nt) / det
+    if a >= 0 and b >= 0:
+        return a, b
+    n, f, t = (sum(c[i] for c in clips) for i in range(3))
+    return (0.0, t / f) if a < 0 else (t / n, 0.0)
+
+
 def load_pace(owner: str, key: str) -> Optional[Tuple[float, float]]:
     """The pace earlier jobs had at these settings (config/<owner>.json), or None."""
     from . import settings_store

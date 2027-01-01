@@ -41,6 +41,9 @@ seconds a frame -- the clips finished this run as they took (start to next
 start), with the running one as its ETA projects it (so far + ETA). The
 controller hands over its run's clips and their frames (``batch_begin``, from
 Upcoming Jobs' counts) and names each clip as it starts (``batch_clip``).
+Inpainting V2's (user, 2026-12-31: "said 2:30 pm all night and morning and now its jumped to 3pm"): a run of short
+clips cost 4.6 s a frame, the long ones before them 3.1, so the end kept moving. A V2 clip costs so much a chunk
+plus so much a frame its chunks process (batch_eta.fit_chunks); its chunks are the engine's own plan (``batch_work``).
 DepthCrafter's Process as Segments: the running source's later segments are
 not in it (its ETA is the segment's).
 
@@ -60,9 +63,11 @@ import os
 import re
 import sys
 import time
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 
 from PySide6.QtCore import Property, QCoreApplication, QObject, QTimer, Signal, Slot
+
+from studio.batch_eta import fit_chunks
 
 logger = logging.getLogger("studio.job_stats")
 
@@ -304,6 +309,8 @@ class JobStats(QObject):
     _sigDc = Signal(str, object)
     _sigBatch = Signal(str, object)
     _sigBatchClip = Signal(str, str)
+    _sigBatchSpeed = Signal(str, object)       # stage, (engine key, frames -> the reference PC's seconds)
+    _sigBatchWork = Signal(str, object)        # stage, frames -> (chunks, processed frames)
     _sigStep = Signal(str, int, int, float)
     _sigClipChanged = Signal(str)
 
@@ -358,6 +365,8 @@ class JobStats(QObject):
         self._batch_reset()
         self._sigBatch.connect(self._on_batch)
         self._sigBatchClip.connect(self._on_batch_clip)
+        self._sigBatchWork.connect(self._on_batch_work)
+        self._sigBatchSpeed.connect(self._on_batch_speed)
         # an engine that reports its steps itself (step_event): its printed bars aren't read as steps
         self._pushed_steps = False
         self._sigStep.connect(self._on_step)
@@ -608,6 +617,48 @@ class JobStats(QObject):
         self._batch_warm_n = 0          # ...and how many
         self._batch_warm_extra = 0.0    # warm-ups seen in a first step only (an untimed chunk)
         self._batch_eta = -1.0
+        self._batch_work = None         # Inpainting V2: frames -> (chunks, frames they process)
+        self._speed = None              # Inpainting: (engine key, frames -> the reference PC's seconds, the ratio before)
+        self._speed_n = 0               # its clips finished,
+        self._speed_sums = [0.0, 0.0]   # ...their seconds and the reference PC's, the first clip's left out
+        self._batch_took = []           # ...its finished clips: (chunks, processed frames, seconds)
+
+    def batch_speed(self, stage: str, model) -> None:
+        """inpaint_speed.job_model for this job: its clips teach Auto Mode's estimate this PC's speed (any thread)."""
+        self._sigBatchSpeed.emit(str(stage), model)
+
+    @Slot(str, object)
+    def _on_batch_speed(self, stage: str, model) -> None:
+        if stage != self._stage or not model:
+            return
+        from studio import inpaint_speed
+        known, whence = inpaint_speed.scale(model[0])
+        self._speed = (model[0], model[1], known if whence == "learned" else None)
+
+    def _speed_clip(self, took: float) -> None:
+        """A clip of `took` seconds is done. The job's first is left out: its warm-up, an engine built, a compile."""
+        self._speed_n += 1
+        took -= self._eta_tail_per_frame * self._batch_frames       # V1's hi-res blend: priced apart
+        if self._speed is None or self._speed_n < 2 or took <= 0:
+            return
+        try:
+            from studio import inpaint_speed
+            key, model, before = self._speed
+            self._speed_sums[0] += took
+            self._speed_sums[1] += model(self._batch_frames)
+            inpaint_speed.learn(key, self._speed_sums[0] / self._speed_sums[1], before)
+        except Exception:
+            self._speed = None
+            logger.debug("This PC's inpainting speed wasn't kept", exc_info=True)
+
+    def batch_work(self, stage: str, work) -> None:
+        """How `stage` cuts a clip into chunks: work(frames) -> (chunks, processed frames) (any thread)."""
+        self._sigBatchWork.emit(str(stage), work)
+
+    @Slot(str, object)
+    def _on_batch_work(self, stage: str, work) -> None:
+        if stage == self._stage:
+            self._batch_work = work
 
     def batch_begin(self, stage: str, clips) -> None:
         """The run's clips, [(path or name, frames)], for `stage` (any thread; after begin)."""
@@ -644,6 +695,10 @@ class JobStats(QObject):
         if self._batch_t0 is not None and self._batch_frames > 0:
             self._batch_spent += now - self._batch_t0
             self._batch_spent_frames += self._batch_frames
+            if self._speed is not None:
+                self._speed_clip(now - self._batch_t0)
+            if self._batch_work is not None:
+                self._batch_took.append((*self._batch_work(self._batch_frames), now - self._batch_t0))
         self._batch_t0, self._batch_frames, self._batch_later = now, max(0, int(frames)), 0.0
 
     def _batch_warm_s(self) -> float:
@@ -663,6 +718,21 @@ class JobStats(QObject):
         if left <= 0 or self._eta < 0 or self._batch_t0 is None or frames <= 0:
             self._batch_eta = -1.0
             return
+        if self._batch_work is not None:
+            ran = self._clock() - self._batch_t0
+            # the job's first clip warms up (the first step's kernels): out once others have finished; until then
+            # the running one counts too, as its own ETA has it
+            known = self._batch_took[1:]
+            if len(known) < 2:
+                known = known + [(*self._batch_work(frames), max(0.0, ran + self._eta - self._batch_warm_s()))]
+            pace = fit_chunks(known)
+            if pace is not None:
+                def cost(f):
+                    chunks, work = self._batch_work(f)
+                    return pace[0] * chunks + pace[1] * work
+                now_left = max(self._eta, cost(frames) - ran) if self._batch_took else self._eta
+                self._batch_eta = now_left + sum(cost(f) for f in self._batch.values())
+                return
         took = self._batch_spent + (self._clock() - self._batch_t0) + self._eta - self._batch_warm_s()
         self._batch_eta = self._eta + took / (self._batch_spent_frames + frames + self._batch_later) * left
 
@@ -1248,10 +1318,27 @@ class InpaintingV2Chunks:
         tiles = max(1, int(kw.get("tile_num", 1) or 1))
         steps = max(1, int(kw.get("inference_steps", 1) or 1))
         st = self._stats
+        st.batch_work(self.STAGE, self._work_of())
         st.clip_event(self.STAGE)
         st.batch_clip(self.STAGE, os.path.basename(str(video)))
         st.steps_per_chunk(tiles * tiles * steps, steps)     # a chunk: tile_num x tile_num passes
         st.tail_rate(1e-6)          # it writes each chunk as it lands: nothing renders at the end
+
+    def _work_of(self):
+        """This job's cut, for the batch's ETA: frames -> (chunks, frames they process, overlap and padding too)."""
+        plan_next, size, overlap, vsft, known = self._E.plan_next_chunk, self._chunk_len, self._overlap, self._vsft, {}
+
+        def work(total: int) -> Tuple[int, int]:
+            if total not in known:
+                chunks = frames = done = 0
+                while done < total and chunks < 100000:
+                    start, length = plan_next(done, total, size, overlap, vsft)
+                    if start + length <= done:
+                        break
+                    chunks, frames, done = chunks + 1, frames + length, start + length
+                known[total] = (max(1, chunks), max(1, frames))
+            return known[total]
+        return work
 
     def plan(self, total: int) -> List[tuple]:
         """The engine's own chunk walk (plan_next_chunk), as its loop takes it."""
